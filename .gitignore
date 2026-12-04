@@ -1,24 +1,47 @@
 # macOS
 .DS_Store
 
-# Xcode / build
-build/
-DerivedData/
-**/xcuserdata/
-*.xcuserstate
-*.xccheckout
-*.moved-aside
-*.hmap
-*.ipa
-*.dSYM.zip
-
-# Node (mcp-xcode)
+# Dependências
 node_modules/
+.bun/
+.pnpm-store/
+
+# Build e artefatos
+build/
 dist/
+coverage/
+.turbo/
+.cache/
+.tmp/
+*.tsbuildinfo
 
-# Logs
+# Ambiente e segredos
+.env
+.env.local
+.env.*.local
+!.env.example
+*.pem
+*.key
+*.keystore
+*.jks
+
+# Dados de trabalho (SQLite, repos, worktrees, Yjs, logs)
+data/
+.fred/
+
+# DSH local (skills/scripts do kit são versionados em .dsh/)
+dsh-home/
+.dsh/local/
+.dsh/cache/
+
+# Testes
+playwright-report/
+test-results/
+blob-report/
+e2e/.auth/
+
+# Logs e temporários
 *.log
-
-# Swift Package Manager
-.swiftpm/
-Package.resolved
+*.pid
+*.seed
+*.tgz
