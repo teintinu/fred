@@ -210,6 +210,15 @@ export class AgentJobRunner {
     return this.store.listAgentJobs(conversationId);
   }
 
+  resumeRunning(): void {
+    for (const job of this.store.listAgentJobs()) {
+      if (job.status !== "running" || !job.openhandsConversationId) continue;
+      if (this.timers.has(job.id)) continue;
+      this.startedAt.set(job.id, Date.now());
+      this.startPolling(job.id, job.openhandsConversationId);
+    }
+  }
+
   private startPolling(jobId: number, openhandsId: string): void {
     this.startedAt.set(jobId, Date.now());
     const timer = setInterval(() => void this.poll(jobId, openhandsId), POLL_MS);

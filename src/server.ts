@@ -2915,6 +2915,7 @@ export function startServer(baseConfig: AppConfig): {
     agentJobs,
     throttle: new LoginThrottle(),
   };
+  agentJobs.resumeRunning();
   const handler = createApp(ctx);
 
   const server = Bun.serve({
