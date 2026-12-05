@@ -1,0 +1,765 @@
+import { join, normalize as normalizePath } from "node:path";
+import { existsSync, statSync } from "node:fs";
+import type { AppConfig } from "./config";
+import { loadConfig } from "./config";
+import {
+  SESSION_COOKIE,
+  LoginThrottle,
+  accessCodeMatches,
+  createSessionToken,
+  parseCookies,
+  verifySessionToken,
+} from "./auth";
+import { Store } from "./store";
+import { SettingsService } from "./settings";
+import { AttachmentService } from "./attachments";
+import { cascadeCatalog, synthesize, transcribe, voiceRuntimeConfig, VoiceProviderError } from "./voice";
+import { trimWavSilence } from "./audio";
+import { handleCommand } from "./router";
+import { listMetrics, loadDiff, PROTOTYPES } from "./workspace";
+import {
+  buildCatalog,
+  catalogForClient,
+  findProvider,
+  resolveActive,
+} from "./providers/registry";
+import type {
+  ActiveProviders,
+  Capability,
+  ProviderCatalog,
+  VoiceProvider,
+} from "./providers/types";
+
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".txt": "text/plain; charset=utf-8",
+  ".woff2": "font/woff2",
+};
+
+const PROTECTED_PREFIXES = ["/api/"];
+
+export interface AppContext {
+  config: AppConfig;
+  baseConfig: AppConfig;
+  settings: SettingsService;
+  store: Store;
+  catalog: ProviderCatalog;
+  attachments: AttachmentService;
+  throttle: LoginThrottle;
+}
+
+function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", ...headers },
+  });
+}
+
+function securityHeaders(config: AppConfig): Record<string, string> {
+  const frameSrc = ["'self'"];
+  if (config.openhandsUrl) {
+    try {
+      frameSrc.push(new URL(config.openhandsUrl).origin);
+    } catch {
+      // URL malformada é reportada na UI; não entra no CSP.
+    }
+  }
+  return {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "x-frame-options": "SAMEORIGIN",
+    "permissions-policy": "camera=(), microphone=(self), geolocation=(), payment=()",
+    "content-security-policy": [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "media-src 'self' blob:",
+      "connect-src 'self' https: wss:",
+      `frame-src ${frameSrc.join(" ")}`,
+      "font-src 'self' data:",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'self'",
+      "frame-ancestors 'self'",
+    ].join("; "),
+    ...(config.env === "production"
+      ? { "strict-transport-security": "max-age=31536000; includeSubDomains" }
+      : {}),
+  };
+}
+
+function clientIp(request: Request, server: { requestIP?: (req: Request) => { address: string } | null }): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0]!.trim();
+  try {
+    return server.requestIP?.(request)?.address ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+function isHttps(request: Request, config: AppConfig): boolean {
+  const proto = request.headers.get("x-forwarded-proto");
+  if (proto) return proto.split(",")[0]!.trim() === "https";
+  try {
+    return new URL(request.url).protocol === "https:";
+  } catch {
+    return config.env === "production";
+  }
+}
+
+function sessionCookie(config: AppConfig, request: Request): string {
+  const token = createSessionToken(config.sessionSecret, config.sessionTtlDays);
+  const secure = isHttps(request, config) ? "; Secure" : "";
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${
+    config.sessionTtlDays * 86_400
+  }${secure}`;
+}
+
+function clearCookie(): string {
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+function isAuthenticated(request: Request, config: AppConfig): boolean {
+  const token = parseCookies(request.headers.get("cookie"))[SESSION_COOKIE];
+  return verifySessionToken(config.sessionSecret, token);
+}
+
+function storedActive(store: Store): Partial<ActiveProviders> {
+  const read = (capability: Capability) => store.getSetting(`provider.${capability}`) ?? undefined;
+  return {
+    voice: read("voice"),
+    llm: read("llm"),
+    runtime: read("runtime"),
+    scm: read("scm"),
+    issues: read("issues"),
+  };
+}
+
+function activeProviders(ctx: AppContext): ActiveProviders {
+  return resolveActive(ctx.catalog, storedActive(ctx.store));
+}
+
+function applyConfiguration(ctx: AppContext): void {
+  ctx.config = ctx.settings.apply();
+  ctx.catalog = buildCatalog(ctx.config);
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const text = await request.text();
+  if (text.length > 64_000) throw new Error("Corpo grande demais.");
+  if (!text) return {};
+  const parsed = JSON.parse(text) as unknown;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Corpo deve ser um objeto JSON.");
+  }
+  return parsed as Record<string, unknown>;
+}
+
+function serveStatic(ctx: AppContext, pathname: string): Response {
+  const requested = pathname === "/" ? "/index.html" : pathname;
+  const relative = requested.replace(/^\/+/, "");
+  const target = normalizePath(join(ctx.config.publicDir, relative));
+  const root = normalizePath(ctx.config.publicDir);
+  if (!target.startsWith(root)) return new Response("Forbidden", { status: 403 });
+  if (!existsSync(target)) return new Response("Not found", { status: 404 });
+  if (!statSync(target).isFile()) return new Response("Not found", { status: 404 });
+
+  const extension = target.slice(target.lastIndexOf("."));
+  const mime = MIME[extension] ?? "application/octet-stream";
+  const file = Bun.file(target);
+  const textLike =
+    /\.(html|css|js|webmanifest|json|txt)$/i.test(relative) || relative === "";
+  const isIcon = /^icons\//.test(relative) || /\.(png|svg|ico|woff2)$/i.test(relative);
+  return new Response(file, {
+    headers: {
+      "content-type": mime,
+      "cache-control": textLike
+        ? "no-cache, must-revalidate"
+        : isIcon
+          ? "public, max-age=86400"
+          : "no-cache",
+      ...securityHeaders(ctx.config),
+    },
+  });
+}
+
+async function testIntegration(
+  ctx: AppContext,
+  capability: Capability,
+  id: string,
+): Promise<{ ok: boolean; detail: string }> {
+  if (capability === "runtime") {
+    const provider = findProvider(ctx.catalog.runtime, id);
+    if (!provider) return { ok: false, detail: "Provedor não encontrado." };
+    return provider.status();
+  }
+  if (capability === "scm") {
+    const provider = findProvider(ctx.catalog.scm, id);
+    if (!provider) return { ok: false, detail: "Provedor não encontrado." };
+    if (!provider.descriptor.available) return { ok: false, detail: provider.descriptor.reason };
+    try {
+      const repos = await provider.listRepositories(3);
+      return { ok: true, detail: `${repos.length} repositório(s) visíveis: ${repos.map((repo) => repo.fullName).join(", ")}` };
+    } catch (error) {
+      return { ok: false, detail: (error as Error).message };
+    }
+  }
+  if (capability === "issues") {
+    const provider = findProvider(ctx.catalog.issues, id);
+    if (!provider) return { ok: false, detail: "Provedor não encontrado." };
+    if (!provider.descriptor.available) return { ok: false, detail: provider.descriptor.reason };
+    try {
+      const projects = await provider.listProjects(3);
+      return {
+        ok: true,
+        detail: `${projects.length} projeto(s) visíveis: ${projects.map((project) => project.name).join(", ")}`,
+      };
+    } catch (error) {
+      return { ok: false, detail: (error as Error).message };
+    }
+  }
+  if (capability === "llm") {
+    const provider = findProvider(ctx.catalog.llm, id);
+    if (!provider) return { ok: false, detail: "Provedor não encontrado." };
+    if (!provider.descriptor.available) return { ok: false, detail: provider.descriptor.reason };
+    try {
+      const answer = await provider.complete({
+        system: "Responda apenas com a palavra ok.",
+        messages: [{ role: "user", content: "ping" }],
+      });
+      return { ok: true, detail: `Respondeu: ${answer.slice(0, 120)}` };
+    } catch (error) {
+      return { ok: false, detail: (error as Error).message };
+    }
+  }
+  if (capability === "voice") {
+    const provider = findProvider(ctx.catalog.voice, id);
+    if (!provider) return { ok: false, detail: "Provedor não encontrado." };
+    if (!provider.descriptor.available) return { ok: false, detail: provider.descriptor.reason };
+    if (provider.descriptor.id === "browser") {
+      return { ok: true, detail: "Sempre disponível no navegador; sem teste de rede." };
+    }
+    try {
+      const session = await provider.createSession();
+      return { ok: true, detail: `Sessão ${session.mode} preparada (${session.realtime?.model ?? "n/d"}).` };
+    } catch (error) {
+      return { ok: false, detail: (error as Error).message };
+    }
+  }
+  return { ok: false, detail: "Capacidade desconhecida." };
+}
+
+export function createApp(ctx: AppContext) {
+  return async function fetch(request: Request, server: { requestIP?: (req: Request) => { address: string } | null }) {
+    const url = new URL(request.url);
+    const pathname = decodeURIComponent(url.pathname);
+    const method = request.method.toUpperCase();
+    const headers = securityHeaders(ctx.config);
+
+    if (method === "OPTIONS") {
+      return new Response(null, { status: 204, headers });
+    }
+
+    if (pathname === "/health" || pathname === "/api/health") {
+      return json({ status: "ok", version: ctx.config.version, uptime: process.uptime() }, 200, headers);
+    }
+    if (pathname === "/ready") {
+      let dbOk = true;
+      try {
+        ctx.store.listFeatures();
+      } catch {
+        dbOk = false;
+      }
+      return json(
+        {
+          status: dbOk ? "ready" : "degraded",
+          checks: [{ name: "database", ok: dbOk, detail: dbOk ? "SQLite acessível." : "Falha no SQLite." }],
+        },
+        dbOk ? 200 : 503,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/session" && method === "POST") {
+      const ip = clientIp(request, server);
+      if (ctx.throttle.blocked(ip)) {
+        return json({ code: "TOO_MANY_ATTEMPTS", error: "Muitas tentativas. Aguarde alguns minutos." }, 429, headers);
+      }
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const code = typeof body.code === "string" ? body.code : "";
+      if (!accessCodeMatches(code, ctx.config.accessCode)) {
+        ctx.throttle.fail(ip);
+        return json({ code: "INVALID_CODE", error: "Código incorreto." }, 401, headers);
+      }
+      ctx.throttle.reset(ip);
+      ctx.store.addEvent("auth", "PO entrou no Fred", "Sessão do dono iniciada.");
+      return json(
+        { authenticated: true, user: { name: "PO" } },
+        200,
+        { ...headers, "set-cookie": sessionCookie(ctx.config, request) },
+      );
+    }
+
+    if (pathname === "/api/session" && method === "DELETE") {
+      return json({ authenticated: false }, 200, { ...headers, "set-cookie": clearCookie() });
+    }
+
+    const authenticated = isAuthenticated(request, ctx.config);
+
+    if (pathname === "/login") {
+      if (authenticated) return Response.redirect(new URL("/", request.url), 302);
+      return serveStatic(ctx, "/login.html");
+    }
+
+    if (pathname === "/" || pathname === "/index.html") {
+      if (!authenticated) return Response.redirect(new URL("/login", request.url), 302);
+      return serveStatic(ctx, "/index.html");
+    }
+
+    if (pathname === "/sw.js" || pathname === "/manifest.webmanifest" || pathname.startsWith("/icons/")) {
+      return serveStatic(ctx, pathname);
+    }
+
+    if (!authenticated && PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+      return json(
+        { code: "AUTH_REQUIRED", error: "Autenticação necessária.", loginUrl: "/login" },
+        401,
+        headers,
+      );
+    }
+
+    const isAsset =
+      /\.(css|js|png|svg|webmanifest|ico|txt|woff2)$/i.test(pathname) ||
+      pathname.startsWith("/prototypes/") ||
+      pathname === "/offline.html";
+    if (!authenticated && !isAsset) {
+      return Response.redirect(new URL("/login", request.url), 302);
+    }
+
+    if (pathname === "/api/state" && method === "GET") {
+      const active = activeProviders(ctx);
+      return json(
+        {
+          serverTime: new Date().toISOString(),
+          config: {
+            version: ctx.config.version,
+            env: ctx.config.env,
+            origin: ctx.config.publicOrigin || url.origin,
+            openhandsUrl: ctx.config.openhandsUrl,
+            accessMode: "código do dono",
+            voiceMode: ctx.config.voiceMode,
+            maxUploadMb: ctx.config.maxUploadMb,
+          },
+          ...ctx.store.snapshot(),
+          metrics: listMetrics(),
+          prototypes: PROTOTYPES,
+          attachments: ctx.attachments.list(),
+          voice: voiceRuntimeConfig(ctx.config, active.llm),
+          providers: { active, catalog: catalogForClient(ctx.catalog) },
+        },
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/config" && method === "GET") {
+      return json(thetaView(ctx), 200, headers);
+    }
+
+    if (pathname === "/api/config" && method === "PUT") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const values =
+        body.values && typeof body.values === "object" && !Array.isArray(body.values)
+          ? (body.values as Record<string, unknown>)
+          : {};
+      const changed = ctx.settings.save(values);
+      applyConfiguration(ctx);
+      return json(
+        {
+          ...thetaView(ctx),
+          changed,
+          active: activeProviders(ctx),
+          catalog: catalogForClient(ctx.catalog),
+        },
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/teintinu/test" && method === "POST") {
+      const target = ctx.config.teintinu.url.replace(/\/$/, "");
+      if (!target) return json({ ok: false, detail: "URL do teintinu-net não configurada." }, 400, headers);
+      try {
+        const health = await fetch(`${target}/health`, { signal: AbortSignal.timeout(8_000) });
+        let auth = "sem token";
+        if (ctx.config.teintinu.token) {
+          const projects = await fetch(`${target}/api/projects`, {
+            headers: { authorization: `Bearer ${ctx.config.teintinu.token}`, accept: "application/json" },
+            signal: AbortSignal.timeout(8_000),
+          });
+          auth = projects.ok ? "token aceito" : `token recusado (HTTP ${projects.status})`;
+        }
+        return json(
+          {
+            ok: health.ok,
+            detail: `Health ${health.status}; ${auth}.`,
+          },
+          200,
+          headers,
+        );
+      } catch (error) {
+        return json({ ok: false, detail: (error as Error).message }, 502, headers);
+      }
+    }
+
+    if (pathname === "/api/attachments" && method === "GET") {
+      return json({ attachments: ctx.attachments.list(url.searchParams.get("phase") ?? undefined) }, 200, headers);
+    }
+
+    if (pathname === "/api/attachments" && method === "POST") {
+      try {
+        const form = await request.formData();
+        const file = form.get("file");
+        if (!(file instanceof File)) {
+          return json({ code: "NO_FILE", error: "Envie um campo file." }, 400, headers);
+        }
+        const phase = String(form.get("phase") ?? "brainstorm");
+        const attachment = await ctx.attachments.save(file, phase);
+        return json({ attachment, attachments: ctx.attachments.list() }, 201, headers);
+      } catch (error) {
+        return json({ code: "UPLOAD_FAILED", error: (error as Error).message }, 400, headers);
+      }
+    }
+
+    const attachmentContentMatch = pathname.match(/^\/api\/attachments\/(\d+)\/content$/);
+    if (attachmentContentMatch && method === "GET") {
+      const id = Number.parseInt(attachmentContentMatch[1]!, 10);
+      const content = ctx.attachments.content(id);
+      if (!content) return json({ code: "NOT_FOUND", error: "Anexo não encontrado." }, 404, headers);
+      const safe = content.record.name.replace(/["\\\r\n]/g, "_");
+      const inline = /^(image|video)\//i.test(content.record.mime);
+      return new Response(content.file, {
+        headers: {
+          ...securityHeaders(ctx.config),
+          "content-type": content.record.mime || "application/octet-stream",
+          "content-disposition": `${inline ? "inline" : "attachment"}; filename="${safe}"`,
+          "cache-control": "private, max-age=300",
+        },
+      });
+    }
+
+    const attachmentMatch = pathname.match(/^\/api\/attachments\/(\d+)$/);
+    if (attachmentMatch && method === "DELETE") {
+      const id = Number.parseInt(attachmentMatch[1]!, 10);
+      const removed = ctx.attachments.remove(id);
+      return json({ removed }, removed ? 200 : 404, headers);
+    }
+
+    if (pathname === "/api/voice/config" && method === "GET") {
+      const active = activeProviders(ctx);
+      return json(voiceRuntimeConfig(ctx.config, active.llm), 200, headers);
+    }
+
+    if (pathname === "/api/voice/stt" && method === "POST") {
+      try {
+        const form = await request.formData();
+        const audio = form.get("audio");
+        if (!(audio instanceof File) && !(audio instanceof Blob)) {
+          return json({ code: "NO_AUDIO", error: "Envie o áudio no campo audio." }, 400, headers);
+        }
+        if (audio.size > 20 * 1024 * 1024) {
+          return json({ code: "TOO_LARGE", error: "Áudio acima de 20 MB." }, 413, headers);
+        }
+        const provider = String(form.get("provider") ?? "").trim() || ctx.config.sttProvider;
+        let payload = audio as Blob;
+        const isWav =
+          (audio.type || "").includes("wav") ||
+          (typeof File !== "undefined" && audio instanceof File && audio.name.endsWith(".wav"));
+        if (isWav) {
+          const raw = Buffer.from(await audio.arrayBuffer());
+          const trimmed = trimWavSilence(raw);
+          if (trimmed !== raw) payload = new File([trimmed], "fala.wav", { type: "audio/wav" });
+        }
+        const transcription = await transcribe(ctx.config, provider, payload, "pt");
+        return json(transcription, 200, headers);
+      } catch (error) {
+        if (error instanceof VoiceProviderError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "STT_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
+    if (pathname === "/api/voice/tts" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const text = typeof body.text === "string" ? body.text : "";
+      const provider = typeof body.provider === "string" ? body.provider : "";
+      try {
+        const speech = await synthesize(ctx.config, provider || ctx.config.ttsProvider, text);
+        return new Response(speech.audio, {
+          headers: {
+            ...securityHeaders(ctx.config),
+            "content-type": speech.mime,
+            "cache-control": "no-store",
+            "x-fred-tts-provider": speech.provider,
+          },
+        });
+      } catch (error) {
+        if (error instanceof VoiceProviderError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "TTS_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
+    if (pathname === "/api/providers" && method === "GET") {
+      return json({ active: activeProviders(ctx), catalog: catalogForClient(ctx.catalog) }, 200, headers);
+    }
+
+    if (pathname === "/api/providers" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const capability = body.capability as Capability;
+      const id = typeof body.id === "string" ? body.id : "";
+      const list = (ctx.catalog as unknown as Record<string, Array<{ descriptor: { id: string } }>>)[capability];
+      if (!list || !list.some((provider) => provider.descriptor.id === id)) {
+        return json({ code: "UNKNOWN_PROVIDER", error: "Provedor inválido para a capacidade." }, 400, headers);
+      }
+      ctx.store.setSetting(`provider.${capability}`, id);
+      ctx.store.addEvent("provider", `Provedor de ${capability} alterado`, `Agora: ${id}.`);
+      return json({ active: activeProviders(ctx), catalog: catalogForClient(ctx.catalog) }, 200, headers);
+    }
+
+    if (pathname === "/api/integrations/test" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const capability = body.capability as Capability;
+      const id = typeof body.id === "string" ? body.id : "";
+      const outcome = await testIntegration(ctx, capability, id);
+      return json(outcome, outcome.ok ? 200 : 502, headers);
+    }
+
+    if (pathname === "/api/diff" && method === "GET") {
+      return json(loadDiff(ctx.config.workspaceRoot), 200, headers);
+    }
+
+    if (pathname === "/api/metrics" && method === "GET") {
+      return json({ metrics: listMetrics() }, 200, headers);
+    }
+
+    if (pathname === "/api/command" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const text = typeof body.text === "string" ? body.text.slice(0, 2_000) : "";
+      if (!text.trim()) return json({ code: "EMPTY", error: "Comando vazio." }, 400, headers);
+      const attachmentIds = Array.isArray(body.attachmentIds)
+        ? body.attachmentIds
+            .map((id) => (typeof id === "number" ? id : Number.parseInt(String(id), 10)))
+            .filter((id) => Number.isInteger(id) && id > 0)
+        : [];
+      const attachmentContext = ctx.attachments.buildContext(attachmentIds);
+      const active = activeProviders(ctx);
+      let llm = findProvider(ctx.catalog.llm, active.llm);
+      if (attachmentContext.images.length > 0 && !llm?.descriptor.vision) {
+        llm =
+          ctx.catalog.llm.find(
+            (candidate) => candidate.descriptor.available && candidate.descriptor.vision,
+          ) ?? llm;
+      }
+      const outcome = await handleCommand(text, {
+        store: ctx.store,
+        llm: llm?.descriptor.available ? llm : findProvider(ctx.catalog.llm, "offline"),
+        workspaceRoot: ctx.config.workspaceRoot,
+        attachments: attachmentContext,
+      });
+      if (!["help", "greeting", "empty"].includes(outcome.intent)) {
+        ctx.store.addEvent(
+          "voice",
+          `Comando: ${outcome.intent}`,
+          text.slice(0, 160),
+        );
+      }
+      return json(outcome, 200, headers);
+    }
+
+    const priorityMatch = pathname.match(/^\/api\/features\/(\d+)\/priority$/);
+    if (priorityMatch && method === "POST") {
+      const id = Number.parseInt(priorityMatch[1]!, 10);
+      const feature = ctx.store.moveFeatureToTop(id);
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      return json({ feature, features: ctx.store.listFeatures() }, 200, headers);
+    }
+
+    if (pathname === "/api/versions" && method === "GET") {
+      return json({ versions: ctx.store.listVersions() }, 200, headers);
+    }
+
+    if (pathname === "/api/deploy/promote" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const tag = typeof body.tag === "string" ? body.tag.trim() : "";
+      const env = body.env === "beta" || body.env === "producao" ? body.env : null;
+      if (!/^v?\d+\.\d+\.\d+(?:-[0-9a-z.]+)?$/i.test(tag) || !env) {
+        return json({ code: "INVALID_PROMOTION", error: "Informe tag semântica e ambiente beta ou producao." }, 400, headers);
+      }
+      const version = ctx.store.promoteVersion(tag, env);
+      return json(
+        {
+          version,
+          approvalRequired: true,
+          message:
+            "Promoção registrada. O deploy em beta/produção é manual e exige aprovação explícita do PO; nenhum rollout foi iniciado.",
+        },
+        202,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/events" && method === "GET") {
+      const limit = Math.min(Number.parseInt(url.searchParams.get("limit") ?? "30", 10) || 30, 200);
+      return json({ events: ctx.store.listEvents(limit) }, 200, headers);
+    }
+
+    if (pathname === "/api/openhands/status" && method === "GET") {
+      const runtime = findProvider(ctx.catalog.runtime, "openhands");
+      if (!runtime) return json({ configured: false, ok: false, detail: "Provedor não encontrado." }, 404, headers);
+      const status = await runtime.status();
+      return json(
+        { configured: Boolean(ctx.config.openhandsUrl), url: ctx.config.openhandsUrl, ...status },
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/voice/session" && method === "POST") {
+      const active = activeProviders(ctx);
+      const voice = findProvider(ctx.catalog.voice, active.voice) as VoiceProvider | null;
+      if (!voice) return json({ code: "NO_VOICE", error: "Provedor de voz indisponível." }, 500, headers);
+      try {
+        const session = await voice.createSession();
+        return json(session, 200, headers);
+      } catch (error) {
+        const fallback = await findProvider(ctx.catalog.voice, "browser")!.createSession();
+        return json(
+          {
+            ...fallback,
+            note: `Falha no provedor ${active.voice}: ${(error as Error).message}. Voltando ao navegador.`,
+          },
+          200,
+          headers,
+        );
+      }
+    }
+
+    if (pathname.startsWith("/api/")) {
+      return json({ code: "NOT_FOUND", error: "Rota não encontrada." }, 404, headers);
+    }
+
+    return serveStatic(ctx, pathname);
+  };
+}
+
+export function startServer(baseConfig: AppConfig): {
+  server: ReturnType<typeof Bun.serve>;
+  store: Store;
+} {
+  const store = new Store(baseConfig.dataDir);
+  const settings = new SettingsService(store, baseConfig);
+  const config = settings.apply();
+  const catalog = buildCatalog(config);
+  const attachments = new AttachmentService(store, config);
+  const ctx: AppContext = {
+    config,
+    baseConfig,
+    settings,
+    store,
+    catalog,
+    attachments,
+    throttle: new LoginThrottle(),
+  };
+  const handler = createApp(ctx);
+
+  const server = Bun.serve({
+    hostname: baseConfig.host,
+    port: baseConfig.port,
+    fetch: (request, serverRef) => handler(request, serverRef),
+    error(error) {
+      console.error("[fred] erro não tratado:", error);
+      return json({ code: "INTERNAL", error: "Erro interno." }, 500);
+    },
+  });
+
+  return { server, store };
+}
+
+if (import.meta.main) {
+  const config = loadConfig();
+  const { server, store } = startServer(config);
+  console.log(`[fred] ${config.version} em http://${server.hostname}:${server.port} (${config.env})`);
+  console.log(`[fred] dados em ${config.dataDir}`);
+  console.log(`[fred] openhands: ${config.openhandsUrl || "não configurado"}`);
+
+  const shutdown = () => {
+    console.log("[fred] encerrando...");
+    server.stop(true);
+    try {
+      store.close();
+    } catch {
+      // banco já fechado
+    }
+    process.exit(0);
+  };
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+}
+
+
+function thetaView(ctx: AppContext): Record<string, unknown> {
+  return {
+    ...ctx.settings.publicView(),
+    active: activeProviders(ctx),
+    catalog: catalogForClient(ctx.catalog),
+    voice: voiceRuntimeConfig(ctx.config, activeProviders(ctx).llm),
+    cascade: cascadeCatalog(ctx.config),
+  };
+}

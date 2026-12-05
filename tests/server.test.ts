@@ -1,0 +1,267 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { loadConfig } from "../src/config";
+import { Store } from "../src/store";
+import { createApp } from "../src/server";
+import { buildCatalog } from "../src/providers/registry";
+import { LoginThrottle } from "../src/auth";
+import { SettingsService } from "../src/settings";
+import { AttachmentService } from "../src/attachments";
+
+let dir = "";
+let store: Store;
+let server: ReturnType<typeof Bun.serve>;
+let base = "";
+let cookie = "";
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), "fred-server-"));
+  const config = loadConfig({
+    dataDir: dir,
+    accessCode: "codigo-de-teste",
+    sessionSecret: "segredo-de-teste",
+    publicDir: resolve(import.meta.dir, "../public"),
+    port: 0,
+    env: "development",
+  });
+  store = new Store(dir);
+  const settings = new SettingsService(store, config);
+  const effective = settings.apply();
+  const catalog = buildCatalog(effective);
+  const handler = createApp({
+    config: effective,
+    baseConfig: config,
+    settings,
+    store,
+    catalog,
+    attachments: new AttachmentService(store, effective),
+    throttle: new LoginThrottle(),
+  });
+  server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (request, ref) => handler(request, ref),
+  });
+  base = `http://127.0.0.1:${server.port}`;
+});
+
+afterAll(() => {
+  server.stop(true);
+  store.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function login(): Promise<string> {
+  const response = await fetch(`${base}/api/session`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code: "codigo-de-teste" }),
+  });
+  expect(response.status).toBe(200);
+  const setCookie = response.headers.get("set-cookie") ?? "";
+  return setCookie.split(";")[0] ?? "";
+}
+
+describe("servidor HTTP", () => {
+  test("health e ready são públicos", async () => {
+    const health = await fetch(`${base}/health`);
+    expect(health.status).toBe(200);
+    const ready = await fetch(`${base}/ready`);
+    expect(ready.status).toBe(200);
+  });
+
+  test("estado exige sessão", async () => {
+    const response = await fetch(`${base}/api/state`);
+    expect(response.status).toBe(401);
+  });
+
+  test("código errado é recusado", async () => {
+    const response = await fetch(`${base}/api/session`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: "errado" }),
+    });
+    expect(response.status).toBe(401);
+  });
+
+  test("login cria cookie e libera o estado", async () => {
+    cookie = await login();
+    expect(cookie).toContain("fred_session=");
+    const state = await fetch(`${base}/api/state`, { headers: { cookie } });
+    expect(state.status).toBe(200);
+    const payload = (await state.json()) as { features: unknown[]; providers: unknown };
+    expect(payload.features.length).toBeGreaterThan(0);
+    expect(payload.providers).toBeTruthy();
+  });
+
+  test("raiz autenticada entrega o shell PWA", async () => {
+    const response = await fetch(`${base}/`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("FRED");
+    expect(html).toContain("manifest.webmanifest");
+  });
+
+  test("login recebe CSS e JS sem sessão", async () => {
+    const css = await fetch(`${base}/app.css`);
+    expect(css.status).toBe(200);
+    expect(css.headers.get("content-type")).toContain("text/css");
+    const js = await fetch(`${base}/app.js`);
+    expect(js.status).toBe(200);
+    expect(js.headers.get("content-type")).toContain("javascript");
+  });
+
+  test("protótipos podem ser abertos sem sessão", async () => {
+    const response = await fetch(`${base}/prototypes/vA.html`);
+    expect(response.status).toBe(200);
+  });
+
+  test("manifesto e service worker são públicos", async () => {
+    const manifest = await fetch(`${base}/manifest.webmanifest`);
+    expect(manifest.status).toBe(200);
+    const sw = await fetch(`${base}/sw.js`);
+    expect(sw.status).toBe(200);
+  });
+
+  test("comando de voz retorna ações", async () => {
+    const response = await fetch(`${base}/api/command`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ text: "mostre o diff" }),
+    });
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { intent: string; actions: unknown[] };
+    expect(payload.intent).toBe("canvas.diff");
+    expect(payload.actions).toHaveLength(1);
+  });
+
+  test("troca de provedor persiste", async () => {
+    const response = await fetch(`${base}/api/providers`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ capability: "voice", id: "gemini-live" }),
+    });
+    expect(response.status).toBe(200);
+    const state = await fetch(`${base}/api/state`, { headers: { cookie } });
+    const payload = (await state.json()) as { providers: { active: { voice: string } } };
+    expect(payload.providers.active.voice).toBe("gemini-live");
+  });
+
+  test("promoção de versão exige aprovação e não faz rollout", async () => {
+    const response = await fetch(`${base}/api/deploy/promote`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ tag: "v0.4.0-beta.2", env: "beta" }),
+    });
+    expect(response.status).toBe(202);
+    const payload = (await response.json()) as { approvalRequired: boolean; message: string };
+    expect(payload.approvalRequired).toBe(true);
+    expect(payload.message).toContain("manual");
+  });
+
+  test("prioridade de feature reordena a fila", async () => {
+    const features = store.listFeatures();
+    const last = features.at(-1);
+    const response = await fetch(`${base}/api/features/${last?.id}/priority`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(response.status).toBe(200);
+    expect(store.listFeatures()[0]?.id).toBe(last?.id);
+  });
+
+  test("rota desconhecida da API devolve 404", async () => {
+    const response = await fetch(`${base}/api/inexistente`, { headers: { cookie } });
+    expect(response.status).toBe(404);
+  });
+
+
+  test("configurador mascara segredos e aplica a chave DeepSeek", async () => {
+    const viewResponse = await fetch(`${base}/api/config`, { headers: { cookie } });
+    expect(viewResponse.status).toBe(200);
+    const view = (await viewResponse.json()) as {
+      fields: unknown[];
+      configured: Record<string, boolean>;
+      values: Record<string, string>;
+    };
+    expect(view.fields.length).toBeGreaterThan(10);
+    expect(view.values.DEEPSEEK_API_KEY).toBe("");
+
+    const put = await fetch(`${base}/api/config`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        values: {
+          DEEPSEEK_API_KEY: "sk-test-secret-123",
+          DEEPSEEK_MODEL: "deepseek-reasoner",
+          FRED_STT_PROVIDER: "browser",
+        },
+      }),
+    });
+    expect(put.status).toBe(200);
+    const payload = (await put.json()) as {
+      configured: Record<string, boolean>;
+      catalog: { llm: Array<{ id: string; available: boolean }> };
+    };
+    expect(payload.configured.DEEPSEEK_API_KEY).toBe(true);
+    expect(payload.catalog.llm.find((item) => item.id === "deepseek")?.available).toBe(true);
+    expect(JSON.stringify(payload)).not.toContain("sk-test-secret-123");
+  });
+
+  test("anexos aceitam texto, listam, servem conteúdo e removem", async () => {
+    const form = new FormData();
+    form.append("file", new File(["conteudo de teste do briefing"], "briefing.txt", { type: "text/plain" }));
+    form.append("phase", "brainstorm");
+    const upload = await fetch(`${base}/api/attachments`, {
+      method: "POST",
+      headers: { cookie },
+      body: form,
+    });
+    expect(upload.status).toBe(201);
+    const uploaded = (await upload.json()) as { attachment: { id: number; name: string } };
+    expect(uploaded.attachment.name).toBe("briefing.txt");
+
+    const list = await fetch(`${base}/api/attachments`, { headers: { cookie } });
+    const payload = (await list.json()) as { attachments: Array<{ id: number; excerpt: string }> };
+    expect(payload.attachments.some((item) => item.id === uploaded.attachment.id)).toBe(true);
+
+    const content = await fetch(`${base}/api/attachments/${uploaded.attachment.id}/content`, {
+      headers: { cookie },
+    });
+    expect(content.status).toBe(200);
+    expect(await content.text()).toContain("conteudo de teste");
+
+    const removed = await fetch(`${base}/api/attachments/${uploaded.attachment.id}`, {
+      method: "DELETE",
+      headers: { cookie },
+    });
+    expect(removed.status).toBe(200);
+  });
+
+  test("cascata devolve configuração e recusa STT no navegador", async () => {
+    const config = await fetch(`${base}/api/voice/config`, { headers: { cookie } });
+    expect(config.status).toBe(200);
+    const payload = (await config.json()) as { mode: string; holdToTalk: boolean };
+    expect(payload.mode).toBe("cascade");
+    expect(payload.holdToTalk).toBe(true);
+
+    const form = new FormData();
+    form.append("audio", new File(["audio"], "fala.webm", { type: "audio/webm" }));
+    form.append("provider", "browser");
+    const stt = await fetch(`${base}/api/voice/stt`, { method: "POST", headers: { cookie }, body: form });
+    expect(stt.status).toBe(409);
+
+    const tts = await fetch(`${base}/api/voice/tts`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ text: "teste", provider: "browser" }),
+    });
+    expect(tts.status).toBe(409);
+  });
+  test("protótipos são servidos para o dono", async () => {
+    const response = await fetch(`${base}/prototypes/vA.html`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+  });
+});

@@ -1,0 +1,174 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fred
+  labels:
+    app.kubernetes.io/name: fred
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: fred
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fred
+  namespace: fred
+  labels:
+    app.kubernetes.io/name: fred
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: fred
+  template:
+    metadata:
+      labels:
+        app: fred
+        app.kubernetes.io/name: fred
+    spec:
+      terminationGracePeriodSeconds: 20
+      nodeSelector:
+        kubernetes.io/hostname: srv1550081.hstgr.cloud
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: app
+          image: oven/bun:1.3-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c"]
+          args:
+            - >-
+              mkdir -p /app &&
+              tar xzf /opt/fred/fred-app.tgz -C /app &&
+              cd /app &&
+              exec bun run server.js
+          ports:
+            - name: http
+              containerPort: 17010
+          envFrom:
+            - secretRef:
+                name: fred-env
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: FRED_ENV
+              value: production
+            - name: HOST
+              value: 0.0.0.0
+            - name: PORT
+              value: "17010"
+            - name: DATA_DIR
+              value: /data
+            - name: TZ
+              value: America/Sao_Paulo
+            - name: FRED_PUBLIC_ORIGIN
+              value: https://fred.teintinu.com
+            - name: APP_VERSION
+              value: v0.4.0
+          volumeMounts:
+            - name: bundle
+              mountPath: /opt/fred
+              readOnly: true
+            - name: data
+              mountPath: /data
+            - name: appdir
+              mountPath: /app
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 17010
+            initialDelaySeconds: 6
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 17010
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: bundle
+          hostPath:
+            path: /srv/fred
+            type: Directory
+        - name: data
+          hostPath:
+            path: /srv/fred/data
+            type: Directory
+        - name: appdir
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fred
+  namespace: fred
+  labels:
+    app.kubernetes.io/name: fred
+spec:
+  type: ClusterIP
+  selector:
+    app: fred
+  ports:
+    - name: http
+      port: 80
+      targetPort: 17010
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: fred
+  namespace: fred
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: fred-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - fred.teintinu.com
+      secretName: fred-teintinu-tls
+  rules:
+    - host: fred.teintinu.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: fred
+                port:
+                  number: 80

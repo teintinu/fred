@@ -1,0 +1,44 @@
+/* ============================================================
+   RASCUNHOS — MATERIAL LEGADO DO FRED (CONGELADO)
+   ============================================================
+
+1. O QUE E ESTA PASTA
+
+1.1 Esta pasta guarda a documentacao antiga do produto Fred, produzida antes
+    da especificacao V6.0 (plataforma OpenHands voice-first, multi-repo com
+    worktrees e esteira SCRUM autonoma). O conteudo esta congelado.
+
+1.2 Os arquivos abaixo sao copias integrais do repositorio antigo
+    (fred-ws/fred, clone de github.com/teintinu/fred), em Markdown, com um
+    bloco de comentario de aviso no topo:
+
+    a) LEGADO-AGENTS.md
+    b) LEGADO-PRD.md
+    c) LEGADO-SPECS.md
+    d) LEGADO-PLAN.md
+    e) LEGADO-README.md
+    f) LEGADO-ADR-0000-spike-resultados.md
+    g) LEGADO-KIT-WORKSPACE-AGENTS.md
+    h) LEGADO-KIT-WORKSPACE-CLAUDE2.md
+
+2. REGRA DE USO
+
+2.1 Nenhum agente le esta pasta por iniciativa propria durante uma tarefa.
+    A leitura so acontece quando o PO pedir explicitamente, por exemplo:
+    "leia rascunhos/LEGADO-SPECS.md".
+
+2.2 O conteudo daqui nao e fonte de verdade, nao e contrato tecnico e nao
+    deve ser citado para justificar decisao. Divergencia com docs/ resolve
+    sempre a favor de docs/.
+
+2.3 Este material esta em Markdown apenas porque e legado. Documentacao nova
+    e proibida de usar Markdown, conforme docs/00-visao-e-regras.txt.
+
+3. PROVENIENCIA
+
+3.1 Origem dos itens a a f: /Users/teintinu/dsv/fred-ws/fred
+3.2 Origem dos itens g e h: /Users/teintinu/dsv/fred-ws
+3.3 Copia feita em 2026-12-05, sem alteracao de conteudo alem do cabecalho.
+3.4 O kit de processo do workspace foi incluido para preservar o contexto
+    completo do trabalho anterior.
+3.5 Nenhum repositorio de origem foi modificado.

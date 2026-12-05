@@ -1,0 +1,2325 @@
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+const CAPABILITY_LABELS = {
+  voice: "Voz",
+  llm: "Linguagem (LLM)",
+  runtime: "Runtime de agentes",
+  scm: "Git / código",
+  issues: "Issues",
+};
+
+const TASK_COLUMNS = [
+  ["blocked", "Bloqueado"],
+  ["todo", "A fazer"],
+  ["progress", "Em progresso"],
+  ["review", "Em revisão"],
+  ["testing", "Teste alfa"],
+  ["done", "Concluído"],
+];
+
+const COMMANDS = [
+  ["diff", "mostre o diff"],
+  ["kanban", "abra o kanban de features"],
+  ["chart", "mostre um gráfico de cobertura de testes"],
+  ["prototype", "mostre o protótipo A"],
+  ["prioritize", "coloque a feature voz em tempo real no topo"],
+  ["install", "instalar o aplicativo"],
+  ["settings", "abrir ajustes"],
+];
+
+const state = {
+  data: null,
+  mode: "voice",
+  voiceState: "idle",
+  level: 0,
+  listening: false,
+  recognition: null,
+  meter: { stream: null, ctx: null, analyser: null, data: null },
+  speak: true,
+  messages: [],
+  canvas: null,
+  canvasPayload: {},
+  installPrompt: null,
+  installable: false,
+  diff: null,
+  diffRepo: 0,
+  kanbanLevel: "features",
+  protoId: "A",
+  chartId: "coverage",
+  tests: {},
+  sw: null,
+  refreshing: false,
+  toastTimer: 0,
+  synthVoice: null,
+  openhandsChecked: false,
+  voice: null,
+  attachments: [],
+  selectedAttachments: new Set(),
+  recorder: null,
+  recordingChunks: [],
+  audio: null,
+  speechAbort: null,
+  commandAbort: null,
+  talkActive: false,
+  configView: null,
+  configTab: "voz",
+  topics: [],
+  topicsDone: new Set(),
+  uploadPhase: "brainstorm",
+  uploading: false,
+};
+
+const canvasEl = $("#canvas");
+const canvasBody = $("#canvas-body");
+const canvasTitle = $("#canvas-title");
+const scrim = $("#scrim");
+const toastEl = $("#toast");
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function safeStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // modo privado pode bloquear; a sessão continua em memória
+  }
+}
+
+function relativeTime(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const diff = Date.now() - date.getTime();
+  const minutes = Math.round(diff / 60_000);
+  if (minutes < 1) return "agora";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h`;
+  const days = Math.round(hours / 24);
+  return `${days} d`;
+}
+
+async function api(path, options = {}) {
+  const headers = { ...(options.body ? { "content-type": "application/json" } : {}), ...(options.headers ?? {}) };
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 401) {
+    window.location.assign("/login");
+    throw new Error("Sessão expirada.");
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  const body = contentType.includes("application/json") ? await response.json() : await response.text();
+  if (!response.ok) {
+    const message = typeof body === "object" && body && body.error ? body.error : `HTTP ${response.status}`;
+    const error = new Error(message);
+    error.body = body;
+    error.status = response.status;
+    throw error;
+  }
+  return body;
+}
+
+function toast(text, action) {
+  window.clearTimeout(state.toastTimer);
+  toastEl.innerHTML = "";
+  const span = document.createElement("span");
+  span.textContent = text;
+  toastEl.appendChild(span);
+  if (action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = action.label;
+    button.addEventListener("click", () => {
+      toastEl.classList.add("hidden");
+      action.onClick();
+    });
+    toastEl.appendChild(button);
+  }
+  toastEl.classList.remove("hidden");
+  state.toastTimer = window.setTimeout(() => toastEl.classList.add("hidden"), action ? 12_000 : 4_200);
+}
+
+/* ---------------------------------- voz ---------------------------------- */
+
+const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function voiceInfo() {
+  return state.data?.voice ?? state.voice ?? null;
+}
+
+function sttProvider() {
+  return voiceInfo()?.stt?.id ?? "browser";
+}
+
+function ttsProvider() {
+  return voiceInfo()?.tts?.id ?? "browser";
+}
+
+function updateStopButton() {
+  const visible = state.voiceState === "thinking" || state.voiceState === "speaking";
+  $("#stop-button")?.classList.toggle("hidden", !visible);
+}
+
+function setVoiceState(next) {
+  state.voiceState = next;
+  document.body.dataset.voiceState = next;
+  const labels = {
+    idle: "Segure o microfone para falar.",
+    listening: "Ouvindo... solte para enviar.",
+    thinking: "Pensando e executando.",
+    speaking: "Respondendo. Use Parar para interromper.",
+  };
+  $("#voice-status").textContent = labels[next] ?? labels.idle;
+  updateStopButton();
+}
+
+function setStatus(text) {
+  $("#voice-status").textContent = text;
+}
+
+function setTranscript(command, reply, interim = "") {
+  const el = $("#transcript");
+  if (!command && !reply && !interim) {
+    el.innerHTML = "";
+    return;
+  }
+  el.innerHTML = `
+    ${command ? `<span class="command">você pediu</span>${escapeHtml(command)}` : ""}
+    ${interim ? `<span class="interim">${escapeHtml(interim)}</span>` : ""}
+    ${reply ? `<span class="reply">${escapeHtml(reply)}</span>` : ""}
+  `;
+}
+
+function pickVoice() {
+  if (state.synthVoice) return state.synthVoice;
+  if (!("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  const pt = voices.find((voice) => /pt[-_]BR/i.test(voice.lang)) ?? voices.find((voice) => /^pt/i.test(voice.lang));
+  state.synthVoice = pt ?? null;
+  return state.synthVoice;
+}
+
+if ("speechSynthesis" in window) {
+  window.speechSynthesis.onvoiceschanged = () => {
+    state.synthVoice = null;
+    pickVoice();
+  };
+}
+
+function stopPlayback() {
+  state.speechAbort?.abort();
+  state.speechAbort = null;
+  if (state.audio) {
+    try {
+      state.audio.pause();
+      state.audio.currentTime = 0;
+    } catch {
+      // áudio já encerrado
+    }
+    state.audio = null;
+  }
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+
+function speakBrowser(text) {
+  if (!("speechSynthesis" in window)) {
+    setVoiceState("idle");
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "pt-BR";
+  utterance.rate = 1.03;
+  utterance.pitch = 1;
+  const voice = pickVoice();
+  if (voice) utterance.voice = voice;
+  utterance.onstart = () => setVoiceState("speaking");
+  utterance.onend = () => {
+    if (!state.listening) setVoiceState("idle");
+  };
+  utterance.onerror = () => {
+    if (!state.listening) setVoiceState("idle");
+  };
+  window.speechSynthesis.speak(utterance);
+}
+
+async function speak(text) {
+  if (!state.speak || !text) return;
+  stopPlayback();
+  const provider = ttsProvider();
+  if (provider === "browser") {
+    speakBrowser(text);
+    return;
+  }
+  setVoiceState("speaking");
+  const abort = new AbortController();
+  state.speechAbort = abort;
+  try {
+    const response = await fetch("/api/voice/tts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text, provider }),
+      signal: abort.signal,
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.error ?? `HTTP ${response.status}`);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    state.audio = audio;
+    audio.onended = () => {
+      URL.revokeObjectURL(url);
+      state.audio = null;
+      if (state.voiceState === "speaking") setVoiceState("idle");
+    };
+    audio.onerror = () => {
+      URL.revokeObjectURL(url);
+      state.audio = null;
+      speakBrowser(text);
+    };
+    await audio.play();
+  } catch (error) {
+    if (error.name === "AbortError") return;
+    state.speechAbort = null;
+    setStatus(`TTS ${provider} falhou; usando o navegador.`);
+    speakBrowser(text);
+  }
+}
+
+function interrupt(message = "Interrompido. Segure o microfone para falar de novo.") {
+  state.cancelledTalk = true;
+  state.talkActive = false;
+  state.commandAbort?.abort();
+  state.commandAbort = null;
+  stopPlayback();
+  try {
+    state.recognition?.abort?.();
+  } catch {
+    // reconhecimento já encerrado
+  }
+  state.recognition = null;
+  if (state.recorder && state.recorder.state !== "inactive") {
+    try {
+      state.recorder.stop();
+    } catch {
+      // gravador já encerrado
+    }
+  }
+  if (state.recordingStream) {
+    state.recordingStream.getTracks().forEach((track) => track.stop());
+    state.recordingStream = null;
+  }
+  state.listening = false;
+  setMicPressed(false);
+  stopMeter();
+  setVoiceState("idle");
+  setStatus(message);
+}
+
+function setMicPressed(pressed) {
+  $("#mic-button").setAttribute("aria-pressed", String(pressed));
+}
+
+function attachMeter(stream) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    const source = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.82;
+    source.connect(analyser);
+    state.meter = {
+      stream,
+      ctx,
+      analyser,
+      data: new Uint8Array(analyser.frequencyBinCount),
+    };
+  } catch {
+    // sem medidor de amplitude; animação usa movimento sintético
+  }
+}
+
+async function startMeter() {
+  if (state.meter.stream) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    attachMeter(stream);
+  } catch {
+    // microfone indisponível para medidor
+  }
+}
+
+function readMeter() {
+  const analyser = state.meter.analyser;
+  if (!analyser) return null;
+  analyser.getByteFrequencyData(state.meter.data);
+  let sum = 0;
+  for (const value of state.meter.data) sum += value;
+  return Math.min(sum / state.meter.data.length / 140, 1);
+}
+
+function stopMeter() {
+  try {
+    state.meter.stream?.getTracks().forEach((track) => track.stop());
+    state.meter.ctx?.close();
+  } catch {
+    // ignora falha de limpeza
+  }
+  state.meter = { stream: null, ctx: null, analyser: null, data: null };
+}
+
+function startBrowserRecognition() {
+  if (!SpeechRecognitionCtor) {
+    toast("Este navegador não transcreve no dispositivo. Escolha um STT de servidor no configurador ou use o modo texto.");
+    setVoiceState("idle");
+    return;
+  }
+  const recognition = new SpeechRecognitionCtor();
+  recognition.lang = "pt-BR";
+  recognition.continuous = false;
+  recognition.interimResults = true;
+  recognition.maxAlternatives = 1;
+
+  let finalText = "";
+  let hadError = false;
+
+  recognition.onstart = () => {
+    state.listening = true;
+    setMicPressed(true);
+    setVoiceState("listening");
+    setTranscript("", "", "");
+    if (!state.talkActive) {
+      try {
+        recognition.stop();
+      } catch {
+        // já parado
+      }
+    }
+  };
+
+  recognition.onresult = (event) => {
+    let interim = "";
+    for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      const result = event.results[index];
+      const text = result[0]?.transcript ?? "";
+      if (result.isFinal) finalText += `${text} `;
+      else interim += text;
+    }
+    setTranscript(finalText.trim(), "", interim.trim());
+  };
+
+  recognition.onerror = (event) => {
+    hadError = true;
+    const messages = {
+      "not-allowed": "Permissão de microfone negada. Libere o microfone no navegador.",
+      "no-speech": "Não ouvi nada. Segure o microfone e tente de novo.",
+      "audio-capture": "Nenhum microfone encontrado.",
+      network: "Reconhecimento de voz sem rede.",
+      aborted: "",
+    };
+    const message = messages[event.error] ?? `Falha no reconhecimento: ${event.error}.`;
+    if (message) setStatus(message);
+  };
+
+  recognition.onend = () => {
+    state.listening = false;
+    state.recognition = null;
+    setMicPressed(false);
+    stopMeter();
+    const text = finalText.trim();
+    if (text && !state.cancelledTalk) {
+      handleCommand(text);
+    } else if (state.cancelledTalk) {
+      state.cancelledTalk = false;
+    } else if (!hadError) {
+      setVoiceState("idle");
+    }
+  };
+
+  state.recognition = recognition;
+  try {
+    recognition.start();
+  } catch (error) {
+    state.recognition = null;
+    stopMeter();
+    setVoiceState("idle");
+    toast(`Não foi possível iniciar o microfone: ${error.message}`);
+  }
+}
+
+function pickRecorderMime() {
+  if (!window.MediaRecorder) return "";
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg;codecs=opus",
+  ];
+  return candidates.find((type) => MediaRecorder.isTypeSupported(type)) ?? "";
+}
+
+async function startServerRecording(stt) {
+  if (!window.MediaRecorder) {
+    toast("Este navegador não grava áudio para STT de servidor. Escolha o STT do navegador.");
+    setVoiceState("idle");
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (!state.talkActive) {
+      stream.getTracks().forEach((track) => track.stop());
+      setVoiceState("idle");
+      return;
+    }
+    const mimeType = pickRecorderMime();
+    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    state.recorder = recorder;
+    state.recordingChunks = [];
+    state.recordingStream = stream;
+    attachMeter(stream);
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) state.recordingChunks.push(event.data);
+    };
+    recorder.onstop = async () => {
+      const cancelled = state.cancelledTalk;
+      state.cancelledTalk = false;
+      const blob = new Blob(state.recordingChunks, { type: recorder.mimeType || "audio/webm" });
+      state.recorder = null;
+      state.recordingChunks = [];
+      state.listening = false;
+      setMicPressed(false);
+      stopMeter();
+      if (state.recordingStream) {
+        state.recordingStream.getTracks().forEach((track) => track.stop());
+        state.recordingStream = null;
+      }
+      if (cancelled) {
+        setVoiceState("idle");
+        return;
+      }
+      if (blob.size < 900) {
+        setStatus("Não ouvi nada. Segure o microfone e fale mais perto.");
+        setVoiceState("idle");
+        return;
+      }
+      await uploadForStt(blob, stt);
+    };
+    recorder.start();
+    state.listening = true;
+    setMicPressed(true);
+    setVoiceState("listening");
+    setStatus("Ouvindo... solte para enviar.");
+  } catch (error) {
+    stopMeter();
+    state.listening = false;
+    setMicPressed(false);
+    setVoiceState("idle");
+    toast(`Microfone indisponível: ${error.message}`);
+  }
+}
+
+function encodeWavMono(samples, sampleRate) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const write = (offset, text) => {
+    for (let index = 0; index < text.length; index += 1) view.setUint8(offset + index, text.charCodeAt(index));
+  };
+  write(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  write(8, "WAVE");
+  write(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  write(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  let offset = 44;
+  for (const sample of samples) {
+    const clamped = Math.max(-1, Math.min(1, sample));
+    view.setInt16(offset, clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767), true);
+    offset += 2;
+  }
+  return buffer;
+}
+
+async function trimRecordedAudio(blob) {
+  if (!window.AudioContext || !blob.size) return blob;
+  try {
+    const ctx = new AudioContext();
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const channel = decoded.getChannelData(0);
+    const mono = new Float32Array(decoded.length);
+    for (let c = 0; c < decoded.numberOfChannels; c += 1) {
+      const data = decoded.getChannelData(c);
+      for (let index = 0; index < data.length; index += 1) mono[index] += data[index] / decoded.numberOfChannels;
+    }
+    const sampleRate = decoded.sampleRate;
+    const frameSize = Math.max(1, Math.round(sampleRate * 0.02));
+    const frameCount = Math.ceil(mono.length / frameSize);
+    const energy = new Float32Array(frameCount);
+    let peak = 0;
+    for (let frame = 0; frame < frameCount; frame += 1) {
+      const start = frame * frameSize;
+      const end = Math.min(mono.length, start + frameSize);
+      let sum = 0;
+      for (let index = start; index < end; index += 1) sum += mono[index] * mono[index];
+      const rms = Math.sqrt(sum / Math.max(1, end - start));
+      energy[frame] = rms;
+      if (rms > peak) peak = rms;
+    }
+    await ctx.close();
+    if (peak < 0.003) return blob;
+    const threshold = Math.max(0.004, peak * 0.035);
+    const pad = Math.round((0.12 * 1000) / 20);
+    const minSilence = Math.round((0.5 * 1000) / 20);
+    const keepSilence = Math.round((0.15 * 1000) / 20);
+    let first = -1;
+    let last = -1;
+    for (let frame = 0; frame < frameCount; frame += 1) {
+      if (energy[frame] > threshold) {
+        if (first < 0) first = frame;
+        last = frame;
+      }
+    }
+    if (first < 0) return blob;
+    const startFrame = Math.max(0, first - pad);
+    const endFrame = Math.min(frameCount, last + pad + 1);
+    const kept = [];
+    let silentRun = 0;
+    for (let frame = startFrame; frame < endFrame; frame += 1) {
+      const voiced = energy[frame] > threshold;
+      if (voiced) silentRun = 0;
+      else {
+        silentRun += 1;
+        if (silentRun > minSilence && silentRun > keepSilence) continue;
+      }
+      const from = frame * frameSize;
+      const to = Math.min(mono.length, from + frameSize);
+      for (let index = from; index < to; index += 1) kept.push(mono[index]);
+    }
+    if (kept.length < sampleRate * 0.1) return blob;
+    return new Blob([encodeWavMono(kept, sampleRate)], { type: "audio/wav" });
+  } catch {
+    return blob;
+  }
+}
+
+async function uploadForStt(blob, stt) {
+  blob = await trimRecordedAudio(blob);
+  setVoiceState("thinking");
+  setStatus("Transcrevendo o áudio...");
+  const abort = new AbortController();
+  state.commandAbort = abort;
+  const form = new FormData();
+  const extension = blob.type.includes("wav") ? "wav" : "webm";
+  form.append("audio", blob, `fala.${extension}`);
+  form.append("provider", stt);
+  try {
+    const response = await fetch("/api/voice/stt", { method: "POST", body: form, signal: abort.signal });
+    const payload = await response.json().catch(() => ({}));
+    state.commandAbort = null;
+    if (!response.ok) throw new Error(payload.error ?? `HTTP ${response.status}`);
+    const text = String(payload.text ?? "").trim();
+    if (!text) throw new Error("Transcrição vazia.");
+    handleCommand(text);
+  } catch (error) {
+    state.commandAbort = null;
+    if (error.name === "AbortError") return;
+    setVoiceState("idle");
+    setStatus(`Falha na transcrição: ${error.message}`);
+    toast(`Falha na transcrição: ${error.message}`);
+  }
+}
+
+async function beginTalk() {
+  if (state.listening) return;
+  stopPlayback();
+  state.cancelledTalk = false;
+  state.talkActive = true;
+  const stt = sttProvider();
+  if (stt === "browser") {
+    startBrowserRecognition();
+    startMeter().catch(() => undefined);
+  } else {
+    await startServerRecording(stt);
+  }
+}
+
+function endTalk() {
+  state.talkActive = false;
+  if (state.recognition) {
+    try {
+      state.recognition.stop();
+    } catch {
+      // já encerrado
+    }
+    return;
+  }
+  if (state.recorder && state.recorder.state === "recording") {
+    try {
+      state.recorder.stop();
+    } catch {
+      // já encerrado
+    }
+    return;
+  }
+  if (!state.listening && state.voiceState === "listening") setVoiceState("idle");
+}
+
+/* --------------------------------- orbe ---------------------------------- */
+
+const orbCanvas = $("#orb");
+const orbCtx = orbCanvas.getContext("2d");
+const orbState = { width: 0, height: 0, dpr: 1, particles: [] };
+
+function setupOrb() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = orbCanvas.getBoundingClientRect();
+  const width = Math.max(rect.width, 260);
+  const height = Math.max(rect.height, 260);
+  orbCanvas.width = Math.round(width * dpr);
+  orbCanvas.height = Math.round(height * dpr);
+  orbCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  orbState.width = width;
+  orbState.height = height;
+  orbState.dpr = dpr;
+  if (orbState.particles.length === 0) {
+    for (let index = 0; index < 26; index += 1) {
+      orbState.particles.push({
+        angle: Math.random() * Math.PI * 2,
+        radius: 0.45 + Math.random() * 0.55,
+        speed: 0.00015 + Math.random() * 0.00035,
+        size: 0.6 + Math.random() * 1.8,
+        alpha: 0.12 + Math.random() * 0.3,
+      });
+    }
+  }
+}
+
+function drawOrb(time) {
+  const width = orbState.width;
+  const height = orbState.height;
+  if (!width || !height) return;
+  const ctx = orbCtx;
+  const cx = width / 2;
+  const cy = height / 2;
+  const base = Math.min(width, height) * 0.235;
+
+  const measured = readMeter();
+  if (measured !== null) {
+    state.level = state.level * 0.82 + measured * 0.18;
+  }
+
+  let amplitude = state.level;
+  if (state.voiceState === "thinking") amplitude = 0.28 + Math.sin(time / 260) * 0.08;
+  if (state.voiceState === "speaking") amplitude = 0.42 + Math.abs(Math.sin(time / 170)) * 0.22;
+  if (state.voiceState === "idle") amplitude = 0.1 + Math.sin(time / 900) * 0.025;
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.globalCompositeOperation = "lighter";
+
+  const blobs = [
+    { drift: 0.0, orbit: base * 0.26, color: ["rgba(124,247,160,0.55)", "rgba(124,247,160,0)"] },
+    { drift: 1.7, orbit: base * 0.34, color: ["rgba(102,227,210,0.42)", "rgba(102,227,210,0)"] },
+    { drift: 3.4, orbit: base * 0.18, color: ["rgba(66,128,150,0.5)", "rgba(66,128,150,0)"] },
+    { drift: 5.1, orbit: base * 0.42, color: ["rgba(124,247,160,0.18)", "rgba(124,247,160,0)"] },
+  ];
+
+  for (const [index, blob] of blobs.entries()) {
+    const angle = time / 2400 + blob.drift;
+    const x = cx + Math.cos(angle) * blob.orbit * (1 + amplitude * 0.35);
+    const y = cy + Math.sin(angle * 1.13) * blob.orbit * 0.8 * (1 + amplitude * 0.35);
+    const radius = base * (0.92 + amplitude * 0.75) * (index === 3 ? 1.35 : 1);
+    const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, blob.color[0]);
+    gradient.addColorStop(0.55, blob.color[0].replace(/0\.\d+\)$/, "0.12)"));
+    gradient.addColorStop(1, blob.color[1]);
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.globalCompositeOperation = "source-over";
+
+  const coreRadius = base * (0.72 + amplitude * 0.3);
+  const core = ctx.createRadialGradient(cx - base * 0.2, cy - base * 0.25, base * 0.08, cx, cy, coreRadius);
+  core.addColorStop(0, "rgba(240,255,246,0.95)");
+  core.addColorStop(0.25, "rgba(124,247,160,0.85)");
+  core.addColorStop(0.65, "rgba(26,92,74,0.75)");
+  core.addColorStop(1, "rgba(4,12,10,0.1)");
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(cx, cy, coreRadius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = `rgba(124,247,160,${0.18 + amplitude * 0.35})`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, base * 1.42 + amplitude * 14, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = `rgba(255,255,255,${0.05 + amplitude * 0.08})`;
+  ctx.beginPath();
+  ctx.arc(cx, cy, base * 1.72 + amplitude * 18, 0, Math.PI * 2);
+  ctx.stroke();
+
+  for (const particle of orbState.particles) {
+    particle.angle += particle.speed * 16;
+    const distance = base * (2.1 + particle.radius * 0.7);
+    const x = cx + Math.cos(particle.angle) * distance;
+    const y = cy + Math.sin(particle.angle * 0.9) * distance * 0.72;
+    ctx.fillStyle = `rgba(124,247,160,${particle.alpha * (0.4 + amplitude)})`;
+    ctx.beginPath();
+    ctx.arc(x, y, particle.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function animateOrb(time) {
+  drawOrb(time);
+  requestAnimationFrame(animateOrb);
+}
+
+/* -------------------------------- comandos ------------------------------- */
+
+function addMessage(role, content, meta = "") {
+  state.messages.push({ role, content, meta, at: Date.now() });
+  state.messages = state.messages.slice(-40);
+  safeStorageSet("fred.messages", JSON.stringify(state.messages));
+  renderMessages();
+}
+
+function renderMessages() {
+  const container = $("#messages");
+  if (!container) return;
+  container.innerHTML = state.messages
+    .map(
+      (message) => `
+        <article class="message ${message.role}">
+          <div class="message-avatar">${message.role === "assistant" ? "FR" : "PO"}</div>
+          <div class="message-body">
+            <p>${escapeHtml(message.content)}</p>
+            ${message.meta ? `<div class="message-meta">${escapeHtml(message.meta)}</div>` : ""}
+          </div>
+        </article>
+      `,
+    )
+    .join("");
+  container.scrollTop = container.scrollHeight;
+}
+
+async function executeActions(actions = []) {
+  for (const action of actions) {
+    if (action.type === "set_mode") setMode(action.value, false);
+    else if (action.type === "open_canvas") openCanvas(action.value, action.payload ?? {});
+    else if (action.type === "close_canvas") closeCanvas();
+    else if (action.type === "open_dialog") openCanvas(action.value, action.payload ?? {});
+    else if (action.type === "refresh_state") await refreshState();
+    else if (action.type === "stop_audio") interrupt();
+    else if (action.type === "reorder_feature") {
+      state.diff = null;
+    }
+  }
+}
+
+async function handleCommand(text) {
+  const clean = String(text ?? "").trim();
+  if (!clean) return;
+  closeCanvasIf("help");
+  const attachmentIds = [...state.selectedAttachments];
+  const abort = new AbortController();
+  state.commandAbort = abort;
+  setVoiceState("thinking");
+  setStatus(attachmentIds.length ? "Analisando o pedido e os anexos." : "Pensando e executando.");
+  if (state.mode === "text") addMessage("user", clean, attachmentIds.length ? `${attachmentIds.length} anexo(s)` : "");
+  else setTranscript(clean, "");
+
+  try {
+    const result = await api("/api/command", {
+      method: "POST",
+      body: JSON.stringify({ text: clean, attachmentIds }),
+      signal: abort.signal,
+    });
+    state.commandAbort = null;
+    if (attachmentIds.length) {
+      state.selectedAttachments.clear();
+      renderAttachmentChips();
+    }
+    if (state.mode === "text") {
+      addMessage(
+        "assistant",
+        result.reply,
+        result.source === "llm" ? "via LLM" : result.intent,
+      );
+    } else {
+      setTranscript(clean, result.reply);
+      speak(result.speech || result.reply);
+    }
+    await executeActions(result.actions);
+    if (result.actions?.some((action) => action.type === "refresh_state")) {
+      await refreshState();
+    }
+  } catch (error) {
+    state.commandAbort = null;
+    if (error.name === "AbortError") return;
+    const message = `Não consegui executar: ${error.message}`;
+    if (state.mode === "text") addMessage("assistant", message, "erro");
+    else {
+      setTranscript(clean, message);
+      speak(message);
+    }
+    setVoiceState("idle");
+  }
+}
+
+/* ------------------------------- estado/API ------------------------------ */
+
+async function refreshState() {
+  const data = await api("/api/state");
+  state.data = data;
+  state.voice = data.voice ?? null;
+  state.attachments = data.attachments ?? [];
+  state.chartId = data.metrics.some((metric) => metric.id === state.chartId) ? state.chartId : data.metrics[0]?.id ?? "coverage";
+  renderProviderBadge();
+  renderSidebar();
+  renderEvents();
+  renderQuickChips();
+  renderAttachmentChips();
+  updateThreadSub();
+  renderOpenHands();
+}
+
+function activeDescriptor(capability) {
+  const entry = state.data?.providers;
+  if (!entry) return null;
+  const id = entry.active?.[capability];
+  return entry.catalog?.[capability]?.find((provider) => provider.id === id) ?? null;
+}
+
+function renderProviderBadge() {
+  const badge = $("#provider-badge");
+  const voice = voiceInfo();
+  if (voice?.mode === "cascade") {
+    badge.textContent = `cascata · ${voice.stt?.id ?? "browser"}`;
+    badge.title = `STT ${voice.stt?.label ?? ""}; TTS ${voice.tts?.label ?? ""}; LLM ${voice.llm}`;
+    return;
+  }
+  const provider = activeDescriptor("voice");
+  if (provider) badge.textContent = provider.id === "browser" ? "voz no dispositivo" : provider.label;
+}
+
+function renderQuickChips() {
+  const labels = [
+    ["mostre o diff", "diff"],
+    ["abra o kanban de features", "kanban"],
+    ["gráfico de cobertura de testes", "chart"],
+    ["mostre o protótipo A", "prototype"],
+    ["abrir anexos", "attachments"],
+    ["abrir configurador", "settings"],
+  ];
+  const container = $("#quick-chips");
+  container.innerHTML = labels
+    .map(([label]) => `<button class="chip" type="button" data-quick="${escapeHtml(label)}">${escapeHtml(label)}</button>`)
+    .join("");
+  $$("[data-quick]", container).forEach((button) => {
+    button.addEventListener("click", () => {
+      const command = button.getAttribute("data-quick");
+      if (command) handleCommand(command);
+    });
+  });
+}
+
+function renderSidebar() {
+  const projectList = $("#project-list");
+  const repos = ["root-workspace", "backend-api", "web-frontend", "core-sdk"];
+  projectList.innerHTML = repos
+    .map((repo, index) => {
+      const count = state.data?.features?.filter((feature) => feature.repo === repo).length ?? 0;
+      return `<li class="${index === 0 ? "active" : ""}"><span class="project-dot"></span>${escapeHtml(repo)}<small>${count}</small></li>`;
+    })
+    .join("");
+
+  const featureList = $("#feature-list");
+  featureList.innerHTML = (state.data?.features ?? [])
+    .slice(0, 8)
+    .map(
+      (feature) => `
+        <li>
+          <div>
+            <strong>${escapeHtml(feature.title)}</strong>
+            <small>${escapeHtml(feature.stage)} · ${escapeHtml(feature.repo)}</small>
+          </div>
+        </li>
+      `,
+    )
+    .join("");
+}
+
+function renderEvents() {
+  const events = state.data?.events ?? [];
+  $("#events").innerHTML = events
+    .slice(0, 12)
+    .map(
+      (event) => `
+        <li class="kind-${escapeHtml(event.kind)}">
+          <strong>${escapeHtml(event.title)}</strong>
+          <p>${escapeHtml(event.detail)}</p>
+          <time>${escapeHtml(relativeTime(event.at))}</time>
+        </li>
+      `,
+    )
+    .join("");
+}
+
+function updateThreadSub() {
+  const runtime = activeDescriptor("runtime");
+  const openhands = state.data?.config?.openhandsUrl;
+  const details = [];
+  if (runtime) details.push(`runtime: ${runtime.label}`);
+  details.push(openhands ? "OpenHands embutido" : "OpenHands não configurado");
+  const sub = $("#thread-sub");
+  if (sub) sub.textContent = details.join(" · ");
+}
+
+function renderOpenHands() {
+  const url = state.data?.config?.openhandsUrl;
+  const frame = $("#openhands-frame");
+  const empty = $("#openhands-empty");
+  if (!frame || !empty) return;
+  if (url) {
+    frame.hidden = false;
+    empty.hidden = true;
+    if (frame.getAttribute("src") !== url) frame.setAttribute("src", url);
+  } else {
+    frame.hidden = true;
+    empty.hidden = false;
+  }
+}
+
+async function checkOpenHands() {
+  if (state.openhandsChecked) return;
+  state.openhandsChecked = true;
+  try {
+    const status = await api("/api/openhands/status");
+    if (state.data?.config) state.data.config.openhandsStatus = status;
+    const sub = $("#thread-sub");
+    if (sub && state.data?.config?.openhandsUrl) {
+      sub.textContent = `runtime: OpenHands · ${status.ok ? "conectado" : status.detail}`;
+    }
+  } catch {
+    // status é informativo
+  }
+}
+
+/* -------------------------------- canvas --------------------------------- */
+
+const CANVAS_TITLES = {
+  diff: "O que mudou",
+  chart: "Gráfico",
+  kanban: "Kanban",
+  prototype: "Protótipo",
+  settings: "Configurador",
+  attachments: "Anexos e briefing",
+  topics: "Tópicos da conversa",
+  install: "Instalar aplicativo",
+  deploy: "Versões e deploy",
+  help: "Comandos",
+  openhands: "OpenHands",
+  write: "Digitar comando",
+};
+
+const CLOSE_ON_COMMAND = new Set(["help", "write"]);
+
+function closeCanvasIf(type) {
+  if (state.canvas === type) closeCanvas();
+}
+
+function openCanvas(type, payload = {}) {
+  state.canvas = type;
+  state.canvasPayload = payload ?? {};
+  if (type === "settings") state.configView = null;
+  document.body.classList.add("canvas-open");
+  canvasEl.classList.remove("hidden");
+  scrim.classList.remove("hidden");
+  canvasTitle.textContent = CANVAS_TITLES[type] ?? "Painel";
+  canvasBody.innerHTML = "";
+  renderCanvas();
+}
+
+function closeCanvas() {
+  state.canvas = null;
+  state.canvasPayload = {};
+  document.body.classList.remove("canvas-open");
+  canvasEl.classList.add("hidden");
+  scrim.classList.add("hidden");
+  canvasBody.innerHTML = "";
+}
+
+function renderCanvas() {
+  const type = state.canvas;
+  if (!type) return;
+  if (type === "diff") return renderDiffCanvas();
+  if (type === "chart") return renderChartCanvas();
+  if (type === "kanban") return renderKanbanCanvas();
+  if (type === "prototype") return renderPrototypeCanvas();
+  if (type === "settings") return renderSettingsCanvas();
+  if (type === "attachments") return renderAttachmentsCanvas();
+  if (type === "topics") return renderTopicsCanvas();
+  if (type === "install") return renderInstallCanvas();
+  if (type === "deploy") return renderDeployCanvas();
+  if (type === "help") return renderHelpCanvas();
+  if (type === "openhands") return renderOpenHandsCanvas();
+  if (type === "write") return renderWriteCanvas();
+}
+
+async function renderDiffCanvas() {
+  canvasBody.innerHTML = `<p class="source-tag">carregando diff...</p>`;
+  try {
+    if (!state.diff) state.diff = await api("/api/diff");
+  } catch (error) {
+    canvasBody.innerHTML = `<p class="source-tag">falha ao carregar: ${escapeHtml(error.message)}</p>`;
+    return;
+  }
+  const diff = state.diff;
+  state.diffRepo = Math.min(state.diffRepo, Math.max(diff.repos.length - 1, 0));
+  const repo = diff.repos[state.diffRepo];
+
+  canvasBody.innerHTML = `
+    <p class="source-tag">${diff.source === "git" ? "diff do repositório conectado" : "diff de demonstração"} · ${escapeHtml(diff.branch)}</p>
+    <div class="repo-tabs">
+      ${diff.repos
+        .map(
+          (item, index) =>
+            `<button class="repo-tab ${index === state.diffRepo ? "active" : ""}" type="button" data-repo="${index}">${escapeHtml(item.repo)}</button>`,
+        )
+        .join("")}
+    </div>
+    ${repo ? `<p class="repo-summary">${escapeHtml(repo.summary)}</p>` : ""}
+    ${(repo?.files ?? [])
+      .map(
+        (file) => `
+          <section class="diff-file">
+            <header class="diff-file-head">
+              <span>${escapeHtml(file.path)}</span>
+              <span class="diff-stat"><span class="add">+${file.additions}</span><span class="del">-${file.deletions}</span></span>
+            </header>
+            <pre class="diff-lines">${file.lines
+              .map((line) => {
+                const marker = line.kind === "add" ? "+" : line.kind === "del" ? "-" : line.kind === "hunk" ? " " : " ";
+                return `<span class="diff-line ${line.kind}"><span class="ln">${marker}</span>${escapeHtml(line.text)}</span>`;
+              })
+              .join("")}</pre>
+          </section>
+        `,
+      )
+      .join("")}
+  `;
+
+  $$("[data-repo]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      state.diffRepo = Number(button.getAttribute("data-repo"));
+      renderDiffCanvas();
+    });
+  });
+}
+
+function renderChartCanvas() {
+  const metrics = state.data?.metrics ?? [];
+  const metric = metrics.find((item) => item.id === state.chartId) ?? metrics[0];
+  if (!metric) {
+    canvasBody.innerHTML = `<p class="source-tag">sem métricas.</p>`;
+    return;
+  }
+  const width = 580;
+  const height = 240;
+  const pad = { top: 24, right: 18, bottom: 34, left: 44 };
+  const values = metric.points.map((point) => point.value);
+  const max = Math.max(...values) * 1.12;
+  const min = Math.min(0, ...values);
+  const innerW = width - pad.left - pad.right;
+  const innerH = height - pad.top - pad.bottom;
+  const barWidth = innerW / metric.points.length / 1.6;
+  const last = metric.points.at(-1);
+
+  const bars = metric.points
+    .map((point, index) => {
+      const x = pad.left + (innerW / metric.points.length) * (index + 0.5) - barWidth / 2;
+      const scale = (point.value - min) / (max - min || 1);
+      const h = Math.max(scale * innerH, 3);
+      const y = pad.top + innerH - h;
+      const current = index === metric.points.length - 1;
+      return `
+        <rect x="${x}" y="${y}" width="${barWidth}" height="${h}" rx="4" fill="${current ? "rgba(124,247,160,0.92)" : "rgba(124,247,160,0.28)"}"></rect>
+        <text x="${x + barWidth / 2}" y="${height - 12}" text-anchor="middle" fill="#6b7f8c" font-size="10" font-family="monospace">${escapeHtml(point.label)}</text>
+        <text x="${x + barWidth / 2}" y="${y - 6}" text-anchor="middle" fill="${current ? "#7cf7a0" : "#8ea3b0"}" font-size="10" font-family="monospace">${point.value}</text>
+      `;
+    })
+    .join("");
+
+  canvasBody.innerHTML = `
+    <div class="metric-tabs">
+      ${metrics
+        .map(
+          (item) =>
+            `<button class="chip ${item.id === metric.id ? "active" : ""}" type="button" data-metric="${item.id}">${escapeHtml(item.label)}</button>`,
+        )
+        .join("")}
+    </div>
+    <div class="chart-wrap">
+      <div class="chart-head">
+        <strong>${escapeHtml(metric.label)}</strong>
+        <span>${last?.value ?? 0}${escapeHtml(metric.unit)}</span>
+      </div>
+      <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Gráfico de ${escapeHtml(metric.label)}">
+        <line x1="${pad.left}" y1="${pad.top + innerH}" x2="${width - pad.right}" y2="${pad.top + innerH}" stroke="rgba(255,255,255,0.08)"></line>
+        ${bars}
+      </svg>
+      <p class="chart-note">${escapeHtml(metric.description)} Fonte: telemetria de demonstração até o workspace ser conectado.</p>
+    </div>
+  `;
+
+  $$("[data-metric]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      state.chartId = button.getAttribute("data-metric");
+      renderChartCanvas();
+    });
+  });
+}
+
+function renderKanbanCanvas() {
+  const level = state.kanbanLevel;
+  const features = state.data?.features ?? [];
+  const tasks = state.data?.tasks ?? [];
+
+  const tabs = `
+    <div class="repo-tabs" style="margin-bottom:16px">
+      <button class="repo-tab ${level === "features" ? "active" : ""}" type="button" data-level="features">Features</button>
+      <button class="repo-tab ${level === "tasks" ? "active" : ""}" type="button" data-level="tasks">Tarefas</button>
+    </div>
+  `;
+
+  if (level === "features") {
+    canvasBody.innerHTML = `
+      ${tabs}
+      <ol class="queue">
+        ${features
+          .map(
+            (feature) => `
+              <li>
+                <span class="pos">${String(feature.position).padStart(2, "0")}</span>
+                <div class="q-title">
+                  <strong>${escapeHtml(feature.title)}</strong>
+                  <span class="stage-pill">${escapeHtml(feature.stage)}</span>
+                  <small>${escapeHtml(feature.repo)} · ${escapeHtml(feature.flag)}</small>
+                </div>
+                <button class="btn ghost" type="button" data-prioritize="${feature.id}">Priorizar</button>
+              </li>
+            `,
+          )
+          .join("")}
+      </ol>
+      <p class="chart-note">A posição 1 recebe alocação máxima de workers. Priorizar aqui é a mesma ação do comando de voz.</p>
+    `;
+  } else {
+    canvasBody.innerHTML = `
+      ${tabs}
+      <div class="board">
+        ${TASK_COLUMNS.map(([status, label]) => {
+          const columnTasks = tasks.filter((task) => task.status === status);
+          return `
+            <section class="column">
+              <h3>${label} · ${columnTasks.length}</h3>
+              ${columnTasks
+                .map(
+                  (task) => `
+                    <article class="card">
+                      <strong>${escapeHtml(task.title)}</strong>
+                      <small>${escapeHtml(task.role)} · ${escapeHtml(task.repo)}</small>
+                      ${task.prUrl ? `<a href="${escapeHtml(task.prUrl)}" target="_blank" rel="noreferrer noopener">abrir PR</a>` : ""}
+                    </article>
+                  `,
+                )
+                .join("") || `<p class="chart-note">vazio</p>`}
+            </section>
+          `;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  $$("[data-level]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      state.kanbanLevel = button.getAttribute("data-level");
+      renderKanbanCanvas();
+    });
+  });
+  $$("[data-prioritize]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => prioritizeFeature(Number(button.getAttribute("data-prioritize"))));
+  });
+}
+
+async function prioritizeFeature(id) {
+  try {
+    await api(`/api/features/${id}/priority`, { method: "POST" });
+    await refreshState();
+    renderKanbanCanvas();
+    toast("Feature movida para o topo da fila.");
+  } catch (error) {
+    toast(`Falha ao priorizar: ${error.message}`);
+  }
+}
+
+function renderPrototypeCanvas() {
+  const prototypes = state.data?.prototypes ?? [];
+  const selected = prototypes.find((item) => item.id === state.protoId) ?? prototypes[0];
+  if (!selected) return;
+  canvasBody.innerHTML = `
+    <div class="repo-tabs">
+      ${prototypes
+        .map(
+          (item) =>
+            `<button class="repo-tab ${item.id === selected.id ? "active" : ""}" type="button" data-proto="${item.id}">${item.id} · ${escapeHtml(item.title)}</button>`,
+        )
+        .join("")}
+    </div>
+    <iframe class="proto-frame" src="${escapeHtml(selected.url)}" title="Protótipo ${escapeHtml(selected.id)}"></iframe>
+    <p class="proto-note">${escapeHtml(selected.note)}</p>
+    <section class="settings-section">
+      <h3>Anexos da prototipação</h3>
+      <p>Documentos, imagens e vídeos enviados nesta fase alimentam a leitura do agente e ficam disponíveis para comparação.</p>
+      <div class="proto-attachments">
+        ${
+          (state.attachments ?? [])
+            .filter((item) => item.phase === "prototype")
+            .slice(0, 6)
+            .map(
+              (item) => `
+                <button class="chip" type="button" data-proto-attachment="${item.id}" title="${escapeHtml(item.name)}">
+                  ${item.kind === "image" ? "imagem" : item.kind === "video" ? "vídeo" : "documento"} · ${escapeHtml(item.name.slice(0, 24))}
+                </button>
+              `,
+            )
+            .join("") || `<span class="hint">Nenhum anexo de prototipação ainda.</span>`
+        }
+      </div>
+      <button class="btn ghost" type="button" id="proto-briefing">Abrir anexos de prototipação</button>
+    </section>
+  `;
+  $$("[data-proto]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      state.protoId = button.getAttribute("data-proto");
+      renderPrototypeCanvas();
+    });
+  });
+  $$("[data-proto-attachment]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      const id = Number(button.getAttribute("data-proto-attachment"));
+      if (state.selectedAttachments.has(id)) state.selectedAttachments.delete(id);
+      else state.selectedAttachments.add(id);
+      renderAttachmentChips();
+      toast(state.selectedAttachments.has(id) ? "Anexo marcado para o próximo comando." : "Anexo desmarcado.");
+    });
+  });
+  $("#proto-briefing")?.addEventListener("click", () => {
+    state.uploadPhase = "prototype";
+    openCanvas("attachments");
+  });
+}
+
+function providerOptions(capability) {
+  const catalog = state.data?.providers?.catalog?.[capability] ?? [];
+  const active = state.data?.providers?.active?.[capability];
+  return catalog
+    .map(
+      (provider) => `
+        <option value="${escapeHtml(provider.id)}" ${provider.id === active ? "selected" : ""} ${provider.available ? "" : "disabled"}>
+          ${escapeHtml(provider.label)}${provider.available ? "" : " (não configurado)"}
+        </option>
+      `,
+    )
+    .join("");
+}
+
+function formatBytes(value) {
+  const bytes = Number(value) || 0;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function renderAttachmentChips() {
+  const container = $("#attachment-chips");
+  if (!container) return;
+  const items = [...state.selectedAttachments]
+    .map((id) => state.attachments.find((item) => item.id === id))
+    .filter(Boolean);
+  container.classList.toggle("hidden", items.length === 0);
+  container.innerHTML = items
+    .map(
+      (item) => `
+        <span class="attachment-chip">
+          ${escapeHtml(item.name)}
+          <button type="button" data-unselect-attachment="${item.id}" aria-label="Remover anexo">×</button>
+        </span>
+      `,
+    )
+    .join("");
+  $$("[data-unselect-attachment]", container).forEach((button) => {
+    button.addEventListener("click", () => {
+      state.selectedAttachments.delete(Number(button.getAttribute("data-unselect-attachment")));
+      renderAttachmentChips();
+      if (state.canvas === "attachments") renderAttachmentsCanvas();
+    });
+  });
+}
+
+function toggleAttachment(id) {
+  if (state.selectedAttachments.has(id)) state.selectedAttachments.delete(id);
+  else state.selectedAttachments.add(id);
+  renderAttachmentChips();
+}
+
+async function uploadAttachments(files) {
+  const list = Array.from(files ?? []);
+  if (!list.length) return;
+  state.uploading = true;
+  toast(`Enviando ${list.length} arquivo(s) para ${state.uploadPhase}...`);
+  try {
+    for (const file of list) {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("phase", state.uploadPhase);
+      const response = await fetch("/api/attachments", { method: "POST", body: form });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error ?? `HTTP ${response.status}`);
+    }
+    await refreshState();
+    toast("Anexos prontos para o próximo comando.");
+  } catch (error) {
+    toast(`Falha no upload: ${error.message}`);
+  } finally {
+    state.uploading = false;
+    if (state.canvas === "attachments") renderAttachmentsCanvas();
+  }
+}
+
+function renderAttachmentsCanvas() {
+  const phase = state.uploadPhase;
+  const items = (state.attachments ?? []).filter((item) => item.phase === phase);
+  canvasBody.innerHTML = `
+    <p class="source-tag">briefing da fase · ${phase === "prototype" ? "prototipação" : "brainstorm"}</p>
+    <div class="repo-tabs">
+      <button class="repo-tab ${phase === "brainstorm" ? "active" : ""}" type="button" data-phase="brainstorm">Brainstorm</button>
+      <button class="repo-tab ${phase === "prototype" ? "active" : ""}" type="button" data-phase="prototype">Prototipação</button>
+    </div>
+    <div class="upload-zone">
+      <input id="attachment-input" type="file" multiple hidden accept="image/*,video/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,.json" />
+      <strong>Enviar documentos, imagens ou vídeos</strong>
+      <p>Até ${escapeHtml(String(state.data?.config?.maxUploadMb ?? 25))} MB por arquivo. Texto e imagens entram no contexto do LLM; vídeos ficam disponíveis para consulta e prévia.</p>
+      <button class="btn accent" type="button" id="pick-attachments">Escolher arquivos</button>
+    </div>
+    <div class="attachment-list">
+      ${
+        items.length
+          ? items
+              .map(
+                (item) => `
+                  <article class="attachment-card">
+                    <label class="attach-check">
+                      <input type="checkbox" data-select-attachment="${item.id}" ${state.selectedAttachments.has(item.id) ? "checked" : ""} />
+                    </label>
+                    <div class="attach-preview">
+                      ${
+                        item.kind === "image"
+                          ? `<img src="${item.url}" alt="${escapeHtml(item.name)}" loading="lazy" />`
+                          : item.kind === "video"
+                            ? `<video src="${item.url}" controls preload="metadata"></video>`
+                            : `<span class="attach-icon">${item.kind === "document" ? "DOC" : "TXT"}</span>`
+                      }
+                    </div>
+                    <div class="attach-meta">
+                      <strong>${escapeHtml(item.name)}</strong>
+                      <span>${escapeHtml(item.kind)} · ${formatBytes(item.size)} · ${escapeHtml(item.phase)}</span>
+                      <p>${escapeHtml(item.excerpt || "Conteúdo não extraído; o arquivo fica disponível para consulta.")}</p>
+                    </div>
+                    <button class="btn ghost" type="button" data-delete-attachment="${item.id}">remover</button>
+                  </article>
+                `,
+              )
+              .join("")
+          : `<p class="chart-note">Nenhum anexo nesta fase. Envie um documento, imagem ou vídeo para começar o briefing.</p>`
+      }
+    </div>
+    <p class="chart-note">Os anexos marcados vão junto da próxima mensagem. A documentação consolidada deve ser atualizada ao fim de cada tópico discutido.</p>
+  `;
+
+  $$("[data-phase]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      state.uploadPhase = button.getAttribute("data-phase");
+      renderAttachmentsCanvas();
+    });
+  });
+  $("#pick-attachments")?.addEventListener("click", () => $("#attachment-input")?.click());
+  $("#attachment-input")?.addEventListener("change", (event) => uploadAttachments(event.target.files));
+  $$("[data-select-attachment]", canvasBody).forEach((input) => {
+    input.addEventListener("change", () => {
+      const id = Number(input.getAttribute("data-select-attachment"));
+      if (input.checked) state.selectedAttachments.add(id);
+      else state.selectedAttachments.delete(id);
+      renderAttachmentChips();
+    });
+  });
+  $$("[data-delete-attachment]", canvasBody).forEach((button) => {
+    button.addEventListener("click", async () => {
+      const id = Number(button.getAttribute("data-delete-attachment"));
+      try {
+        await api(`/api/attachments/${id}`, { method: "DELETE" });
+        state.selectedAttachments.delete(id);
+        await refreshState();
+        renderAttachmentChips();
+        renderAttachmentsCanvas();
+      } catch (error) {
+        toast(`Falha ao remover: ${error.message}`);
+      }
+    });
+  });
+}
+
+function renderTopicsCanvas() {
+  const topics = state.canvasPayload?.topics ?? [];
+  if (!topics.length) {
+    canvasBody.innerHTML = `<p class="chart-note">Nenhum tópico pendente.</p>`;
+    return;
+  }
+  canvasBody.innerHTML = `
+    <p class="source-tag">um assunto por vez</p>
+    <ol class="topic-list">
+      ${topics
+        .map(
+          (topic) => `
+            <li class="${state.topicsDone.has(topic.id) ? "done" : ""}">
+              <span class="topic-number">${String(topic.id).padStart(2, "0")}</span>
+              <div class="topic-body">
+                <strong>${escapeHtml(topic.title)}</strong>
+                <p>${escapeHtml(topic.text.slice(0, 280))}${topic.text.length > 280 ? "..." : ""}</p>
+                <button class="btn ghost" type="button" data-topic="${topic.id}">
+                  ${state.topicsDone.has(topic.id) ? "Discutir de novo" : "Discutir este tópico"}
+                </button>
+              </div>
+            </li>
+          `,
+        )
+        .join("")}
+    </ol>
+    <p class="chart-note">Cada tópico deve terminar com a documentação consolidada atualizada no idioma da conversa. Isso evita perder informação em prompts longos.</p>
+  `;
+  $$("[data-topic]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      const id = Number(button.getAttribute("data-topic"));
+      const topic = topics.find((item) => item.id === id);
+      if (!topic) return;
+      state.topicsDone.add(id);
+      handleCommand(topic.text);
+      renderTopicsCanvas();
+    });
+  });
+}
+
+function configFieldHtml(field, view) {
+  const value = field.secret ? "" : (view.values?.[field.key] ?? "");
+  const configured = Boolean(view.configured?.[field.key]);
+  const id = `cfg-${field.key}`;
+  const placeholder = field.secret && configured
+    ? "configurado — digite para trocar"
+    : field.placeholder ?? "";
+  let control;
+  if (field.type === "select") {
+    control = `<select id="${id}" data-setting="${field.key}">${(field.options ?? [])
+      .map(
+        (option) =>
+          `<option value="${escapeHtml(option.value)}" ${option.value === value ? "selected" : ""}>${escapeHtml(option.label)}</option>`,
+      )
+      .join("")}</select>`;
+  } else {
+    const type = field.secret ? "password" : field.type === "url" ? "url" : "text";
+    control = `<input id="${id}" data-setting="${field.key}" type="${type}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" autocomplete="off" spellcheck="false" />`;
+  }
+  return `
+    <div class="config-field ${field.priority ? "priority" : ""}">
+      <label for="${id}">${escapeHtml(field.label)}${field.priority ? `<span class="priority-tag">prioridade</span>` : ""}</label>
+      <div class="field-row">
+        ${control}
+        ${field.secret && configured ? `<button class="btn ghost" type="button" data-clear-secret="${field.key}">limpar</button>` : ""}
+      </div>
+      ${field.secret && configured ? `<span class="hint ok">configurado</span>` : ""}
+      ${field.help ? `<span class="hint">${escapeHtml(field.help)}</span>` : ""}
+    </div>
+  `;
+}
+
+async function renderSettingsCanvas() {
+  if (!state.configView) {
+    canvasBody.innerHTML = `<p class="source-tag">carregando configurador...</p>`;
+    try {
+      state.configView = await api("/api/config");
+    } catch (error) {
+      canvasBody.innerHTML = `<p class="source-tag">falha ao carregar: ${escapeHtml(error.message)}</p>`;
+      return;
+    }
+  }
+  if (state.canvas !== "settings") return;
+  const view = state.configView;
+  const tab = state.configTab;
+  const catalog = state.data?.providers?.catalog ?? {};
+  const active = state.data?.providers?.active ?? {};
+  const llmCatalog = catalog.llm ?? [];
+  const deepseek = llmCatalog.find((provider) => provider.id === "deepseek");
+  const warnings = [];
+  if (!view.configured.DEEPSEEK_API_KEY) warnings.push("DeepSeek sem chave: o Fred responde com a base local até você configurar.");
+  if (view.values.FRED_STT_PROVIDER && view.values.FRED_STT_PROVIDER !== "browser" && !view.configured.OPENAI_API_KEY && !view.configured.GEMINI_API_KEY && !view.configured.XAI_API_KEY) {
+    warnings.push("STT de servidor escolhido, mas nenhuma chave de fornecedor está configurada.");
+  }
+  if (!view.values.FRED_OPENHANDS_URL) warnings.push("OpenHands sem URL: a aba OpenHands mostra as instruções de conexão.");
+  if (!view.configured.FRED_TEINTINU_TOKEN) warnings.push("teintinu-net sem token: por enquanto o Fred não consulta projetos do gerenciador.");
+
+  const tabs = `
+    <div class="repo-tabs">
+      <button class="repo-tab ${tab === "voz" ? "active" : ""}" type="button" data-config-tab="voz">Voz e LLM</button>
+      <button class="repo-tab ${tab === "integracoes" ? "active" : ""}" type="button" data-config-tab="integracoes">Integrações</button>
+      <button class="repo-tab ${tab === "app" ? "active" : ""}" type="button" data-config-tab="app">Aplicativo</button>
+      <button class="repo-tab ${tab === "session" ? "active" : ""}" type="button" data-config-tab="session">Sessão</button>
+    </div>
+  `;
+
+  if (tab === "app") {
+    const instructions = installInstructions();
+    canvasBody.innerHTML = `
+      ${tabs}
+      <div class="install-card">
+        <h3>${isStandalone() ? "Fred já está instalado" : "Instalar o Fred"}</h3>
+        <p>Janela própria, ícone na tela inicial e shell offline. O botão também aparece na barra superior.</p>
+        <button class="btn accent" type="button" id="settings-install">${isStandalone() ? "Já instalado" : "Instalar aplicativo"}</button>
+      </div>
+      <section class="settings-section">
+        <h3>${instructions.title}</h3>
+        <ol class="install-steps">${instructions.steps.map((step) => `<li>${step}</li>`).join("")}</ol>
+      </section>
+      <section class="settings-section">
+        <h3>Versão</h3>
+        <div class="kv"><span>Versão</span><span>${escapeHtml(state.data?.config?.version ?? "")}</span></div>
+        <div class="kv"><span>Modo de voz</span><span>${escapeHtml(view.values.FRED_VOICE_MODE ?? "cascade")}</span></div>
+        <div class="kv"><span>STT</span><span>${escapeHtml(view.values.FRED_STT_PROVIDER ?? "browser")}</span></div>
+        <div class="kv"><span>TTS</span><span>${escapeHtml(view.values.FRED_TTS_PROVIDER ?? "browser")}</span></div>
+      </section>
+    `;
+    $("#settings-install")?.addEventListener("click", installApp);
+    $$("[data-config-tab]", canvasBody).forEach((button) => button.addEventListener("click", () => {
+      state.configTab = button.getAttribute("data-config-tab");
+      renderSettingsCanvas();
+    }));
+    return;
+  }
+
+  if (tab === "session") {
+    canvasBody.innerHTML = `
+      ${tabs}
+      <section class="settings-section">
+        <h3>Sessão</h3>
+        <div class="kv"><span>Origem</span><span>${escapeHtml(state.data?.config?.origin ?? location.origin)}</span></div>
+        <div class="kv"><span>Ambiente</span><span>${escapeHtml(state.data?.config?.env ?? "")}</span></div>
+        <div class="kv"><span>Versão</span><span>${escapeHtml(state.data?.config?.version ?? "")}</span></div>
+        <div class="kv"><span>Acesso</span><span>${escapeHtml(state.data?.config?.accessMode ?? "código do dono")}</span></div>
+        <div class="field-row" style="margin-top:14px">
+          <button class="btn danger" type="button" id="logout">Encerrar sessão</button>
+        </div>
+      </section>
+      <section class="settings-section">
+        <h3>Como o configurador protege os segredos</h3>
+        <p>Chaves são gravadas cifradas no SQLite. A interface só mostra se o campo está configurado; nunca devolve o valor. Para trocar, digite de novo. Para apagar, use limpar.</p>
+        <div class="kv"><span>Chaves configuradas</span><span>${Object.values(view.configured).filter(Boolean).length}</span></div>
+        <div class="kv"><span>Campos alterados pela UI</span><span>${view.overridden.length}</span></div>
+      </section>
+    `;
+    $("#logout")?.addEventListener("click", logout);
+    $$("[data-config-tab]", canvasBody).forEach((button) => button.addEventListener("click", () => {
+      state.configTab = button.getAttribute("data-config-tab");
+      renderSettingsCanvas();
+    }));
+    return;
+  }
+
+  const sectionIds = tab === "voz" ? ["voz", "deepseek", "outros-modelos", "voz-provedores", "runtime"] : ["codigo", "teintinu", "workspace"];
+  const sections = view.sections
+    .filter((section) => sectionIds.includes(section.id))
+    .map((section) => {
+      const fields = view.fields.filter((field) => field.section === section.id);
+      return `
+        <section class="settings-section config-section">
+          <h3>${escapeHtml(section.title)}</h3>
+          <p>${escapeHtml(section.summary)}</p>
+          ${fields.map((field) => configFieldHtml(field, view)).join("")}
+        </section>
+      `;
+    })
+    .join("");
+
+  const llmOptions = llmCatalog
+    .map(
+      (provider) =>
+        `<option value="${escapeHtml(provider.id)}" ${provider.id === active.llm ? "selected" : ""} ${provider.available ? "" : "disabled"}>${escapeHtml(provider.label)}${provider.available ? "" : " (sem chave)"}</option>`,
+    )
+    .join("");
+
+  canvasBody.innerHTML = `
+    ${tabs}
+    <section class="settings-section">
+      <h3>Diagnóstico</h3>
+      ${warnings.length ? warnings.map((warning) => `<p class="hint warn">${escapeHtml(warning)}</p>`).join("") : `<p class="hint ok">Configuração básica completa para o modo cascata.</p>`}
+      <div class="field">
+        <label for="active-llm">LLM ativo</label>
+        <select id="active-llm">${llmOptions}</select>
+        <span class="hint">DeepSeek é a primeira escolha. Gemini, OpenAI e Grok entram como alternativa ou para visão de imagens.</span>
+      </div>
+      <div class="field-row">
+        <button class="btn ghost" type="button" id="prefer-deepseek" ${deepseek?.available ? "" : "disabled"}>Priorizar DeepSeek</button>
+        <button class="btn ghost" type="button" id="test-integrations">Testar integrações</button>
+        <button class="btn ghost" type="button" id="test-teintinu">Testar teintinu-net</button>
+      </div>
+      <div id="config-tests" class="test-result"></div>
+    </section>
+    ${sections}
+    <div class="config-footer">
+      <button class="btn accent" type="button" id="config-save">Salvar e aplicar</button>
+      <span class="hint">Aplicação imediata, sem reiniciar o servidor.</span>
+    </div>
+  `;
+
+  $$("[data-config-tab]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      state.configTab = button.getAttribute("data-config-tab");
+      renderSettingsCanvas();
+    });
+  });
+
+  const reload = async () => {
+    state.configView = null;
+    await refreshState();
+    renderSettingsCanvas();
+  };
+
+  $("#config-save")?.addEventListener("click", async () => {
+    const values = {};
+    $$("[data-setting]", canvasBody).forEach((input) => {
+      const key = input.getAttribute("data-setting");
+      const field = view.fields.find((item) => item.key === key);
+      const value = input.value.trim();
+      if (field?.secret) {
+        if (value) values[key] = value;
+      } else {
+        values[key] = value;
+      }
+    });
+    try {
+      const response = await api("/api/config", {
+        method: "PUT",
+        body: JSON.stringify({ values }),
+      });
+      state.configView = response;
+      state.data.providers = { active: response.active, catalog: response.catalog };
+      state.data.voice = response.voice;
+      renderProviderBadge();
+      updateThreadSub();
+      await refreshState();
+      toast("Configuração salva e aplicada.");
+      renderSettingsCanvas();
+    } catch (error) {
+      toast(`Falha ao salvar: ${error.message}`);
+    }
+  });
+
+  $$("[data-clear-secret]", canvasBody).forEach((button) => {
+    button.addEventListener("click", async () => {
+      const key = button.getAttribute("data-clear-secret");
+      try {
+        const response = await api("/api/config", {
+          method: "PUT",
+          body: JSON.stringify({ values: { [key]: "__clear__" } }),
+        });
+        state.configView = response;
+        state.data.providers = { active: response.active, catalog: response.catalog };
+        state.data.voice = response.voice;
+        renderProviderBadge();
+        toast(`${key} removido.`);
+        renderSettingsCanvas();
+      } catch (error) {
+        toast(`Falha ao limpar: ${error.message}`);
+      }
+    });
+  });
+
+  $("#active-llm")?.addEventListener("change", async (event) => {
+    try {
+      const updated = await api("/api/providers", {
+        method: "POST",
+        body: JSON.stringify({ capability: "llm", id: event.target.value }),
+      });
+      state.data.providers = updated;
+      renderProviderBadge();
+      state.configView = null;
+      await refreshState();
+      toast(`LLM ativo: ${event.target.value}.`);
+      renderSettingsCanvas();
+    } catch (error) {
+      toast(`Falha ao trocar LLM: ${error.message}`);
+    }
+  });
+
+  $("#prefer-deepseek")?.addEventListener("click", async () => {
+    try {
+      const updated = await api("/api/providers", {
+        method: "POST",
+        body: JSON.stringify({ capability: "llm", id: "deepseek" }),
+      });
+      state.data.providers = updated;
+      renderProviderBadge();
+      toast("DeepSeek priorizado.");
+      state.configView = null;
+      await refreshState();
+      renderSettingsCanvas();
+    } catch (error) {
+      toast(`Falha ao priorizar DeepSeek: ${error.message}`);
+    }
+  });
+
+  $("#test-integrations")?.addEventListener("click", async () => {
+    const output = $("#config-tests");
+    output.textContent = "Testando...";
+    const lines = [];
+    for (const capability of ["llm", "runtime", "scm", "issues"]) {
+      const id = state.data?.providers?.active?.[capability];
+      if (!id) continue;
+      try {
+        const result = await api("/api/integrations/test", {
+          method: "POST",
+          body: JSON.stringify({ capability, id }),
+        });
+        lines.push(`${capability} (${id}): ${result.ok ? "ok" : "falha"} — ${result.detail}`);
+      } catch (error) {
+        lines.push(`${capability} (${id}): falha — ${error.message}`);
+      }
+    }
+    output.textContent = lines.join("\n");
+    output.className = "test-result ok";
+  });
+
+  $("#test-teintinu")?.addEventListener("click", async () => {
+    const output = $("#config-tests");
+    output.textContent = "Testando teintinu-net...";
+    try {
+      const result = await api("/api/teintinu/test", { method: "POST" });
+      output.textContent = `teintinu-net: ${result.ok ? "ok" : "falha"} — ${result.detail}`;
+      output.className = `test-result ${result.ok ? "ok" : "fail"}`;
+    } catch (error) {
+      output.textContent = `teintinu-net: falha — ${error.message}`;
+      output.className = "test-result fail";
+    }
+  });
+}
+
+function detectPlatform() {
+  const ua = navigator.userAgent;
+  if (/android/i.test(ua)) return "android";
+  if (/iphone|ipad|ipod/i.test(ua)) return "ios";
+  return "desktop";
+}
+
+function installInstructions() {
+  const platform = detectPlatform();
+  if (platform === "ios") {
+    return {
+      title: "No iPhone ou iPad",
+      steps: [
+        "Abra o Fred no <strong>Safari</strong>.",
+        "Toque em <strong>Compartilhar</strong> (ícone de quadrado com seta).",
+        "Escolha <strong>Adicionar à Tela de Início</strong>.",
+        "Confirme em <strong>Adicionar</strong>.",
+      ],
+    };
+  }
+  if (platform === "android") {
+    return {
+      title: "No Android",
+      steps: [
+        "Abra o Fred no <strong>Chrome</strong>.",
+        "Toque no menu de três pontos.",
+        "Escolha <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong>.",
+      ],
+    };
+  }
+  return {
+    title: "No computador",
+    steps: [
+      "Use <strong>Chrome</strong> ou <strong>Edge</strong>.",
+      "Clique no ícone de instalação na barra de endereço ou use o botão Instalar.",
+      "Confirme em <strong>Instalar</strong>.",
+    ],
+  };
+}
+
+function isStandalone() {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.matchMedia("(display-mode: minimal-ui)").matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function renderInstallCanvas() {
+  const instructions = installInstructions();
+  const standalone = isStandalone();
+  const canPrompt = Boolean(state.installPrompt);
+  canvasBody.innerHTML = `
+    <div class="install-card">
+      <h3>${standalone ? "Fred já está instalado" : "Leve o Fred com você"}</h3>
+      <p>${
+        standalone
+          ? "Você está no aplicativo instalado. O shell abre offline e a sessão continua enquanto houver rede para os comandos."
+          : "O aplicativo tem janela própria, ícone na tela inicial e abertura offline do shell. A conversa com voz continua funcionando quando o navegador tiver rede."
+      }</p>
+      ${
+        canPrompt
+          ? `<button class="btn accent" type="button" id="install-now">Instalar agora</button>`
+          : `<button class="btn" type="button" id="install-now" disabled>Instalação automática indisponível</button>
+             <p class="chart-note">Use as instruções do seu navegador abaixo.</p>`
+      }
+    </div>
+    <div class="settings-section">
+      <h3>${instructions.title}</h3>
+      <ol class="install-steps">
+        ${instructions.steps.map((step) => `<li>${step}</li>`).join("")}
+      </ol>
+    </div>
+    <div class="settings-section">
+      <h3>Por que instalar</h3>
+      <div class="kv"><span>Janela própria</span><span>standalone</span></div>
+      <div class="kv"><span>Shell offline</span><span>service worker</span></div>
+      <div class="kv"><span>Atalhos</span><span>diff, kanban, ajustes</span></div>
+      <div class="kv"><span>Versão</span><span>${escapeHtml(state.data?.config?.version ?? "")}</span></div>
+    </div>
+  `;
+  $("#install-now")?.addEventListener("click", installApp);
+}
+
+async function installApp() {
+  if (state.installPrompt) {
+    state.installPrompt.prompt();
+    try {
+      const choice = await state.installPrompt.userChoice;
+      if (choice.outcome === "accepted") toast("Instalação iniciada.");
+      else toast("Instalação cancelada. Você pode tentar de novo em Ajustes.");
+    } catch {
+      toast("Não foi possível abrir a instalação.");
+    }
+    state.installPrompt = null;
+    updateInstallUI();
+    if (state.canvas === "install") renderInstallCanvas();
+    return;
+  }
+  openCanvas("install");
+}
+
+function updateInstallUI() {
+  const hasSignal = Boolean(state.installPrompt) || state.installable;
+  const standalone = isStandalone();
+  $("#install-button").classList.toggle("hidden", standalone);
+  $("#install-hint").classList.toggle("hidden", !hasSignal || standalone);
+}
+
+async function logout() {
+  try {
+    await api("/api/session", { method: "DELETE" });
+  } catch {
+    // segue para o login de qualquer forma
+  }
+  window.location.assign("/login");
+}
+
+async function renderDeployCanvas() {
+  let versions = state.data?.versions ?? [];
+  try {
+    const payload = await api("/api/versions");
+    versions = payload.versions;
+    if (state.data) state.data.versions = versions;
+  } catch {
+    // usa cache
+  }
+  const tags = versions.map((version) => version.tag).filter(Boolean);
+  canvasBody.innerHTML = `
+    <section class="settings-section">
+      <h3>Solicitar promoção</h3>
+      <p>Alfa sobe sozinho a cada merge. Beta e produção exigem aprovação explícita do PO e usam o artefato imutável da tag.</p>
+      <div class="field">
+        <label for="promote-tag">Tag semântica</label>
+        <select id="promote-tag">${tags.map((tag) => `<option>${escapeHtml(tag)}</option>`).join("")}</select>
+      </div>
+      <div class="field">
+        <label for="promote-env">Ambiente</label>
+        <select id="promote-env">
+          <option value="beta">beta</option>
+          <option value="producao">produção</option>
+        </select>
+      </div>
+      <button class="btn accent" type="button" id="promote-submit">Registrar promoção</button>
+      <p class="chart-note">Registrar não é deployar. O rollout continua manual e fora deste app até a sua confirmação no pipeline.</p>
+    </section>
+    <section class="settings-section">
+      <h3>Versões</h3>
+      ${versions
+        .map(
+          (version) => `
+            <div class="kv"><span>${escapeHtml(version.tag)}</span><span>${escapeHtml(version.env)} · ${escapeHtml(version.status)}</span></div>
+          `,
+        )
+        .join("") || `<p class="chart-note">Nenhuma versão registrada.</p>`}
+    </section>
+  `;
+  $("#promote-submit")?.addEventListener("click", async () => {
+    const tag = $("#promote-tag")?.value;
+    const env = $("#promote-env")?.value;
+    if (!tag) return toast("Nenhuma tag disponível para promover.");
+    try {
+      const result = await api("/api/deploy/promote", {
+        method: "POST",
+        body: JSON.stringify({ tag, env }),
+      });
+      toast(result.message ?? "Promoção registrada. Aguardando aprovação do PO.");
+      await refreshState();
+      renderDeployCanvas();
+    } catch (error) {
+      toast(`Falha ao registrar promoção: ${error.message}`);
+    }
+  });
+}
+
+function renderHelpCanvas() {
+  canvasBody.innerHTML = `
+    <section class="settings-section">
+      <h3>Comandos de voz e texto</h3>
+      <p>Toque em um comando para executar. A mesma frase funciona no microfone ou no campo de texto.</p>
+      <ol class="queue">
+        ${COMMANDS.map(
+          ([kind, command]) => `
+            <li>
+              <span class="pos">${escapeHtml(kind.slice(0, 2).toUpperCase())}</span>
+              <div class="q-title"><strong>${escapeHtml(command)}</strong></div>
+              <button class="btn ghost" type="button" data-run="${escapeHtml(command)}">Executar</button>
+            </li>
+          `,
+        ).join("")}
+      </ol>
+    </section>
+    <section class="settings-section">
+      <h3>Como o modo voz funciona</h3>
+      <p>O microfone do dispositivo transcreve em pt-BR, o Fred interpreta o comando e responde em voz. O palco visual abre sem sair do modo voz; o orbe encolhe para o canto e volta ao fechar. Provedores de voz em tempo real podem ser ligados em Ajustes quando a chave existir.</p>
+    </section>
+  `;
+  $$("[data-run]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      handleCommand(button.getAttribute("data-run"));
+      if (state.mode === "voice") closeCanvas();
+    });
+  });
+}
+
+function renderOpenHandsCanvas() {
+  const url = state.data?.config?.openhandsUrl;
+  if (!url) {
+    canvasBody.innerHTML = `
+      <div class="empty-state">
+        <h2>OpenHands não configurado</h2>
+        <p>Defina FRED_OPENHANDS_URL no Secret fred-env para embutir a interface oficial. O modo texto nativo continua disponível com o mesmo estado e os mesmos comandos.</p>
+        <a class="btn ghost" href="https://github.com/OpenHands/OpenHands" target="_blank" rel="noreferrer noopener">Ver OpenHands</a>
+      </div>
+    `;
+    return;
+  }
+  canvasBody.innerHTML = `<iframe class="proto-frame" src="${escapeHtml(url)}" title="OpenHands"></iframe>`;
+}
+
+function renderWriteCanvas() {
+  canvasBody.innerHTML = `
+    <section class="settings-section">
+      <h3>Escreva o comando</h3>
+      <p>Útil quando o microfone não está disponível ou quando você quer revisar o texto antes de enviar.</p>
+      <div class="field">
+        <label for="write-input">Comando</label>
+        <textarea id="write-input" rows="4" style="width:100%;border-radius:10px;border:1px solid var(--line-strong);background:rgba(255,255,255,.04);padding:10px;resize:vertical"></textarea>
+      </div>
+      <button class="btn accent" type="button" id="write-send">Enviar para o Fred</button>
+    </section>
+  `;
+  $("#write-send")?.addEventListener("click", () => {
+    const value = $("#write-input")?.value ?? "";
+    if (!value.trim()) return toast("Escreva um comando primeiro.");
+    closeCanvas();
+    handleCommand(value);
+  });
+  $("#write-input")?.focus();
+}
+
+/* ------------------------------- modo texto ------------------------------ */
+
+function setMode(mode, persist = true) {
+  state.mode = mode === "text" ? "text" : "voice";
+  document.body.dataset.mode = state.mode;
+  $("#mode-badge").textContent = state.mode === "voice" ? "voz" : "texto";
+  $("#mode-button").textContent = state.mode === "voice" ? "Modo texto" : "Modo voz";
+  $("#stage-voice").classList.toggle("hidden", state.mode === "text");
+  $("#stage-text").classList.toggle("hidden", state.mode === "voice");
+  if (persist) safeStorageSet("fred.mode", state.mode);
+  if (state.mode === "text") {
+    checkOpenHands();
+    setTimeout(() => $("#prompt")?.focus(), 60);
+  } else {
+    setVoiceState(state.listening ? "listening" : "idle");
+  }
+}
+
+/* ------------------------------ instalação ------------------------------- */
+
+function setupInstallDetection() {
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    state.installPrompt = event;
+    state.installable = true;
+    updateInstallUI();
+    toast("O Fred pode ser instalado na tela inicial.", {
+      label: "Instalar",
+      onClick: installApp,
+    });
+  });
+  window.addEventListener("appinstalled", () => {
+    state.installPrompt = null;
+    state.installable = false;
+    updateInstallUI();
+    toast("Fred instalado.");
+  });
+  if (isStandalone()) {
+    state.installable = false;
+  }
+  updateInstallUI();
+}
+
+/* ------------------------------ service worker --------------------------- */
+
+async function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    const registration = await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+    state.sw = registration;
+    registration.addEventListener("updatefound", () => {
+      const installing = registration.installing;
+      if (!installing) return;
+      installing.addEventListener("statechange", () => {
+        if (installing.state === "installed" && navigator.serviceWorker.controller) {
+          toast("Nova versão do Fred pronta.", {
+            label: "Recarregar",
+            onClick: () => {
+              state.refreshing = true;
+              installing.postMessage({ type: "SKIP_WAITING" });
+              window.location.reload();
+            },
+          });
+        }
+      });
+    });
+  } catch {
+    // sem service worker a aplicação continua funcionando online
+  }
+}
+
+/* --------------------------------- eventos ------------------------------- */
+
+function setupEventListeners() {
+  $("#mode-button").addEventListener("click", () => setMode(state.mode === "voice" ? "text" : "voice"));
+  $("#open-settings").addEventListener("click", () => openCanvas("settings"));
+  $("#install-button").addEventListener("click", installApp);
+  $("#voice-text").addEventListener("click", () => openCanvas("write"));
+  $("#attach-voice").addEventListener("click", () => openCanvas("attachments"));
+  $("#attach-button").addEventListener("click", () => openCanvas("attachments"));
+  $("#stop-button").addEventListener("click", () => interrupt());
+  $("#canvas-close").addEventListener("click", closeCanvas);
+  scrim.addEventListener("click", closeCanvas);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      if (state.listening) interrupt("Fala cancelada.");
+      else closeCanvas();
+    }
+  });
+
+  const micButton = $("#mic-button");
+  micButton.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    try {
+      micButton.setPointerCapture?.(event.pointerId);
+    } catch {
+      // captura opcional
+    }
+    beginTalk();
+  });
+  micButton.addEventListener("pointerup", () => endTalk());
+  micButton.addEventListener("pointercancel", () => interrupt("Fala cancelada."));
+  micButton.addEventListener("pointerleave", (event) => {
+    if (event.buttons) endTalk();
+  });
+  micButton.addEventListener("contextmenu", (event) => event.preventDefault());
+  micButton.addEventListener("keydown", (event) => {
+    if ((event.key === " " || event.key === "Enter") && !event.repeat) {
+      event.preventDefault();
+      beginTalk();
+    }
+  });
+  micButton.addEventListener("keyup", (event) => {
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      endTalk();
+    }
+  });
+
+  $("#speak-toggle").addEventListener("click", () => {
+    state.speak = !state.speak;
+    $("#speak-toggle").setAttribute("aria-pressed", String(state.speak));
+    if (!state.speak && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    toast(state.speak ? "Narração ativada." : "Narração silenciada.");
+  });
+
+  $("#open-kanban").addEventListener("click", () => openCanvas("kanban", { level: "features" }));
+  $("#refresh-state").addEventListener("click", async () => {
+    await refreshState();
+    toast("Estado atualizado.");
+  });
+
+  $("#composer").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const value = $("#prompt").value;
+    if (!value.trim()) return;
+    $("#prompt").value = "";
+    $("#prompt").style.height = "auto";
+    handleCommand(value);
+  });
+
+  $("#prompt").addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      $("#composer").requestSubmit();
+    }
+  });
+
+  $("#prompt").addEventListener("input", (event) => {
+    const target = event.target;
+    target.style.height = "auto";
+    target.style.height = `${Math.min(target.scrollHeight, 160)}px`;
+  });
+
+  $$(".tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const pane = tab.getAttribute("data-pane");
+      $$(".tab").forEach((item) => item.classList.toggle("active", item === tab));
+      $("#pane-chat").classList.toggle("hidden", pane !== "chat");
+      $("#pane-openhands").classList.toggle("hidden", pane !== "openhands");
+      if (pane === "openhands") checkOpenHands();
+    });
+  });
+
+  window.addEventListener("online", () => toast("Conexão restaurada."));
+  window.addEventListener("offline", () => toast("Sem rede. O shell continua aberto; os comandos voltam quando a conexão retornar."));
+
+  window.addEventListener("resize", () => {
+    const current = orbCanvas.getBoundingClientRect();
+    if (Math.abs(current.width - orbState.width) > 2) setupOrb();
+  });
+}
+
+/* --------------------------------- boot ---------------------------------- */
+
+function restoreMessages() {
+  const raw = safeStorageGet("fred.messages");
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      state.messages = parsed.slice(-40).filter((message) => message && typeof message.content === "string");
+      renderMessages();
+    }
+  } catch {
+    // mensagem local inválida é descartada
+  }
+}
+
+async function boot() {
+  setupOrb();
+  setupEventListeners();
+  setupInstallDetection();
+  restoreMessages();
+  setMode(safeStorageGet("fred.mode") === "text" ? "text" : "voice", false);
+  setVoiceState("idle");
+  requestAnimationFrame(animateOrb);
+  await registerServiceWorker();
+
+  try {
+    await refreshState();
+  } catch (error) {
+    toast(`Não consegui carregar o estado: ${error.message}`);
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const canvasParam = params.get("canvas");
+  if (canvasParam && CANVAS_TITLES[canvasParam]) openCanvas(canvasParam);
+  const modeParam = params.get("mode");
+  if (modeParam === "text" || modeParam === "voice") setMode(modeParam, false);
+
+  if (!state.messages.length) {
+    addMessage(
+      "assistant",
+      "Sou o Fred. Fale ou escreva: posso mostrar o diff, abrir o kanban, desenhar gráficos, priorizar uma feature e preparar a promoção de versão.",
+      "pronto",
+    );
+  }
+
+  if (state.data && !state.data.config.openhandsUrl) {
+    // dica leve apenas na primeira visita
+    if (!safeStorageGet("fred.seen")) {
+      safeStorageSet("fred.seen", "1");
+      setTimeout(() => {
+        toast("Dica: instale o Fred na tela inicial pelas configurações.", {
+          label: "Ajustes",
+          onClick: () => openCanvas("install"),
+        });
+      }, 2400);
+    }
+  }
+}
+
+boot();

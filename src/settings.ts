@@ -1,0 +1,461 @@
+import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
+import type { AppConfig, LlmProviderConfig } from "./config";
+import type { Store } from "./store";
+
+export interface SettingField {
+  key: string;
+  label: string;
+  section: string;
+  type: "text" | "password" | "url" | "select" | "number";
+  secret?: boolean;
+  options?: Array<{ value: string; label: string }>;
+  placeholder?: string;
+  help?: string;
+  priority?: boolean;
+}
+
+export interface SettingSection {
+  id: string;
+  title: string;
+  summary: string;
+}
+
+export const SETTINGS_SECTIONS: SettingSection[] = [
+  {
+    id: "voz",
+    title: "Voz em cascata",
+    summary:
+      "No modo cascata o microfone abre só enquanto você segura o botão. STT transcreve, o LLM pensa e o TTS fala.",
+  },
+  {
+    id: "deepseek",
+    title: "DeepSeek (prioridade)",
+    summary:
+      "Primeira escolha para raciocínio e conversa. Sem chave, o Fred usa respostas locais e continua funcionando.",
+  },
+  {
+    id: "outros-modelos",
+    title: "Outros modelos",
+    summary:
+      "OpenAI, Gemini e Grok entram como alternativas e para visão de imagens. A troca é por configuração.",
+  },
+  {
+    id: "voz-provedores",
+    title: "Modelos de voz",
+    summary:
+      "Modelos de transcrição e síntese por fornecedor. O padrão é navegador, sem custo e sem chave.",
+  },
+  {
+    id: "runtime",
+    title: "Runtime de agentes",
+    summary: "OpenHands é externo. Informe a URL pública para embutir a interface oficial.",
+  },
+  {
+    id: "codigo",
+    title: "Git e issues",
+    summary: "Tokens usados pelos adapters de GitHub, GitLab, Linear e Jira.",
+  },
+  {
+    id: "teintinu",
+    title: "teintinu-net",
+    summary:
+      "Quando o gerenciador estiver disponível, informe URL e token para o Fred consultar projetos e segredos.",
+  },
+  {
+    id: "workspace",
+    title: "Workspace",
+    summary: "Caminho de um repositório Git real para o diff. Sem isso, o painel mostra dados de demonstração.",
+  },
+];
+
+export const SETTINGS_FIELDS: SettingField[] = [
+  {
+    key: "FRED_VOICE_MODE",
+    label: "Modo de voz",
+    section: "voz",
+    type: "select",
+    options: [
+      { value: "cascade", label: "Cascata (recomendado)" },
+      { value: "live", label: "Live (experimental)" },
+    ],
+    help: "Cascata usa STT, LLM e TTS separados e é mais econômico em sessões longas.",
+  },
+  {
+    key: "FRED_STT_PROVIDER",
+    label: "Ouvir (STT)",
+    section: "voz",
+    type: "select",
+    options: [
+      { value: "browser", label: "Navegador (grátis)" },
+      { value: "openai", label: "OpenAI Transcribe" },
+      { value: "grok", label: "Grok Voice Transcribe" },
+      { value: "gemini", label: "Gemini" },
+    ],
+    help: "O microfone abre apenas enquanto o botão de falar estiver pressionado.",
+  },
+  {
+    key: "FRED_TTS_PROVIDER",
+    label: "Falar (TTS)",
+    section: "voz",
+    type: "select",
+    options: [
+      { value: "browser", label: "Navegador (grátis)" },
+      { value: "openai", label: "OpenAI TTS" },
+      { value: "gemini", label: "Gemini TTS" },
+    ],
+    help: "A narração é interrompida pelo botão Parar.",
+  },
+  {
+    key: "DEEPSEEK_API_KEY",
+    label: "Chave DeepSeek",
+    section: "deepseek",
+    type: "password",
+    secret: true,
+    placeholder: "sk-...",
+    priority: true,
+  },
+  {
+    key: "DEEPSEEK_BASE_URL",
+    label: "Base URL DeepSeek",
+    section: "deepseek",
+    type: "url",
+    priority: true,
+  },
+  {
+    key: "DEEPSEEK_MODEL",
+    label: "Modelo DeepSeek",
+    section: "deepseek",
+    type: "text",
+    placeholder: "deepseek-chat",
+    help: "Sugestões: deepseek-chat para conversa e deepseek-reasoner para raciocínio.",
+    priority: true,
+  },
+  { key: "OPENAI_API_KEY", label: "Chave OpenAI", section: "outros-modelos", type: "password", secret: true },
+  { key: "OPENAI_BASE_URL", label: "Base URL OpenAI", section: "outros-modelos", type: "url" },
+  { key: "OPENAI_MODEL", label: "Modelo OpenAI", section: "outros-modelos", type: "text" },
+  { key: "GEMINI_API_KEY", label: "Chave Gemini", section: "outros-modelos", type: "password", secret: true },
+  { key: "GEMINI_BASE_URL", label: "Base URL Gemini", section: "outros-modelos", type: "url" },
+  { key: "GEMINI_MODEL", label: "Modelo Gemini", section: "outros-modelos", type: "text" },
+  { key: "XAI_API_KEY", label: "Chave xAI (Grok)", section: "outros-modelos", type: "password", secret: true },
+  { key: "XAI_BASE_URL", label: "Base URL xAI", section: "outros-modelos", type: "url" },
+  { key: "XAI_MODEL", label: "Modelo Grok", section: "outros-modelos", type: "text" },
+  { key: "OPENAI_STT_MODEL", label: "Modelo STT OpenAI", section: "voz-provedores", type: "text" },
+  { key: "OPENAI_TTS_MODEL", label: "Modelo TTS OpenAI", section: "voz-provedores", type: "text" },
+  { key: "OPENAI_TTS_VOICE", label: "Voz TTS OpenAI", section: "voz-provedores", type: "text" },
+  { key: "GEMINI_STT_MODEL", label: "Modelo STT Gemini", section: "voz-provedores", type: "text" },
+  { key: "GEMINI_TTS_MODEL", label: "Modelo TTS Gemini", section: "voz-provedores", type: "text" },
+  { key: "GEMINI_TTS_VOICE", label: "Voz TTS Gemini", section: "voz-provedores", type: "text" },
+  { key: "XAI_STT_MODEL", label: "Modelo STT Grok", section: "voz-provedores", type: "text" },
+  { key: "GEMINI_LIVE_MODEL", label: "Modelo Gemini Live", section: "voz-provedores", type: "text" },
+  { key: "OPENAI_REALTIME_MODEL", label: "Modelo OpenAI Realtime", section: "voz-provedores", type: "text" },
+  { key: "XAI_VOICE_MODEL", label: "Modelo Grok Voice", section: "voz-provedores", type: "text" },
+  { key: "XAI_REALTIME_URL", label: "Endpoint Grok Realtime", section: "voz-provedores", type: "url" },
+  {
+    key: "FRED_OPENHANDS_URL",
+    label: "URL do OpenHands",
+    section: "runtime",
+    type: "url",
+    placeholder: "https://openhands.exemplo.com",
+    help: "A interface oficial é embutida na aba OpenHands do modo texto.",
+  },
+  { key: "GITHUB_TOKEN", label: "Token GitHub", section: "codigo", type: "password", secret: true },
+  { key: "GITHUB_API_URL", label: "API GitHub", section: "codigo", type: "url" },
+  { key: "GITLAB_TOKEN", label: "Token GitLab", section: "codigo", type: "password", secret: true },
+  { key: "GITLAB_API_URL", label: "API GitLab", section: "codigo", type: "url" },
+  { key: "LINEAR_API_KEY", label: "Chave Linear", section: "codigo", type: "password", secret: true },
+  { key: "JIRA_BASE_URL", label: "URL Jira", section: "codigo", type: "url" },
+  { key: "JIRA_EMAIL", label: "E-mail Jira", section: "codigo", type: "text" },
+  { key: "JIRA_API_TOKEN", label: "Token Jira", section: "codigo", type: "password", secret: true },
+  {
+    key: "FRED_TEINTINU_URL",
+    label: "URL do teintinu-net",
+    section: "teintinu",
+    type: "url",
+    placeholder: "https://net.teintinu.com",
+  },
+  {
+    key: "FRED_TEINTINU_TOKEN",
+    label: "Token do teintinu-net",
+    section: "teintinu",
+    type: "password",
+    secret: true,
+  },
+  { key: "FRED_WORKSPACE_ROOT", label: "Raiz do workspace Git", section: "workspace", type: "text" },
+];
+
+const FIELD_BY_KEY = new Map(SETTINGS_FIELDS.map((field) => [field.key, field]));
+
+function keyFrom(material: string): Buffer {
+  return scryptSync(material, "fred-settings-v1", 32);
+}
+
+export function encryptValues(material: string, values: Record<string, string>): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", keyFrom(material), iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify(values), "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([iv, tag, data]).toString("base64");
+}
+
+export function decryptValues(material: string, payload: string): Record<string, string> {
+  const raw = Buffer.from(payload, "base64");
+  if (raw.length < 29) throw new Error("Payload de configuração inválido.");
+  const iv = raw.subarray(0, 12);
+  const tag = raw.subarray(12, 28);
+  const data = raw.subarray(28);
+  const decipher = createDecipheriv("aes-256-gcm", keyFrom(material), iv);
+  decipher.setAuthTag(tag);
+  const plain = Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+  const parsed = JSON.parse(plain) as Record<string, unknown>;
+  const values: Record<string, string> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (typeof value === "string") values[key] = value;
+  }
+  return values;
+}
+
+function pick(values: Record<string, string>, key: string, fallback: string): string {
+  const value = values[key];
+  if (value === undefined) return fallback;
+  if (value === "__clear__") return "";
+  if (value === "") return fallback;
+  return value;
+}
+
+function setLlm(
+  target: LlmProviderConfig,
+  values: Record<string, string>,
+  prefix: "DEEPSEEK" | "OPENAI" | "GEMINI" | "XAI",
+): void {
+  target.apiKey = values[`${prefix}_API_KEY`] === "__clear__" ? "" : pick(values, `${prefix}_API_KEY`, target.apiKey);
+  target.baseUrl = pick(values, `${prefix}_BASE_URL`, target.baseUrl);
+  target.model = pick(values, `${prefix}_MODEL`, target.model);
+}
+
+export function applySettings(base: AppConfig, values: Record<string, string>): AppConfig {
+  const config: AppConfig = structuredClone(base);
+  config.voiceMode =
+    pick(values, "FRED_VOICE_MODE", config.voiceMode) === "live" ? "live" : "cascade";
+  config.sttProvider = pick(values, "FRED_STT_PROVIDER", config.sttProvider);
+  config.ttsProvider = pick(values, "FRED_TTS_PROVIDER", config.ttsProvider);
+  config.openhandsUrl = pick(values, "FRED_OPENHANDS_URL", config.openhandsUrl);
+  config.workspaceRoot = pick(values, "FRED_WORKSPACE_ROOT", config.workspaceRoot);
+  config.teintinu.url = pick(values, "FRED_TEINTINU_URL", config.teintinu.url);
+  config.teintinu.token =
+    values.FRED_TEINTINU_TOKEN === "__clear__"
+      ? ""
+      : pick(values, "FRED_TEINTINU_TOKEN", config.teintinu.token);
+
+  setLlm(config.llm.deepseek, values, "DEEPSEEK");
+  setLlm(config.llm.openai, values, "OPENAI");
+  setLlm(config.llm.gemini, values, "GEMINI");
+  setLlm(config.llm.grok, values, "XAI");
+
+  config.scm.github.token =
+    values.GITHUB_TOKEN === "__clear__" ? "" : pick(values, "GITHUB_TOKEN", config.scm.github.token);
+  config.scm.github.apiUrl = pick(values, "GITHUB_API_URL", config.scm.github.apiUrl);
+  config.scm.gitlab.token =
+    values.GITLAB_TOKEN === "__clear__" ? "" : pick(values, "GITLAB_TOKEN", config.scm.gitlab.token);
+  config.scm.gitlab.apiUrl = pick(values, "GITLAB_API_URL", config.scm.gitlab.apiUrl);
+  config.issues.linear.apiKey =
+    values.LINEAR_API_KEY === "__clear__"
+      ? ""
+      : pick(values, "LINEAR_API_KEY", config.issues.linear.apiKey);
+  config.issues.jira.baseUrl = pick(values, "JIRA_BASE_URL", config.issues.jira.baseUrl);
+  config.issues.jira.email = pick(values, "JIRA_EMAIL", config.issues.jira.email);
+  config.issues.jira.token =
+    values.JIRA_API_TOKEN === "__clear__"
+      ? ""
+      : pick(values, "JIRA_API_TOKEN", config.issues.jira.token);
+
+  config.voice.openaiSttModel = pick(values, "OPENAI_STT_MODEL", config.voice.openaiSttModel);
+  config.voice.geminiSttModel = pick(values, "GEMINI_STT_MODEL", config.voice.geminiSttModel);
+  config.voice.grokSttModel = pick(values, "XAI_STT_MODEL", config.voice.grokSttModel);
+  config.voice.openaiTtsModel = pick(values, "OPENAI_TTS_MODEL", config.voice.openaiTtsModel);
+  config.voice.openaiTtsVoice = pick(values, "OPENAI_TTS_VOICE", config.voice.openaiTtsVoice);
+  config.voice.geminiTtsModel = pick(values, "GEMINI_TTS_MODEL", config.voice.geminiTtsModel);
+  config.voice.geminiTtsVoice = pick(values, "GEMINI_TTS_VOICE", config.voice.geminiTtsVoice);
+  config.voice.geminiLiveModel = pick(values, "GEMINI_LIVE_MODEL", config.voice.geminiLiveModel);
+  config.voice.openaiRealtimeModel = pick(values, "OPENAI_REALTIME_MODEL", config.voice.openaiRealtimeModel);
+  config.voice.grokVoiceModel = pick(values, "XAI_VOICE_MODEL", config.voice.grokVoiceModel);
+  config.voice.grokRealtimeUrl = pick(values, "XAI_REALTIME_URL", config.voice.grokRealtimeUrl);
+
+  return config;
+}
+
+export class SettingsService {
+  private values: Record<string, string>;
+
+  constructor(
+    private readonly store: Store,
+    private readonly base: AppConfig,
+  ) {
+    this.values = this.read();
+  }
+
+  private read(): Record<string, string> {
+    const payload = this.store.getSetting("secure.config");
+    if (!payload) return {};
+    try {
+      return decryptValues(this.base.secretsKeyMaterial, payload);
+    } catch (error) {
+      console.error("[fred] configuração gravada não pôde ser lida:", (error as Error).message);
+      return {};
+    }
+  }
+
+  apply(): AppConfig {
+    return applySettings(this.base, this.values);
+  }
+
+  publicView(): {
+    sections: SettingSection[];
+    fields: SettingField[];
+    values: Record<string, string>;
+    configured: Record<string, boolean>;
+    overridden: string[];
+  } {
+    const values: Record<string, string> = {};
+    const configured: Record<string, boolean> = {};
+    for (const field of SETTINGS_FIELDS) {
+      const stored = this.values[field.key];
+      if (field.secret) {
+        const current = this.effectiveSecret(field.key);
+        configured[field.key] = Boolean(current);
+        values[field.key] = "";
+      } else {
+        values[field.key] = stored && stored !== "__clear__" ? stored : this.effectivePlain(field.key);
+        configured[field.key] = Boolean(values[field.key]);
+      }
+    }
+    return {
+      sections: SETTINGS_SECTIONS,
+      fields: SETTINGS_FIELDS,
+      values,
+      configured,
+      overridden: Object.keys(this.values).filter((key) => FIELD_BY_KEY.has(key)),
+    };
+  }
+
+  private effectivePlain(key: string): string {
+    const config = this.apply();
+    switch (key) {
+      case "FRED_VOICE_MODE":
+        return config.voiceMode;
+      case "FRED_STT_PROVIDER":
+        return config.sttProvider;
+      case "FRED_TTS_PROVIDER":
+        return config.ttsProvider;
+      case "FRED_OPENHANDS_URL":
+        return config.openhandsUrl;
+      case "FRED_TEINTINU_URL":
+        return config.teintinu.url;
+      case "FRED_WORKSPACE_ROOT":
+        return config.workspaceRoot;
+      case "DEEPSEEK_BASE_URL":
+        return config.llm.deepseek.baseUrl;
+      case "DEEPSEEK_MODEL":
+        return config.llm.deepseek.model;
+      case "OPENAI_BASE_URL":
+        return config.llm.openai.baseUrl;
+      case "OPENAI_MODEL":
+        return config.llm.openai.model;
+      case "GEMINI_BASE_URL":
+        return config.llm.gemini.baseUrl;
+      case "GEMINI_MODEL":
+        return config.llm.gemini.model;
+      case "XAI_BASE_URL":
+        return config.llm.grok.baseUrl;
+      case "XAI_MODEL":
+        return config.llm.grok.model;
+      case "GITHUB_API_URL":
+        return config.scm.github.apiUrl;
+      case "GITLAB_API_URL":
+        return config.scm.gitlab.apiUrl;
+      case "JIRA_BASE_URL":
+        return config.issues.jira.baseUrl;
+      case "JIRA_EMAIL":
+        return config.issues.jira.email;
+      case "OPENAI_STT_MODEL":
+        return config.voice.openaiSttModel;
+      case "GEMINI_STT_MODEL":
+        return config.voice.geminiSttModel;
+      case "XAI_STT_MODEL":
+        return config.voice.grokSttModel;
+      case "OPENAI_TTS_MODEL":
+        return config.voice.openaiTtsModel;
+      case "OPENAI_TTS_VOICE":
+        return config.voice.openaiTtsVoice;
+      case "GEMINI_TTS_MODEL":
+        return config.voice.geminiTtsModel;
+      case "GEMINI_TTS_VOICE":
+        return config.voice.geminiTtsVoice;
+      case "GEMINI_LIVE_MODEL":
+        return config.voice.geminiLiveModel;
+      case "OPENAI_REALTIME_MODEL":
+        return config.voice.openaiRealtimeModel;
+      case "XAI_VOICE_MODEL":
+        return config.voice.grokVoiceModel;
+      case "XAI_REALTIME_URL":
+        return config.voice.grokRealtimeUrl;
+      default:
+        return "";
+    }
+  }
+
+  private effectiveSecret(key: string): string {
+    const config = this.apply();
+    switch (key) {
+      case "DEEPSEEK_API_KEY":
+        return config.llm.deepseek.apiKey;
+      case "OPENAI_API_KEY":
+        return config.llm.openai.apiKey;
+      case "GEMINI_API_KEY":
+        return config.llm.gemini.apiKey;
+      case "XAI_API_KEY":
+        return config.llm.grok.apiKey;
+      case "GITHUB_TOKEN":
+        return config.scm.github.token;
+      case "GITLAB_TOKEN":
+        return config.scm.gitlab.token;
+      case "LINEAR_API_KEY":
+        return config.issues.linear.apiKey;
+      case "JIRA_API_TOKEN":
+        return config.issues.jira.token;
+      case "FRED_TEINTINU_TOKEN":
+        return config.teintinu.token;
+      default:
+        return "";
+    }
+  }
+
+  save(patch: Record<string, unknown>): string[] {
+    const next = { ...this.values };
+    const changed: string[] = [];
+    for (const [key, raw] of Object.entries(patch)) {
+      const field = FIELD_BY_KEY.get(key);
+      if (!field) continue;
+      if (typeof raw !== "string") continue;
+      const value = raw.trim();
+      if (value === "") {
+        if (field.secret) continue;
+        if (next[key] !== undefined) {
+          delete next[key];
+          changed.push(key);
+        }
+        continue;
+      }
+      next[key] = value;
+      changed.push(key);
+    }
+    if (changed.length === 0) return [];
+    this.values = next;
+    this.store.setSetting("secure.config", encryptValues(this.base.secretsKeyMaterial, next));
+    this.store.addEvent(
+      "config",
+      "Configuração atualizada",
+      `${changed.length} campo(s) alterado(s): ${changed.join(", ")}.`,
+    );
+    return changed;
+  }
+}

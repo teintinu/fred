@@ -1,0 +1,325 @@
+1. OBJETIVO
+
+1.1 Descrever a interface dual-mode do Fred: modo voz, modo texto, palco visual,
+comandos, instalação do PWA, estados de erro e comportamento em diferentes
+tamanhos de tela.
+
+1.2 A interface é a garantia do produto. Trocar o motor de agentes, o provedor de
+voz ou o fornecedor de Git não pode mudar a forma como o PO opera.
+
+2. PRINCÍPIOS DE INTERFACE
+
+2.1 Uma tela, dois modos. O PO alterna entre voz e texto sem perder contexto,
+estado ou histórico.
+
+2.2 O orbe é o centro do modo voz. Ele reage a escuta, processamento e fala.
+
+2.3 O visual abre sob demanda. Nenhum painel cobre a tela sem o PO pedir.
+
+2.4 O texto nunca é cidadão de segunda classe. Tudo que a voz faz, o texto faz.
+
+2.5 O estado é visível. A barra superior mostra modo, provedor de voz e
+disponibilidade de instalação.
+
+2.6 Nada de jargão na voz. A resposta falada usa frases curtas em português.
+
+3. MODO VOZ
+
+3.1 Estrutura:
+
++-------------------------------------------------------------------+
+| FRED   modo   provedor                         Instalar   Texto    |
++-------------------------------------------------------------------+
+|                                                                   |
+|                          ORBE REATIVO                             |
+|                                                                   |
+|                     Toque no microfone e fale.                    |
+|                                                                   |
+|                 "mostre o diff do backend..."                     |
+|                                                                   |
+|                  ( microfone )  Digitar comando  ( som )           |
+|                                                                   |
+|          diff   kanban   gráfico   protótipo A   instalar          |
++-------------------------------------------------------------------+
+
+3.2 Estados do orbe:
+
++--------------+-------------------------------------------------------+
+| Estado       | Comportamento visual e textual                        |
++--------------+-------------------------------------------------------+
+| idle         | Respiração lenta; texto de convite                     |
+| listening    | Anel pulsante, amplitude do microfone, texto "Ouvindo" |
+| thinking     | Anel tracejado girando, texto "Pensando e executando"  |
+| speaking     | Pulso na cadência da narração, texto "Respondendo"     |
++--------------+-------------------------------------------------------+
+
+3.3 O orbe é desenhado em canvas com quatro manchas radiais, núcleo claro,
+anéis e partículas. A amplitude vem do microfone. Quando o microfone não está
+disponível, a animação usa movimento sintético.
+
+3.4 Ao segurar o microfone:
+
+a) o navegador pede permissão de microfone;
+b) o STT configurado abre a captura apenas enquanto o botão está pressionado;
+c) a transcrição aparece abaixo do orbe;
+d) ao soltar, o comando é enviado ao servidor;
+e) a resposta é narrada e as ações são executadas.
+
+3.4.1 O modo padrão é cascata: STT, LLM e TTS separados. O modo live fica como
+experimento no configurador.
+
+3.4.2 O botão Parar fica visível durante raciocínio e fala. Ele interrompe
+áudio, síntese, pedido e gravação.
+
+3.5 O botão de som alterna a narração. A preferência vale para a sessão.
+
+3.6 O botão Digitar comando abre o painel de escrita. Ele existe para ambiente
+barulhento, microfone negado ou revisão do texto.
+
+3.7 Comandos rápidos ficam abaixo do microfone e executam a mesma frase no
+servidor.
+
+3.8 Se o reconhecimento de voz não existir no navegador, o Fred avisa e abre o
+painel de escrita. O modo texto continua funcionando.
+
+4. PALCO VISUAL
+
+4.1 O palco é um painel lateral no computador e uma folha inferior no celular.
+
+4.2 Ao abrir, o orbe encolhe para o canto inferior esquerdo no computador. No
+celular, o orbe e os controles são ocultados enquanto o painel está aberto.
+
+4.3 Ao fechar, por botão, tecla Esc, clique no fundo ou comando "fechar", o orbe
+volta ao centro.
+
+4.4 Painéis disponíveis:
+
++-------------+---------------------------------------------------+
+| Painel      | Conteúdo                                          |
++-------------+---------------------------------------------------+
+| diff        | Abas por repositório, arquivos e linhas coloridas |
+| chart       | Métrica selecionável, barras e último valor       |
+| kanban      | Fila de features e quadro de tarefas              |
+| prototype   | Protótipos A, B e C em iframe                     |
+| settings    | Provedores, instalação, sessão e versão           |
+| install     | Instalação assistida por plataforma                |
+| deploy      | Versões e registro de promoção                     |
+| help        | Lista de comandos executáveis                      |
+| openhands   | Interface do OpenHands ou instrução de conexão     |
+| write       | Campo de texto para comando manual                 |
++-------------+---------------------------------------------------+
+
+4.5 O diff mostra a origem do dado: repositório conectado ou demonstração.
+
+4.6 O gráfico declara a fonte do dado e mostra o último ponto em destaque.
+
+4.7 O kanban de features mostra a posição numérica e o botão Priorizar. O kanban
+de tarefas mostra colunas Bloqueado, A fazer, Em progresso, Em revisão, Teste
+alfa e Concluído.
+
+4.8 O painel de protótipo carrega páginas estáticas, descartáveis e interativas.
+
+5. MODO TEXTO
+
+5.1 Estrutura em três colunas no computador e uma coluna no celular.
+
++-------------+--------------------------------------+----------------+
+| PROJETOS    | Conversa com o agente                | ATIVIDADE      |
+| e fila      | abas: Conversa e OpenHands           | eventos        |
+|             |                                      |                |
+| root        | mensagens do PO e do Fred            | PR, deploy,    |
+| backend     |                                      | kanban, voz    |
+| web         | campo de mensagem e botão enviar     |                |
++-------------+--------------------------------------+----------------+
+
+5.2 A coluna esquerda lista projetos, quantidade de features e a fila ordenada.
+
+5.3 A coluna central tem duas abas:
+
+a) Conversa: mensagens do Fred e do PO, com origem da resposta;
+b) OpenHands: iframe da interface oficial ou instrução de conexão.
+
+5.4 A coluna direita mostra os últimos eventos com tipo, título, detalhe e tempo
+relativo.
+
+5.5 O campo de mensagem envia com Enter e quebra linha com Shift e Enter. Ele
+cresce até 160 pixels.
+
+6. COMANDOS E AÇÕES
+
++----------------------------------------------+-----------------------+
+| Frase do PO                                  | Efeito                 |
++----------------------------------------------+-----------------------+
+| mudar para modo voz                          | Alterna para voz       |
+| mudar para modo texto                        | Alterna para texto     |
+| mostre o diff                                | Abre diff              |
+| o que mudou                                  | Abre diff              |
+| gráfico de cobertura de testes               | Abre gráfico           |
+| gráfico de latência da voz                   | Abre gráfico           |
+| abra o kanban de features                    | Abre fila              |
+| abra o kanban de tarefas                     | Abre quadro            |
+| coloque a feature nome no topo               | Reordena a fila        |
+| mostre o protótipo B                         | Abre protótipo         |
+| promover versão v0.4.0-beta.1 para beta      | Registra promoção      |
+| status do deploy                             | Abre versões           |
+| instalar o aplicativo                        | Abre instalação        |
+| abrir ajustes                                | Abre ajustes           |
+| fechar o painel                              | Fecha o palco          |
+| ajuda                                        | Lista de comandos      |
++----------------------------------------------+-----------------------+
+
+6.1 Quando a frase não casa com nenhum comando, o Fred usa o provedor de
+linguagem ativo para responder. Ele não executa ação nesse caminho.
+
+6.2 Quando o comando é ambíguo, o Fred pergunta e abre o painel da área.
+
+7. INSTALAÇÃO DO PWA
+
+7.1 O botão Instalar app fica visível na barra superior sempre que o aplicativo
+não está instalado.
+
+7.2 Quando o navegador sinaliza instalação disponível, aparece também um selo
+"instalável" e um aviso discreto com ação Instalar.
+
+7.3 O painel de ajustes sempre oferece Instalar aplicativo e o passo a passo da
+plataforma detectada.
+
+7.4 No Android e no computador, o botão dispara o instalador do navegador.
+
+7.5 No iPhone e no iPad, o painel mostra o caminho pelo menu Compartilhar e pela
+opção Adicionar à Tela de Início, porque o Safari não expõe instalação
+programática.
+
+7.6 Quando o Fred já está instalado, a barra superior não mostra o botão e o
+painel informa que o aplicativo já está instalado.
+
+8. ATUALIZAÇÃO E OFFLINE
+
+8.1 O service worker usa rede primeiro para HTML, CSS, JavaScript e manifesto.
+Isso evita servir versão antiga depois do deploy.
+
+8.2 Quando uma versão nova é detectada, aparece um aviso com ação Recarregar.
+
+8.3 O shell abre offline. Os comandos falham com mensagem clara até a conexão
+voltar.
+
+8.4 A página offline é servida quando a navegação falha.
+
+8.5 Nenhum áudio ou transcrição é guardado pelo service worker.
+
+9. RESPONSIVIDADE E ACESSIBILIDADE
+
+9.1 No celular, a barra superior esconde o selo de modo e o provedor para
+preservar espaço. O botão de ajustes e o botão de instalação continuam.
+
+9.2 O orbe se ajusta à largura da tela e nunca causa rolagem horizontal.
+
+9.3 Os controles de voz continuam alcançáveis com uma mão.
+
+9.4 Todo botão tem rótulo acessível, os estados usam aria-pressed e a
+transcrição usa aria-live.
+
+9.5 A interface respeita preferência por menos movimento. As animações são
+reduzidas quando o sistema pede.
+
+9.6 Contraste segue o tema escuro com texto claro e acento verde.
+
+10. ESTADOS DE ERRO
+
+10.1 Microfone negado: mensagem clara e painel de escrita aberto.
+
+10.2 Sem voz no navegador: aviso e painel de escrita aberto.
+
+10.3 Falha de provedor de voz: volta ao modo navegador com nota.
+
+10.4 Falha de provedor de linguagem: resposta local com lista de comandos.
+
+10.5 Falha de carregamento do estado: aviso no rodapé e tentativa de atualizar.
+
+10.6 Sessão expirada: redirecionamento para o login.
+
+10.7 Sem rede: aviso e página offline na navegação.
+
+11. CRITÉRIOS DE ACEITE DE INTERFACE
+
+a) Alternar modo não perde o estado carregado.
+b) O orbe reage visualmente aos quatro estados.
+c) O canvas abre e fecha por voz, toque e Esc.
+d) O diff mostra abas por repositório e cores nas linhas.
+e) O gráfico troca de métrica sem recarregar a página.
+f) O kanban prioriza e reflete a nova ordem.
+g) O protótipo A, B e C abre dentro do painel.
+h) O botão de instalar aparece na barra e nos ajustes.
+i) O aviso de nova versão aparece quando o service worker detecta mudança.
+j) A página offline abre sem rede.
+
+
+12. VOZ EM CASCATA NA INTERFACE
+
+12.1 Microfone exige pressionar e segurar. Soltar envia. O estado Ouvindo
+mostra que a captura está aberta.
+
+12.2 O botão Parar aparece durante Pensando e Respondendo e interrompe tudo.
+
+12.3 Se o STT for de servidor, o áudio é gravado e enviado; se for navegador, a
+transcrição acontece no dispositivo.
+
+12.4 Se o TTS for de servidor, a interface reproduz o áudio retornado. Se
+falhar, a voz do navegador assume e o motivo aparece.
+
+12.5 A resposta falada é curta. O detalhe fica no canvas.
+
+13. ANEXOS E BRIEFING
+
+13.1 O botão Anexos existe no modo voz e no compositor do modo texto.
+
+13.2 O canvas de anexos tem abas Brainstorm e Prototipação, envio de arquivo,
+lista com prévia, seleção e remoção.
+
+13.3 A seleção vira chips acima do compositor. Os anexos marcados entram no
+próximo comando.
+
+13.4 A prototipação lista os anexos da fase e permite marcá-los para a próxima
+mensagem.
+
+13.5 O limite padrão é 25 MB por arquivo.
+
+14. TÓPICOS
+
+14.1 Prompt acima de aproximadamente 800 caracteres abre o canvas de tópicos em
+vez de ir direto ao LLM.
+
+14.2 Cada tópico tem número, título, trecho e ação Discutir este tópico.
+
+14.3 O tópico discutido é marcado como concluído.
+
+14.4 O rodapé lembra que a documentação deve ser atualizada ao fim de cada
+tópico.
+
+15. CONFIGURADOR
+
+15.1 O botão de configuração abre o configurador, com abas Voz e LLM,
+Integrações, Aplicativo e Sessão.
+
+15.2 O diagnóstico mostra o que falta: DeepSeek, OpenHands, teintinu-net, STT
+sem chave.
+
+15.3 O LLM ativo é uma lista; DeepSeek tem ação de prioridade.
+
+15.4 Salvar aplica na hora. Limpar remove a chave. Testar consulta de verdade.
+
+15.5 Nenhuma chave é exibida de volta.
+
+
+16. LIMPEZA DE SILÊNCIO NO ÁUDIO
+
+16.1 Antes de enviar o áudio para o STT, o cliente remove silêncio de borda e
+encurta pausas longas.
+
+16.2 O áudio limpo é convertido para WAV mono e enviado ao provedor. Se a
+decodificação falhar, o áudio original é enviado.
+
+16.3 O servidor também remove silêncio quando recebe WAV, como segunda camada.
+
+16.4 O objetivo é reduzir custo, evitar transcrição de ar e mandar ao LLM um
+texto mais limpo.

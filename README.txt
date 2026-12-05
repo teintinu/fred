@@ -1,0 +1,185 @@
+FRED — COPILOTO DO PO
+
+1. O QUE É
+
+1.1 Fred é uma aplicação web instalável (PWA) de dono único para o Product Owner
+operar projetos de software por voz ou por texto.
+
+1.2 Dois modos, uma sessão:
+
+a) modo voz: orbe reativo, microfone, transcrição e palco visual sob demanda;
+b) modo texto: conversa completa, projetos, fila de features, atividade e aba
+   com a interface do OpenHands.
+
+1.3 Em produção: https://fred.teintinu.com
+
+1.4 O acesso é privado por código do dono. O código fica em .fred-secrets.env,
+na máquina do operador, e no Secret fred-env do cluster.
+
+2. O QUE DÁ PARA FAZER HOJE
+
+2.1 Voz em cascata: segurar o microfone, falar, soltar e usar Parar para
+interromper. Microfone aberto apenas durante a fala. O áudio é limpo de
+silêncio antes de ir para o STT.
+
+2.2 Falar ou escrever comandos como:
+
+a) mostre o diff;
+b) abra o kanban de features;
+c) gráfico de cobertura de testes;
+d) mostre o protótipo A;
+e) coloque a feature de voz no topo;
+f) promover versão v0.4.0-beta.1 para beta;
+g) instalar aplicativo;
+h) mudar para modo texto.
+
+2.3 Trocar provedores no configurador, sem reiniciar e sem tocar em código:
+
+a) voz em cascata: STT do navegador, OpenAI, Grok ou Gemini; TTS do navegador,
+   OpenAI ou Gemini;
+b) voz live experimental: navegador, Gemini Live, OpenAI Realtime, Grok Voice;
+c) linguagem: DeepSeek (prioridade), OpenAI, Gemini, Grok, respostas locais;
+d) runtime: local, OpenHands;
+e) Git: GitHub, GitLab;
+f) issues: GitHub, GitLab, Linear, Jira;
+g) teintinu-net: URL e token.
+
+2.4 Enviar documentos, imagens e vídeos no brainstorm e na prototipação.
+
+2.5 Enviar prompt longo: o Fred divide em tópicos e discute um por vez.
+
+2.6 Instalar o PWA pela barra superior, pelo aviso inicial ou pelo painel de
+ajustes.
+
+2.7 Continuar com o shell aberto quando a rede cai.
+
+3. O QUE AINDA É DEMONSTRATIVO
+
+3.1 O kanban, os eventos e as métricas nascem de um seed inicial.
+
+3.2 O diff usa Git real quando FRED_WORKSPACE_ROOT aponta para um repositório.
+Sem isso, mostra diff de demonstração com aviso na tela.
+
+3.3 O modo live é experimental. A cascata está pronta e é o padrão.
+
+3.3.1 Vídeo é armazenado e citado; a análise de vídeo ainda não existe.
+
+3.3.2 Geração automática de protótipo a partir de anexo é evolução.
+
+3.4 A ligação real com GitHub, Linear e Jira tem adapter e teste de conexão, mas
+ainda não alimenta o kanban sozinha.
+
+3.5 A lista completa está em docs/09-backlog-e-riscos.txt.
+
+4. STACK
+
+a) Backend: Bun 1.3 e TypeScript, sem dependências npm.
+b) Banco: SQLite embutido, modo WAL.
+c) Frontend: HTML, CSS e JavaScript puros, sem build no frontend.
+d) PWA: manifesto, service worker, ícones, offline e atalhos.
+e) Infra: Kubernetes k3s, Traefik, cert-manager e Let's Encrypt.
+f) Runtime de agentes: OpenHands externo por URL.
+
+5. RODAR LOCAL
+
+5.1 Requisito: Bun 1.3 ou superior.
+
+a) bun install
+b) bun run dev
+c) abrir http://127.0.0.1:17010
+
+5.2 Em desenvolvimento, o código padrão é fred-dev. Em produção ele é
+obrigatório e gerado no deploy.
+
+5.3 Para apontar para um OpenHands local ou remoto:
+
+a) FRED_OPENHANDS_URL=https://sua-instancia bun run dev
+
+6. TESTES E BUILD
+
+a) bun test
+b) bun run build
+c) bun run start
+
+6.1 A suíte cobre autenticação, roteador de comandos, catálogo de provedores e
+rotas HTTP.
+
+7. DEPLOY
+
+7.0 Checkpoints: scripts/checkpoint.sh faz commit, push e PR em draft sem
+merge e sem deploy.
+
+7.1 Primeiro DNS:
+
+./scripts/dns-upsert.sh
+
+7.2 Deploy completo:
+
+./scripts/deploy-k8s.sh --version vX.Y.Z-alpha.N
+
+7.3 Ensaio sem tocar no cluster:
+
+./scripts/deploy-k8s.sh --dry-run
+
+7.4 O deploy é manual, verifica /health e /ready por HTTPS e não executa Git.
+Detalhes em docs/08-operacao-deploy.txt.
+
+8. DOCUMENTAÇÃO
+
+8.1 Ordem de leitura:
+
+a) AGENTS.md;
+b) docs/00-visao-e-regras.txt;
+c) docs/01-arquitetura-solucao.txt;
+d) docs/02-arquitetura-aplicacao.txt;
+e) docs/03-arquitetura-infra-dados.txt;
+f) docs/04-interface-dual-mode.txt;
+g) docs/05-esteira-scrum.txt;
+h) docs/06-integracoes-abstratas.txt;
+i) docs/07-pwa-instalacao.txt;
+j) docs/08-operacao-deploy.txt;
+k) docs/glossario-negocio.txt;
+l) docs/09-backlog-e-riscos.txt;
+m) docs/10-arquitetura-ux-ui.txt;
+n) docs/HISTORICO-DECISOES.txt, somente sob pedido.
+
+8.2 A pasta rascunhos/ guarda o material legado congelado. Ela só é lida quando
+o PO pedir explicitamente.
+
+9. ESTRUTURA
+
++ fred/
+  + AGENTS.md
+  + README.txt
+  + docs/
+  + rascunhos/
+  + src/
+  + public/
+  + tests/
+  + deploy/kubernetes.yaml
+  + scripts/deploy-k8s.sh
+  + scripts/dns-upsert.sh
+  + scripts/checkpoint.sh
+  + .env.example
+
+10. SEGURANÇA
+
+10.1 Sessão por cookie HttpOnly assinado com HMAC.
+
+10.2 Código do dono comparado em tempo constante, com limite de tentativas.
+
+10.3 Nenhuma chave de fornecedor chega ao navegador.
+
+10.4 Áudio não é persistido.
+
+10.5 Cabeçalhos de segurança e CSP ativos.
+
+11. SUPORTE
+
+11.1 Logs: kubectl -n fred logs deploy/fred --tail=200
+
+11.2 Health: https://fred.teintinu.com/health
+
+11.3 Readiness: https://fred.teintinu.com/ready
+
+11.4 Problemas comuns e correções: docs/08-operacao-deploy.txt, seção 11.

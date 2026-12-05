@@ -1,0 +1,193 @@
+1. OBJETIVO DESTE DOCUMENTO
+
+1.1 Descrever o Fred do ponto de vista do negócio: quem usa, qual problema
+resolve, como o trabalho circula, quais decisões pertencem ao PO e quais
+resultados importam.
+
+1.2 Este é o Nível A da documentação. Ele trata de pessoas, processos, decisões e
+equipamentos. Não trata de detalhes de construção.
+
+1.3 O vocabulário de domínio está em docs/glossario-negocio.txt.
+
+2. CONTEXTO
+
+2.1 O PO conduz vários projetos de software ao mesmo tempo. Cada projeto tem
+entregas, documentação, protótipos, pendências e uma equipe de agentes que
+executa tarefas.
+
+2.2 O trabalho do PO é decidir: o que entra, o que sai, qual protótipo seguir,
+qual prioridade vale, quando uma entrega está boa e quando uma versão pode ir
+para mais gente.
+
+2.3 Hoje a decisão chega ao PO por muitos canais: conversa, planilha, quadro de
+tarefas, mensagem, pedido de incorporação e reunião. O custo de reconstruir o
+contexto é alto e cresce com o número de projetos.
+
+2.4 O PO também passa muito tempo em deslocamento. Ele quer decidir pelo celular,
+falando, sem abrir várias ferramentas.
+
+3. PROBLEMA CENTRAL
+
+3.1 O PO perde tempo traduzindo intenção em operação de ferramenta.
+
+3.2 A informação chega fragmentada: o diff está em um lugar, a prioridade em
+outro, o protótipo em outro, a versão publicada em outro.
+
+3.3 A voz é o canal mais natural para o PO, mas as ferramentas atuais exigem
+digitação, menus e conhecimento de jargão.
+
+3.4 Comparar alternativas de protótipo e aprovar versões ainda depende de
+processo manual e de memória.
+
+4. PESSOAS ENVOLVIDAS
+
+4.1 O PO é o dono do produto. Decide prioridade, aprova protótipo, aprova
+arquitetura, aprova entrega e autoriza promoção de versão.
+
+4.2 A squad é formada por agentes com papéis de trabalho: liderança técnica,
+gestão de squad, análise de negócio, arquitetura, desenvolvimento, dados,
+qualidade, design e operação.
+
+4.3 O PO não conversa com cada agente separadamente para decidir. O PO conversa
+com o Fred, e o Fred leva a decisão para a squad.
+
+4.4 Pessoas interessadas recebem o resultado: versão em ambiente de avaliação,
+versão beta ou versão de produção. Elas não operam o Fred nesta fase.
+
+5. PRINCÍPIOS DE NEGÓCIO
+
+5.1 O PO decide, a squad executa. Nenhum agente aprova o próprio trabalho.
+
+5.2 Uma decisão, um registro. Toda decisão relevante fica registrada no pedido de
+incorporação correspondente.
+
+5.3 Nada aparece sem pedido. O PO pede para ver; o palco visual abre; o PO pede
+para fechar; o palco fecha.
+
+5.4 A voz não elimina o texto. Se o ambiente é barulhento ou o microfone falha, o
+PO continua pelo texto.
+
+5.5 O trabalho é reversível. Toda mudança nasce em uma linha de trabalho isolada
+e pode ser descartada sem estragar o que já existe.
+
+5.6 O PO vê o que aconteceu. Toda ação de agente, toda mudança de arquivo e toda
+versão publicada geram um registro consultável.
+
+6. JORNADA PRINCIPAL DO PO
+
+6.1 O PO abre o Fred no celular ou no computador.
+
+6.2 Ele fala: "mostre o que mudou no projeto Atlas". O Fred abre o painel visual
+e narra o que mudou.
+
+6.3 Ele fala: "abra o kanban de features". O Fred mostra a fila priorizada.
+
+6.4 Ele fala: "coloque a feature de voz no topo". O Fred reposiciona a fila e
+avisa que a squad será reescalada.
+
+6.5 Ele fala: "mostre o protótipo B". O Fred abre a comparação de protótipos.
+
+6.6 Ele fala: "promover versão 0.4.0 beta para produção". O Fred registra o
+pedido e informa que a publicação depende da aprovação explícita dele.
+
+6.7 Em qualquer momento ele troca para o modo texto e vê a conversa completa, os
+arquivos e o andamento das tarefas.
+
+7. PROCESSO DE TRABALHO DO NEGÓCIO
+
+7.1 Ideia. O PO descreve um problema ou uma oportunidade.
+
+7.2 Debate. A squad apresenta alternativas, custos, riscos e impacto no negócio.
+
+7.3 Protótipo. A squad constrói versões descartáveis para o PO comparar.
+
+7.4 Decisão de arquitetura. A squad explica como a solução se organiza, quais
+limites tem e como será mantida.
+
+7.5 Planejamento. O trabalho é quebrado em entregas pequenas com critério de
+aceite.
+
+7.6 Execução. Cada entrega acontece em uma linha de trabalho isolada e termina em
+um pedido de incorporação.
+
+7.7 Avaliação. O PO revisa, comenta e decide.
+
+7.8 Publicação. A entrega entra em ambiente de avaliação automaticamente. Beta e
+produção só avançam com autorização do PO.
+
+8. EQUIPAMENTOS E AMBIENTE FÍSICO
+
+8.1 Celular com microfone, fone com microfone ou fone de ouvido com fio.
+Preferencialmente em ambiente com pouco ruído.
+
+8.2 Computador com navegador atualizado para o modo texto e para a revisão
+detalhada.
+
+8.3 Conexão de internet estável. A voz depende de rede; o modo texto também.
+
+8.4 O Fred pode ser instalado na tela inicial do celular e do computador, como um
+aplicativo comum.
+
+8.5 Quando instalado, o Fred abre em janela própria. Sem rede, a tela inicial
+continua abrindo; os comandos voltam quando a conexão volta.
+
+9. REGRAS DE NEGÓCIO
+
+9.1 Uma única pessoa acessa: o dono. O acesso é feito por código pessoal.
+
+9.2 A fila de features é a prioridade oficial. A posição um recebe mais atenção
+da squad.
+
+9.3 Toda entrega tem dono, acervo de destino, critério de aceite e pedido de
+incorporação.
+
+9.4 Nenhuma entrega vai para produção sem aprovação explícita do PO.
+
+9.5 Funcionalidade nova nasce desligada ou protegida por chave de ativação. O PO
+decide quando abre para mais gente.
+
+9.6 O PO pode desligar uma funcionalidade experimental na própria interface.
+
+10. INDICADORES DE SUCESSO
+
+10.1 Tempo entre a ideia e a primeira conversa útil com a squad.
+
+10.2 Tempo entre a aprovação e a entrega visível em ambiente de avaliação.
+
+10.3 Número de decisões tomadas por voz sem necessidade de digitar.
+
+10.4 Percentual de pedidos de incorporação revisados no mesmo dia.
+
+10.5 Redução do tempo que o PO gasta procurando informação em ferramentas
+separadas.
+
+10.6 Satisfação do PO em conseguir operar tudo pelo celular.
+
+11. LIMITES DE NEGÓCIO
+
+11.1 O Fred não substitui a conversa técnica detalhada. Para revisão profunda, o
+PO usa o modo texto e conversa com a squad.
+
+11.2 O Fred não garante entrega correta sozinho. A garantia vem de teste,
+revisão e aprovação.
+
+11.3 O Fred não promete deploy no instante do pedido. Beta e produção são
+processos com aprovação.
+
+11.4 O Fred não é multiusuário nesta fase. Uma conta, um PO.
+
+12. RISCOS DE NEGÓCIO E RESPOSTAS
+
+12.1 Ruído no ambiente prejudica a voz. Resposta: modo texto sempre disponível e
+comando curto e direto.
+
+12.2 Excesso de confiança na narração. Resposta: toda afirmação relevante tem
+lastro no painel visual ou em registro de atividade.
+
+12.3 Prioridade muda com frequência. Resposta: fila única e reordenação imediata.
+
+12.4 Medo de publicar. Resposta: alfa automática, beta e produção manuais e
+artefato imutável.
+
+12.5 Dependência de um fornecedor de voz. Resposta: troca de fornecedor por
+configuração, sem mudar a forma de trabalhar do PO.
