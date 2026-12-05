@@ -78,6 +78,8 @@ const state = {
   rolesById: {},
   conversationPopoverOpen: false,
   openhandsStatus: null,
+  thinking: null,
+  thinkingTimer: null,
   workspaces: [],
   activeWorkspace: null,
   topics: [],
@@ -969,6 +971,7 @@ function roleInfo(id) {
 function renderMessages() {
   const container = $("#messages");
   if (!container) return;
+  const thinkingHtml = state.thinking ? renderThinkingMessage() : "";
   container.innerHTML = state.messages
     .map((message) => {
       const isUser = message.role === "user";
@@ -988,8 +991,81 @@ function renderMessages() {
         </article>
       `;
     })
-    .join("");
+    .join("") + thinkingHtml;
   container.scrollTop = container.scrollHeight;
+}
+
+function thinkingLinesFor(text, attachmentCount) {
+  const lower = String(text ?? "").toLowerCase();
+  const lines = [];
+  if (attachmentCount) lines.push("Lendo os anexos…");
+  if (/openhands/.test(lower)) lines.push("Enviando a tarefa ao OpenHands…");
+  if (/(\bpr\b|pull request|review|revis)/.test(lower)) lines.push("Consultando o pull request…");
+  if (/(kanban|tarefa|ticket)/.test(lower)) lines.push("Consultando tarefas e kanban…");
+  if (/(workspace|projeto|reposit)/.test(lower)) lines.push("Lendo o workspace ativo…");
+  lines.push("Entendendo o pedido…");
+  lines.push("Verificando integrações e contexto…");
+  lines.push("Preparando a resposta…");
+  return [...new Set(lines)];
+}
+
+function startThinking(text, agentRole) {
+  if (state.mode !== "text") return;
+  stopThinking();
+  state.thinking = {
+    agentRole: agentRole || "pm",
+    lines: thinkingLinesFor(text, state.selectedAttachments.size),
+    shown: 1,
+    startedAt: Date.now(),
+  };
+  renderMessages();
+  state.thinkingTimer = setInterval(() => {
+    if (!state.thinking) return;
+    const total = state.thinking.lines.length;
+    if (state.thinking.shown < total) {
+      state.thinking.shown += 1;
+      renderMessages();
+    } else {
+      clearInterval(state.thinkingTimer);
+      state.thinkingTimer = null;
+    }
+  }, 600);
+}
+
+async function stopThinking(minDuration = 0) {
+  if (!state.thinking) {
+    if (state.thinkingTimer) {
+      clearInterval(state.thinkingTimer);
+      state.thinkingTimer = null;
+    }
+    return;
+  }
+  const remaining = Math.max(0, minDuration - (Date.now() - state.thinking.startedAt));
+  if (remaining) await new Promise((resolve) => setTimeout(resolve, remaining));
+  if (state.thinkingTimer) {
+    clearInterval(state.thinkingTimer);
+    state.thinkingTimer = null;
+  }
+  state.thinking = null;
+  renderMessages();
+}
+
+function renderThinkingMessage() {
+  const thinking = state.thinking;
+  if (!thinking) return "";
+  const role = roleInfo(thinking.agentRole || "pm");
+  const shown = thinking.lines.slice(0, thinking.shown).slice(-4);
+  return `
+    <article class="message assistant thinking-message role-${escapeHtml(role.id)}" aria-live="polite">
+      <div class="message-avatar role-${escapeHtml(role.id)}" title="${escapeHtml(role.prefix)} — ${escapeHtml(role.name)}: ${escapeHtml(role.mission)}" data-tip="${escapeHtml(role.prefix)} — ${escapeHtml(role.name)}: ${escapeHtml(role.mission)}">${escapeHtml(role.prefix)}</div>
+      <div class="thinking-body">
+        <div class="thinking-head"><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Pensando</span></div>
+        <div class="thinking-lines">
+          ${shown.map((line, index) => `<div class="thinking-line ${index === shown.length - 1 ? "current" : ""}">${escapeHtml(line)}<span class="thinking-cursor" aria-hidden="true"></span></div>`).join("")}
+        </div>
+      </div>
+    </article>
+  `;
 }
 
 async function executeActions(actions = []) {
@@ -1042,6 +1118,7 @@ async function handleCommandInternal(text) {
   setStatus(attachmentIds.length ? "Analisando o pedido e os anexos." : "Pensando e executando.");
   if (state.mode === "text") addMessage("user", clean, attachmentIds.length ? `${attachmentIds.length} anexo(s)` : "");
   else setTranscript(clean, "");
+  startThinking(clean, agentRole);
 
   try {
     const result = await api("/api/command", {
@@ -1050,6 +1127,7 @@ async function handleCommandInternal(text) {
       signal: abort.signal,
     });
     state.commandAbort = null;
+    await stopThinking(1150);
     if (attachmentIds.length) {
       state.selectedAttachments.clear();
       renderAttachmentChips();
@@ -1076,6 +1154,7 @@ async function handleCommandInternal(text) {
     }
   } catch (error) {
     state.commandAbort = null;
+    await stopThinking(500);
     if (error.name === "AbortError") return;
     const message = `Não consegui executar: ${error.message}`;
     if (state.mode === "text") addMessage("assistant", message, "erro", agentRole);

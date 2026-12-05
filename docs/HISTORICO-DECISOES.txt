@@ -618,3 +618,14 @@ aguardando a resposta do PO.
 42.4 O OpenHands passou a registrar /projects automaticamente, usar forwardAuth
 do Fred e injetar a chave só em requisição autenticada. A chave de sessão foi
 rotacionada.
+
+
+43. 2026-12-05 18:05, ANIMAÇÃO DE TRABALHO
+
+43.1 O modo texto passou a exibir um balão Pensando com pontos animados, linhas
+de andamento aparecendo em sequência e cursor.
+
+43.2 O balão fica visível por pelo menos 1,15 s, é substituído pela resposta
+final e não é persistido no histórico.
+
+43.3 O ícone da aba Conversa pulsa enquanto a conversa está working.

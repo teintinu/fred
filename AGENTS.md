@@ -314,7 +314,8 @@ b) O título da conversa é criado a partir da primeira mensagem do PO. Toda
    conversa nova começa como brainstorm; a primeira mensagem operacional vira
    trabalho.
 c) O status working aparece como ponto verde pulsando e é compartilhado por
-   SSE; ao terminar volta para idle.
+   SSE; ao terminar volta para idle. No modo texto, um balão Pensando mostra
+   linhas de andamento animadas até a resposta final.
 d) Não existe botão Resolver. A conversa vira ticket ao criar tarefa e vira PR
    ao receber URL de pull request ou abrir review.
 e) A conversa é removida automaticamente quando a tarefa vinculada conclui, o

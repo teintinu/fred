@@ -123,7 +123,10 @@ de o static server injetar a chave de sessão.
 
 2.27 Toda conversa nova é um brainstorm, a menos que a primeira mensagem comece
 com um comando operacional. O botão Brainstorm foi removido. O ícone da aba
-Conversa abre o popover de status, GitHub, OpenHands, ticket e PR. Tarefa
+Conversa abre o popover de status, GitHub, OpenHands, ticket e PR.
+
+2.28 Enquanto trabalha, o Fred mostra um balão Pensando com linhas de andamento
+animadas até substituir pela resposta final. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 
