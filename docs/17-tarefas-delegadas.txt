@@ -111,3 +111,19 @@ explicação do PR e das dependências.
 
 8.5 A branch do workspace é configuração, não decisão do PM. O domínio de
 leitura deve ser main.
+
+
+9. BRAINSTORM E ESPECIFICACAO
+
+9.1 O brainstorm atualiza um rascunho em DATA_DIR/brainstorm a cada mensagem.
+
+9.2 O rascunho não cria branch.
+
+9.3 Ao concluir, o Fred consolida a especificação, cria uma branch a partir de
+main, grava docs/brainstorm/<slug>.txt e abre PR em draft.
+
+9.4 O PR é um artefato de especificação; o review usa os critérios de
+especificação.
+
+9.5 A tradução acontece no commit, apenas nas linhas alteradas, quando o projeto
+mantiver segundo idioma.

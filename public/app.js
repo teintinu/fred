@@ -1808,6 +1808,23 @@ async function skipPending() {
   }
 }
 
+async function concludeBrainstorm(conversationId = state.currentConversationId) {
+  if (!conversationId) return;
+  try {
+    const result = await api(`/api/conversations/${conversationId}/conclude`, { method: "POST" });
+    state.conversations = state.conversations.map((conversation) =>
+      conversation.id === conversationId
+        ? { ...conversation, status: "pr", prUrl: result.prUrl }
+        : conversation,
+    );
+    renderConversationList();
+    toast(`Especificação enviada em PR draft: ${result.prUrl}`);
+    await refreshCurrentConversation();
+  } catch (error) {
+    toast(`Falha ao concluir brainstorm: ${error.body?.error ?? error.message}`);
+  }
+}
+
 async function startReview(taskId = 0, prUrl = "") {
   try {
     const data = await api("/api/review/start", {
@@ -2047,6 +2064,10 @@ async function handleWorkflowCommand(text) {
   const lower = text.toLowerCase();
   if (/^(escolher|selecionar|trocar)\s+workspace\s*$/.test(lower)) {
     openWorkspaceEntry();
+    return true;
+  }
+  if (/(concluir|encerrar|finalizar)\s+(o\s+)?brainstorm/.test(lower)) {
+    await concludeBrainstorm();
     return true;
   }
   if (/(resolver|ver|abrir|mostrar)\s+pend[eê]ncias/.test(lower)) {
@@ -4171,12 +4192,17 @@ function renderConversationPopover(conversation) {
     </dl>
     <p class="hint">${kind === "Brainstorm" ? "A conversa começa como brainstorm; comandos operacionais na primeira mensagem mudam o tipo." : "Conversa de trabalho iniciada por um comando operacional."}</p>
     ${conversation.prUrl ? `<button class="btn accent" type="button" id="conversation-review">Revisar PR no Fred</button>` : ""}
+    ${conversation.kind === "brainstorm" && !conversation.prUrl ? `<button class="btn ghost" type="button" id="conversation-conclude">Concluir brainstorm e abrir PR</button>` : ""}
   `;
   popover.classList.remove("hidden");
   $("#conversation-popover-close")?.addEventListener("click", () => toggleConversationPopover(false));
   $("#conversation-review")?.addEventListener("click", () => {
     toggleConversationPopover(false);
     startReview(0, conversation.prUrl);
+  });
+  $("#conversation-conclude")?.addEventListener("click", () => {
+    toggleConversationPopover(false);
+    void concludeBrainstorm(conversation.id);
   });
 }
 

@@ -40,6 +40,7 @@ import { buildWorkspaceContext, needsWorkspaceContext } from "./workspace-contex
 import { OpenHandsBridge } from "./openhands-bridge";
 import { AgentJobRunner, planAgentJobs } from "./agent-jobs";
 import { GitHubPullsService, type PullRequestSummary } from "./github-pulls";
+import { BrainstormService } from "./brainstorm";
 import { shouldDelegateToOpenHands, shouldMirrorToOpenHands } from "./openhands-delegation";
 import { listMetrics, loadDiff } from "./workspace";
 import {
@@ -84,6 +85,7 @@ export interface AppContext {
   openhandsBridge: OpenHandsBridge;
   agentJobs: AgentJobRunner;
   githubPulls: GitHubPullsService;
+  brainstorm: BrainstormService;
   throttle: LoginThrottle;
 }
 
@@ -1833,6 +1835,58 @@ export function createApp(ctx: AppContext) {
       return json({ conversation, conversations: ctx.store.listConversations(workspace.id) }, 201, headers);
     }
 
+    const conversationConcludeMatch = pathname.match(/^\/api\/conversations\/(\d+)\/conclude$/);
+    if (conversationConcludeMatch && method === "POST") {
+      const conversation = ctx.store.getConversation(
+        Number.parseInt(conversationConcludeMatch[1]!, 10),
+      );
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      if (conversation.prUrl) {
+        return json({ conversation, prUrl: conversation.prUrl, reused: true }, 200, headers);
+      }
+      const active = ctx.workspaces.active();
+      if (!active) return json({ code: "NO_WORKSPACE", error: "Selecione um workspace." }, 409, headers);
+      if (conversation.kind !== "brainstorm") {
+        return json({ code: "NOT_BRAINSTORM", error: "Esta conversa não é um brainstorm." }, 409, headers);
+      }
+      const activeLlm = findProvider(ctx.catalog.llm, activeProviders(ctx).llm);
+      ctx.brainstorm.updateDraft(conversation, ctx.store.listConversationMessages(80, conversation.id));
+      try {
+        const result = await ctx.brainstorm.conclude({
+          conversation,
+          workspaceRootUrl: active.rootUrl,
+          llm: activeLlm?.descriptor.available ? activeLlm : null,
+        });
+        const updated = ctx.store.updateConversation(conversation.id, {
+          status: "pr",
+          prUrl: result.url,
+        });
+        ctx.store.addConversationMessage({
+          conversationId: conversation.id,
+          role: "assistant",
+          agentRole: "pm",
+          content: `Especificação consolidada e enviada em PR draft: ${result.url}\nArquivo: ${result.path}`,
+          mode: "text",
+          intent: "brainstorm.spec",
+        });
+        ctx.store.addEvent("brainstorm", "Especificação em PR", `${conversation.title}: ${result.url}`);
+        broadcastLive(["conversations", "conversation"], { conversationId: conversation.id });
+        return json(
+          {
+            conversation: updated,
+            prUrl: result.url,
+            branch: result.branch,
+            path: result.path,
+            reused: false,
+          },
+          201,
+          headers,
+        );
+      } catch (error) {
+        return json({ code: "BRAINSTORM_CONCLUDE_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
     const conversationOpenHandsMatch = pathname.match(/^\/api\/conversations\/(\d+)\/openhands$/);
     if (conversationOpenHandsMatch && method === "POST") {
       const conversation = ctx.store.getConversation(
@@ -2032,6 +2086,16 @@ export function createApp(ctx: AppContext) {
       }
       const kind = before === 0 ? detectConversationKind(user) : conversation.kind;
       conversation = ctx.store.updateConversation(conversation.id, { agentRole, kind })!;
+      if (conversation.kind === "brainstorm" && !conversation.prUrl) {
+        try {
+          ctx.brainstorm.updateDraft(
+            conversation,
+            ctx.store.listConversationMessages(80, conversation.id),
+          );
+        } catch {
+          // o rascunho é melhor esforço; a conversa continua
+        }
+      }
       if (
         conversation.openhandsConversationId &&
         intent !== "openhands.delegated" &&
@@ -2729,6 +2793,7 @@ export function createApp(ctx: AppContext) {
       const linked = Boolean(conversation?.openhandsConversationId);
       const wantsDelegation =
         Boolean(conversation) &&
+        conversation?.kind !== "brainstorm" &&
         ctx.openhands.enabled &&
         Boolean(activeWorkspace) &&
         shouldDelegateToOpenHands({
@@ -2958,6 +3023,13 @@ export function startServer(baseConfig: AppConfig): {
       apiUrl: current.scm.github.apiUrl || "https://api.github.com",
     };
   });
+  const brainstorm = new BrainstormService(baseConfig.dataDir, () => {
+    const current = settings.apply();
+    return {
+      token: current.scm.github.token,
+      apiUrl: current.scm.github.apiUrl || "https://api.github.com",
+    };
+  });
   const agentJobs = new AgentJobRunner(
     store,
     openhands,
@@ -2987,6 +3059,7 @@ export function startServer(baseConfig: AppConfig): {
     openhandsBridge,
     agentJobs,
     githubPulls,
+    brainstorm,
     throttle: new LoginThrottle(),
   };
   agentJobs.resumeRunning();

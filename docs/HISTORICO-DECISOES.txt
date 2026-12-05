@@ -782,3 +782,18 @@ executar.
 bloqueada com explicação.
 
 54.4 A branch do workspace é configuração; o domínio de leitura deve ser main.
+
+
+55. 2026-12-05 23:45, BRAINSTORM EDITA ESPECIFICACAO
+
+55.1 O brainstorm mantém um rascunho de especificação atualizado a cada
+mensagem, sem criar branch.
+
+55.2 Ao concluir, o Fred consolida a especificação, cria uma branch a partir de
+main, grava docs/brainstorm e abre PR em draft.
+
+55.3 O PR de brainstorm é um artefato de especificação e não é aprovado nem
+mergeado pelo agente.
+
+55.4 A tradução ocorre no commit, apenas nas linhas alteradas, quando houver
+segundo idioma.

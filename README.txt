@@ -167,7 +167,11 @@ protótipo e aplica critérios próprios para cada tipo.
 dependência. Brainstorm não abre branch; execução que depende de PR aberto é
 bloqueada com explicação.
 
-2.39 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.39 O brainstorm mantém um rascunho de especificação durante a conversa. Ao
+concluir, o Fred cria uma branch a partir de main, grava a especificação em
+docs/brainstorm e abre um PR draft; o rascunho não cria branch antes disso.
+
+2.40 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa

@@ -355,6 +355,18 @@ f) O DeepSeek Harness é avaliado como cérebro/planejador alternativo, atrás d
    mesma porta de execução; não substitui o OpenHands nesta fase.
 g) Qualidade do agente é a prioridade; custo é a segunda.
 
+3.35 Brainstorm e especificação.
+
+a) O brainstorm edita um rascunho de especificação a cada mensagem; o rascunho
+   não cria branch.
+b) Ao concluir, o Fred consolida a especificação, cria uma branch a partir de
+   main, grava docs/brainstorm/<slug>.txt e abre PR em draft.
+c) A tradução do documento acontece no commit, apenas nas linhas alteradas,
+   quando o projeto mantiver segundo idioma.
+d) O PR de brainstorm é um artefato de especificação e usa os critérios de
+   especificação no review.
+e) O agente nunca aprova nem faz merge do próprio PR.
+
 3.34 PRs, branch e brainstorm.
 
 a) A branch exibida é a branch cadastrada no workspace; não é escolha do PM.
