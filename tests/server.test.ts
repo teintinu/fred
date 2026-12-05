@@ -248,10 +248,11 @@ describe("servidor HTTP", () => {
       body: JSON.stringify({ text: "anotar no workspace Workspace de teste: primeira ideia" }),
     });
     expect(first.status).toBe(200);
-    const start = (await first.json()) as { intent: string; reply: string };
+    const start = (await first.json()) as { intent: string; reply: string; speech: string };
     expect(start.intent).toBe("brainstorm.start");
     expect(start.reply).toContain("Entendi");
     expect(start.reply).toContain("primeira ideia");
+    expect(start.speech).toContain("Entendi");
 
     const second = await fetch(`${base}/api/command`, {
       method: "POST",
