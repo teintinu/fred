@@ -53,15 +53,29 @@ d) o PO diz que a conversa está resolvida ou pede para encerrar.
 4.4 Tarefa e review guardam conversation_id; o vínculo permite que o Fred saiba
 quando a conversa chegou a ticket, PR e conclusão.
 
-5. DADOS
+5. RASCUNHO LOCAL
 
-5.1 conversations guarda workspace, título, status, papel, ticket_id,
+5.1 O texto digitado no campo da conversa é salvo em localStorage por workspace e
+por conversa.
+
+5.2 Ao recarregar a página, trocar de conversa ou de workspace, o rascunho é
+restaurado no mesmo lugar.
+
+5.3 Os anexos selecionados também entram no rascunho; ao restaurar, apenas IDs
+que ainda existem são recuperados.
+
+5.4 Ao enviar a mensagem, o rascunho é removido. O conteúdo não é enviado ao
+servidor até o envio.
+
+6. DADOS
+
+6.1 conversations guarda workspace, título, status, tipo, papel, ticket_id,
 ticket_title, pr_url e datas.
 
-5.2 conversation_messages guarda conversation_id, papel, agent_role, conteúdo,
+6.2 conversation_messages guarda conversation_id, papel, agent_role, conteúdo,
 modo e intenção.
 
-5.3 tasks guarda conversation_id para ligar a tarefa à conversa de origem.
+6.3 tasks guarda conversation_id para ligar a tarefa à conversa de origem.
 
 5.3 O estado expõe conversations do workspace ativo; as mensagens são carregadas
 por conversa em GET /api/conversations/:id.

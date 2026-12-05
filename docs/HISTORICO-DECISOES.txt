@@ -648,3 +648,14 @@ workspace ativo sem features.
 
 45.2 Com workspace ativo, a mensagem fala em criar ou importar features e não
 manda conectar um workspace que já está conectado.
+
+
+46. 2026-12-05 18:55, RASCUNHO DA CONVERSA
+
+46.1 O texto digitado e os anexos selecionados no campo da conversa são salvos
+em localStorage por workspace e conversa.
+
+46.2 Refresh, troca de conversa e troca de workspace restauram o rascunho. O
+envio remove o rascunho.
+
+46.3 O rascunho nunca sai do navegador antes do envio.

@@ -324,6 +324,9 @@ e) A conversa é removida automaticamente quando a tarefa vinculada conclui, o
    PR é mergeado, todas as pendências terminam ou o PO pede para encerrar.
 f) Cada conversa tem conversation_id próprio; voz e texto usam o mesmo
    histórico. tasks e review guardam conversation_id.
+g) O texto digitado e os anexos selecionados são salvos em localStorage por
+   workspace e conversa; refresh, troca de conversa ou de workspace restauram o
+   rascunho. Enviar a mensagem remove o rascunho.
 
 3.30 Ciclo de vida da conversa.
 

@@ -119,6 +119,64 @@ function safeStorageSet(key, value) {
   }
 }
 
+function safeStorageRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // modo privado pode bloquear
+  }
+}
+
+function composerDraftKey(conversationId = state.currentConversationId) {
+  if (!state.activeWorkspace?.id || !conversationId) return "";
+  return `fred.draft.${state.activeWorkspace.id}.${conversationId}`;
+}
+
+function saveComposerDraft() {
+  const key = composerDraftKey();
+  const prompt = $("#prompt");
+  if (!key || !prompt) return;
+  const text = prompt.value;
+  const attachmentIds = [...state.selectedAttachments];
+  if (!text && attachmentIds.length === 0) {
+    safeStorageRemove(key);
+    return;
+  }
+  safeStorageSet(
+    key,
+    JSON.stringify({ text, attachmentIds, updatedAt: Date.now() }),
+  );
+}
+
+function clearComposerDraft(conversationId = state.currentConversationId) {
+  const key = composerDraftKey(conversationId);
+  if (key) safeStorageRemove(key);
+}
+
+function restoreComposerDraft() {
+  const prompt = $("#prompt");
+  if (!prompt) return;
+  const key = composerDraftKey();
+  const raw = key ? safeStorageGet(key) : null;
+  let draft = null;
+  if (raw) {
+    try {
+      draft = JSON.parse(raw);
+    } catch {
+      draft = null;
+    }
+  }
+  prompt.value = typeof draft?.text === "string" ? draft.text : "";
+  prompt.style.height = "auto";
+  prompt.style.height = `${Math.min(prompt.scrollHeight, 160)}px`;
+  state.selectedAttachments.clear();
+  const available = new Set((state.attachments ?? []).map((item) => item.id));
+  for (const id of Array.isArray(draft?.attachmentIds) ? draft.attachmentIds : []) {
+    if (typeof id === "number" && available.has(id)) state.selectedAttachments.add(id);
+  }
+  renderAttachmentChips();
+}
+
 let notificationSource = null;
 let liveSource = null;
 let liveRefreshTimer = null;
@@ -1174,6 +1232,7 @@ async function handleCommandInternal(text) {
 async function refreshState() {
   const previousWorkspaceId = state.activeWorkspace?.id ?? null;
   const data = await api("/api/state");
+  saveComposerDraft();
   state.data = data;
   state.voice = data.voice ?? null;
   state.attachments = data.attachments ?? [];
@@ -2287,6 +2346,7 @@ function renderAttachmentChips() {
     button.addEventListener("click", () => {
       state.selectedAttachments.delete(Number(button.getAttribute("data-unselect-attachment")));
       renderAttachmentChips();
+      saveComposerDraft();
       if (state.canvas === "attachments") renderAttachmentsCanvas();
     });
   });
@@ -2296,6 +2356,7 @@ function toggleAttachment(id) {
   if (state.selectedAttachments.has(id)) state.selectedAttachments.delete(id);
   else state.selectedAttachments.add(id);
   renderAttachmentChips();
+  saveComposerDraft();
 }
 
 async function uploadAttachments(files, options = {}) {
@@ -2320,6 +2381,7 @@ async function uploadAttachments(files, options = {}) {
     if (select) {
       for (const attachment of uploaded) state.selectedAttachments.add(attachment.id);
       renderAttachmentChips();
+      saveComposerDraft();
     }
     toast(
       uploaded.length === 1
@@ -2400,6 +2462,7 @@ function renderAttachmentsCanvas() {
       if (input.checked) state.selectedAttachments.add(id);
       else state.selectedAttachments.delete(id);
       renderAttachmentChips();
+      saveComposerDraft();
     });
   });
   $$("[data-delete-attachment]", canvasBody).forEach((button) => {
@@ -3658,9 +3721,10 @@ function setupEventListeners() {
   $("#composer").addEventListener("submit", (event) => {
     event.preventDefault();
     const value = $("#prompt").value;
-    if (!value.trim()) return;
+    if (!value.trim() && state.selectedAttachments.size === 0) return;
     $("#prompt").value = "";
     $("#prompt").style.height = "auto";
+    clearComposerDraft();
     handleCommand(value);
   });
 
@@ -3675,6 +3739,7 @@ function setupEventListeners() {
     const target = event.target;
     target.style.height = "auto";
     target.style.height = `${Math.min(target.scrollHeight, 160)}px`;
+    saveComposerDraft();
   });
 
   $$(".tab").forEach((tab) => {
@@ -3687,6 +3752,10 @@ function setupEventListeners() {
     });
   });
 
+  window.addEventListener("beforeunload", saveComposerDraft);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") saveComposerDraft();
+  });
   window.addEventListener("online", () => toast("Conexão restaurada."));
   window.addEventListener("offline", () => toast("Sem rede. O shell continua aberto; os comandos voltam quando a conexão retornar."));
 
@@ -3798,6 +3867,9 @@ async function loadConversations(forceSelect = false) {
 
 async function selectConversation(id, silent = false) {
   if (!id) return;
+  if (state.conversations.some((conversation) => conversation.id === state.currentConversationId)) {
+    saveComposerDraft();
+  }
   try {
     const payload = await api(`/api/conversations/${id}`);
     state.currentConversationId = payload.conversation.id;
@@ -3807,6 +3879,7 @@ async function selectConversation(id, silent = false) {
     }
     renderMessages();
     renderConversationList();
+    restoreComposerDraft();
     if (!silent) closeCanvasIf("settings");
   } catch (error) {
     toast(`Falha ao abrir conversa: ${error.message}`);
@@ -3832,6 +3905,7 @@ async function newConversation() {
 async function resolveCurrentConversation() {
   if (!state.currentConversationId) return;
   const id = state.currentConversationId;
+  clearComposerDraft(id);
   try {
     const payload = await api(`/api/conversations/${id}/resolve`, { method: "POST" });
     state.conversations = payload.conversations ?? [];
@@ -3889,6 +3963,7 @@ async function refreshConversationList() {
       state.currentConversationId &&
       !state.conversations.some((conversation) => conversation.id === state.currentConversationId)
     ) {
+      clearComposerDraft(state.currentConversationId);
       state.currentConversationId = null;
       await loadConversations(true);
       return;
@@ -4087,6 +4162,7 @@ async function recordConversation(user, assistant, intent, mode, agentRole = "pm
       body: JSON.stringify({ conversationId, user, assistant, intent, mode, agentRole }),
     });
     if (result.resolved) {
+      clearComposerDraft(conversationId);
       state.currentConversationId = null;
       state.messages = [];
       state.conversations = result.conversations ?? [];

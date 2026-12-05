@@ -133,7 +133,11 @@ aparece como chip e segue junto da próxima mensagem para o LLM; texto colado
 continua texto.
 
 2.30 Com workspace ativo e sem features, a barra lateral diz que ainda não há
-feature priorizada e aponta o Kanban; não pede para conectar um workspace. Tarefa
+feature priorizada e aponta o Kanban; não pede para conectar um workspace.
+
+2.31 O texto e os anexos selecionados no campo da conversa ficam em localStorage
+por workspace e conversa. Refresh, troca de conversa ou de workspace restauram o
+rascunho; enviar remove. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 
