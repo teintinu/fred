@@ -352,6 +352,41 @@ describe("servidor HTTP", () => {
     expect(codePayload.code).toBe("GITHUB_ONLY");
   });
 
+  test("SSE /api/live propaga mutação de kanban", async () => {
+    const live = await fetch(`${base}/api/live`, { headers: { cookie } });
+    expect(live.body).not.toBeNull();
+    const reader = live.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    let taskId = 0;
+    try {
+      const created = await fetch(`${base}/api/tasks`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ title: "Tarefa ao vivo" }),
+      });
+      expect(created.status).toBe(201);
+      taskId = ((await created.json()) as { task: { id: number } }).task.id;
+      const deadline = Date.now() + 2_000;
+      while (!text.includes("event: state") && Date.now() < deadline) {
+        const outcome = await Promise.race([
+          reader.read(),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 250)),
+        ]);
+        if (outcome && "value" in outcome && outcome.value) {
+          text += decoder.decode(outcome.value);
+        }
+      }
+      expect(text).toContain("event: state");
+      expect(text).toContain("kanban");
+    } finally {
+      await reader.cancel();
+      if (taskId) {
+        await fetch(`${base}/api/tasks/${taskId}`, { method: "DELETE", headers: { cookie } });
+      }
+    }
+  });
+
   test("JSON de provedores inválido é recusado sem gravar", async () => {
     const response = await fetch(`${base}/api/config`, {
       method: "PUT",

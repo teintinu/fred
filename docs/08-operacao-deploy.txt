@@ -377,3 +377,14 @@ manual em https://fred.teintinu.com.
 promoção de beta.
 
 18.3 O deploy usa scripts/deploy-k8s.sh com versão alfa explícita.
+
+
+19. SINCRONIZAÇÃO ENTRE SESSÕES
+
+19.1 O endpoint autenticado /api/live usa SSE com heartbeat de 25 segundos.
+
+19.2 O cliente reconecta automaticamente e aplica o evento com debounce de
+220 ms, sem recarregar a página.
+
+19.3 A troca de workspace e as mutações de kanban, brainstorm, configuração e
+conversa são transmitidas para todas as sessões conectadas.

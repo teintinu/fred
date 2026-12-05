@@ -431,3 +431,19 @@ para continuar no canvas ou no texto.
 
 23.5 Brainstorm e kanban são por workspace. O canvas mostra apenas as sessões e
 tarefas do workspace ativo; trocar de workspace troca o quadro.
+
+
+24. SINCRONIZAÇÃO EM TEMPO REAL
+
+24.1 O cliente abre GET /api/live por SSE. O servidor envia eventos state com
+areas, horário e identificadores do recurso alterado.
+
+24.2 Troca de workspace, tarefas do kanban, brainstorm, configuração e conversa
+geram eventos. O cliente atualiza o sidebar, o canvas aberto e o histórico sem
+recarregar a página.
+
+24.3 Duas sessões ou dispositivos veem a mesma troca de workspace e o mesmo
+quadro em tempo real.
+
+24.4 A sincronização é de estado. Edição colaborativa caractere a caractere não
+faz parte desta versão.

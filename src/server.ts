@@ -427,6 +427,7 @@ async function handleWorkspaceCommand(ctx: AppContext, text: string): Promise<Co
     const index = active ? workspaces.findIndex((workspace) => workspace.id === active.id) : -1;
     const next = workspaces[(index + 1 + workspaces.length) % workspaces.length]!;
     ctx.workspaces.setActive(next.id);
+    broadcastLive(["workspace", "state"], { workspaceId: next.id });
     return {
       intent: "workspace.cycle",
       reply: `Workspace ativo: ${next.name}.`,
@@ -461,6 +462,7 @@ async function handleWorkspaceCommand(ctx: AppContext, text: string): Promise<Co
   }
   ctx.workspaces.setActive(target.id);
   ctx.store.addEvent("workspace", `Workspace ativo: ${target.name}`, "Trocado por comando.");
+  broadcastLive(["workspace", "state"], { workspaceId: target.id });
   return {
     intent: "workspace.switch",
     reply: `Workspace ativo: ${target.name}.`,
@@ -884,6 +886,7 @@ export function createApp(ctx: AppContext) {
           url: typeof body.url === "string" ? body.url : "",
           branch: typeof body.branch === "string" ? body.branch : "",
         });
+        broadcastLive(["workspaces", "state"], { workspaceId: workspace.id });
         return json({ workspace, workspaces: ctx.workspaces.list() }, 201, headers);
       } catch (error) {
         if (error instanceof WorkspaceError) {
@@ -897,6 +900,7 @@ export function createApp(ctx: AppContext) {
     if (workspaceSyncMatch && method === "POST") {
       try {
         const workspace = ctx.workspaces.sync(Number.parseInt(workspaceSyncMatch[1]!, 10));
+        broadcastLive(["workspaces"], { workspaceId: workspace.id });
         return json({ workspace, workspaces: ctx.workspaces.list() }, 200, headers);
       } catch (error) {
         if (error instanceof WorkspaceError) {
@@ -910,6 +914,7 @@ export function createApp(ctx: AppContext) {
     if (workspaceActiveMatch && method === "POST") {
       try {
         const workspace = ctx.workspaces.setActive(Number.parseInt(workspaceActiveMatch[1]!, 10));
+        broadcastLive(["workspace", "state"], { workspaceId: workspace.id });
         return json({ workspace, workspaces: ctx.workspaces.list(), active: ctx.workspaces.active() }, 200, headers);
       } catch (error) {
         if (error instanceof WorkspaceError) {
@@ -933,6 +938,7 @@ export function createApp(ctx: AppContext) {
           path: typeof body.path === "string" ? body.path : "",
           branch: typeof body.branch === "string" ? body.branch : "",
         });
+        broadcastLive(["workspaces", "state"], { workspaceId: workspace.id });
         return json({ workspace, workspaces: ctx.workspaces.list() }, 201, headers);
       } catch (error) {
         if (error instanceof WorkspaceError) {
@@ -949,6 +955,7 @@ export function createApp(ctx: AppContext) {
           Number.parseInt(workspaceRepoDeleteMatch[1]!, 10),
           Number.parseInt(workspaceRepoDeleteMatch[2]!, 10),
         );
+        broadcastLive(["workspaces"], { workspaceId: workspace.id });
         return json({ workspace, workspaces: ctx.workspaces.list() }, 200, headers);
       } catch (error) {
         if (error instanceof WorkspaceError) {
@@ -962,6 +969,7 @@ export function createApp(ctx: AppContext) {
     if (workspaceDeleteMatch && method === "DELETE") {
       try {
         ctx.workspaces.remove(Number.parseInt(workspaceDeleteMatch[1]!, 10));
+        broadcastLive(["workspace", "state"]);
         return json({ workspaces: ctx.workspaces.list(), active: ctx.workspaces.active() }, 200, headers);
       } catch (error) {
         if (error instanceof WorkspaceError) {
@@ -969,6 +977,10 @@ export function createApp(ctx: AppContext) {
         }
         return json({ code: "WORKSPACE_DELETE_FAILED", error: (error as Error).message }, 500, headers);
       }
+    }
+
+    if (pathname === "/api/live" && method === "GET") {
+      return liveStream();
     }
 
     if (pathname === "/api/notifications" && method === "GET") {
@@ -1003,6 +1015,7 @@ export function createApp(ctx: AppContext) {
         status,
       });
       ctx.store.addEvent("kanban", "Tarefa criada", `${active.name}: ${task.title}`);
+      broadcastLive(["kanban"], { workspaceId: active.id, taskId: task.id });
       return json({ task, tasks: ctx.store.listTasks(active.id) }, 201, headers);
     }
 
@@ -1017,6 +1030,7 @@ export function createApp(ctx: AppContext) {
       const removed = ctx.store.deleteTask(taskId);
       if (!removed) return json({ code: "NOT_FOUND", error: "Tarefa não encontrada." }, 404, headers);
       ctx.store.addEvent("kanban", "Tarefa removida", `${task.workspaceName}: ${task.title}`);
+      broadcastLive(["kanban"], { workspaceId: task.workspaceId, taskId });
       return json({ removed, tasks: ctx.store.listTasks(active?.id) }, 200, headers);
     }
 
@@ -1047,6 +1061,7 @@ export function createApp(ctx: AppContext) {
         `Status ${task.status}.`,
       );
       broadcastTask(task);
+      broadcastLive(["kanban"], { workspaceId: task.workspaceId, taskId: task.id });
       return json({ task, tasks: ctx.store.listTasks(active?.id) }, 200, headers);
     }
 
@@ -1084,6 +1099,7 @@ export function createApp(ctx: AppContext) {
           `${consolidation.original.slice(0, 120)} -> ${consolidation.final}`,
         );
       }
+      broadcastLive(["conversation"]);
       return json(
         {
           messages: ctx.store.listConversationMessages(),
@@ -1130,6 +1146,7 @@ export function createApp(ctx: AppContext) {
         workspaceName: workspace.name,
       });
       ctx.store.addEvent("brainstorm", `Brainstorm iniciado: ${session.title}`, workspace.name);
+      broadcastLive(["brainstorm"], { workspaceId: workspace.id, sessionId: session.id });
       return json({ session, sessions: ctx.store.listBrainstormSessions() }, 201, headers);
     }
 
@@ -1148,6 +1165,7 @@ export function createApp(ctx: AppContext) {
       if (!content) return json({ code: "EMPTY", error: "Anotação vazia." }, 400, headers);
       ctx.store.addBrainstormNote(sessionId, content.slice(0, 5_000));
       ctx.store.addEvent("brainstorm", `Anotação em ${session.title}`, content.slice(0, 180));
+      broadcastLive(["brainstorm"], { workspaceId: session.workspaceId, sessionId });
       return json(brainstormSummary(ctx, sessionId), 200, headers);
     }
 
@@ -1156,6 +1174,7 @@ export function createApp(ctx: AppContext) {
       const sessionId = Number.parseInt(brainstormCloseMatch[1]!, 10);
       const session = ctx.store.closeBrainstormSession(sessionId);
       if (!session) return json({ code: "NOT_FOUND", error: "Brainstorm não encontrado." }, 404, headers);
+      broadcastLive(["brainstorm"], { workspaceId: session.workspaceId, sessionId });
       return json({ session, sessions: ctx.store.listBrainstormSessions() }, 200, headers);
     }
 
@@ -1244,6 +1263,7 @@ export function createApp(ctx: AppContext) {
         return json({ code: "INVALID_SCHEDULE", error: (error as Error).message }, 400, headers);
       }
       applyConfiguration(ctx);
+      broadcastLive(["config", "state"]);
       ctx.store.addEvent("config", "Programação de LLMs atualizada", `${schedule.rules.length} faixa(s).`);
       return json(llmScheduleState(ctx), 200, headers);
     }
@@ -1251,6 +1271,7 @@ export function createApp(ctx: AppContext) {
     if (pathname === "/api/llm-schedule" && method === "DELETE") {
       ctx.settings.save({ LLM_SCHEDULE_JSON: "" });
       applyConfiguration(ctx);
+      broadcastLive(["config", "state"]);
       ctx.store.addEvent("config", "Programação de LLMs desativada", "O LLM ativo volta a valer em qualquer horário.");
       return json(llmScheduleState(ctx), 200, headers);
     }
@@ -1280,6 +1301,7 @@ export function createApp(ctx: AppContext) {
         ctx.store.setSetting("provider.runtime", "openhands");
       }
       applyConfiguration(ctx);
+      broadcastLive(["config", "state"]);
       return json(
         {
           ...thetaView(ctx),
@@ -1548,6 +1570,7 @@ export function createApp(ctx: AppContext) {
       }
       ctx.store.setSetting(`provider.${capability}`, id);
       ctx.store.addEvent("provider", `Provedor de ${capability} alterado`, `Agora: ${id}.`);
+      broadcastLive(["config", "state"]);
       return json({ active: activeProviders(ctx), catalog: catalogForClient(ctx.catalog) }, 200, headers);
     }
 
@@ -1699,6 +1722,7 @@ export function createApp(ctx: AppContext) {
       const id = Number.parseInt(priorityMatch[1]!, 10);
       const feature = ctx.store.moveFeatureToTop(id);
       if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      broadcastLive(["kanban", "features"]);
       return json({ feature, features: ctx.store.listFeatures() }, 200, headers);
     }
 
@@ -1897,6 +1921,59 @@ if (import.meta.main) {
   process.on("SIGINT", shutdown);
 }
 
+
+const liveClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
+
+function broadcastLive(areas: string[], detail: Record<string, unknown> = {}): void {
+  if (liveClients.size === 0) return;
+  const payload = `event: state\ndata: ${JSON.stringify({
+    type: "state",
+    areas,
+    at: new Date().toISOString(),
+    ...detail,
+  })}\n\n`;
+  const bytes = new TextEncoder().encode(payload);
+  for (const controller of [...liveClients]) {
+    try {
+      controller.enqueue(bytes);
+    } catch {
+      liveClients.delete(controller);
+    }
+  }
+}
+
+function liveStream(): Response {
+  const encoder = new TextEncoder();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let controllerRef: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controllerRef = controller;
+      liveClients.add(controller);
+      controller.enqueue(encoder.encode(": connected\n\n"));
+      timer = setInterval(() => {
+        try {
+          controller.enqueue(encoder.encode(": ping\n\n"));
+        } catch {
+          if (controllerRef) liveClients.delete(controllerRef);
+          if (timer) clearInterval(timer);
+        }
+      }, 25_000);
+    },
+    cancel() {
+      if (timer) clearInterval(timer);
+      if (controllerRef) liveClients.delete(controllerRef);
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
+      connection: "keep-alive",
+      "x-accel-buffering": "no",
+    },
+  });
+}
 
 const notificationClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
 

@@ -499,3 +499,17 @@ código de acesso fica restrito ao primeiro acesso e à configuração do app.
 
 34.2 O endpoint /api/session recusa código com GITHUB_ONLY nesse estado, e a
 tela de login esconde o formulário de código.
+
+
+35. 2026-12-05 09:55, SINCRONIZAÇÃO EM TEMPO REAL
+
+35.1 O Fred passou a abrir um SSE autenticado em /api/live. Mutações de
+workspace, kanban, brainstorm, configuração e conversa são transmitidas para
+todas as sessões.
+
+35.2 O cliente aplica o evento com debounce, atualiza o sidebar e o canvas
+aberto. Duas sessões ou dispositivos veem a mesma troca de workspace e o mesmo
+quadro, como um documento compartilhado.
+
+35.3 A sincronização é de estado; edição colaborativa caractere a caractere fica
+fora desta versão.

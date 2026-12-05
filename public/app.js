@@ -110,6 +110,44 @@ function safeStorageSet(key, value) {
 }
 
 let notificationSource = null;
+let liveSource = null;
+let liveRefreshTimer = null;
+
+function connectLive() {
+  if (liveSource) return;
+  liveSource = new EventSource("/api/live");
+  liveSource.addEventListener("state", (event) => {
+    let payload = {};
+    try {
+      payload = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    scheduleLiveRefresh(payload);
+  });
+}
+
+function scheduleLiveRefresh(payload) {
+  window.clearTimeout(liveRefreshTimer);
+  liveRefreshTimer = window.setTimeout(async () => {
+    if (state.commandAbort) return;
+    const beforeWorkspace = state.activeWorkspace?.id ?? null;
+    try {
+      await refreshState();
+      const areas = Array.isArray(payload.areas) ? payload.areas : [];
+      if (areas.includes("conversation")) await syncConversation();
+      const afterWorkspace = state.activeWorkspace?.id ?? null;
+      if (areas.includes("workspace") && afterWorkspace !== beforeWorkspace) {
+        toast(`Workspace ativo sincronizado: ${state.activeWorkspace?.name ?? "nenhum"}.`);
+      }
+      if (state.canvas === "kanban") renderKanbanCanvas();
+      else if (state.canvas === "brainstorm") renderBrainstormCanvas();
+      else if (state.canvas === "workspaces") renderWorkspacesCanvas();
+    } catch {
+      // a próxima mutação ou reconexão tenta de novo
+    }
+  }, 220);
+}
 
 function notificationsEnabled() {
   return (
@@ -3159,6 +3197,7 @@ async function boot() {
   setupInstallDetection();
   connectNotifications();
   restoreMessages();
+  connectLive();
   setMode(safeStorageGet("fred.mode") === "text" ? "text" : "voice", false);
   setVoiceState("idle");
   requestAnimationFrame(animateOrb);

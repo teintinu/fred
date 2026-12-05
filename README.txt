@@ -86,7 +86,10 @@ de chave, modelo e faixa horária.
 e tarefas do workspace ativo.
 
 2.17 Publicar ou publique significa git add, git commit, git push e deploy
-manual em fred.teintinu.com; não inclui merge nem marcar o PR como pronto. Tarefa
+manual em fred.teintinu.com; não inclui merge nem marcar o PR como pronto.
+
+2.18 Sessões e dispositivos conectados recebem atualizações em tempo real por
+SSE: workspace ativo, kanban, brainstorm, configuração e conversa. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

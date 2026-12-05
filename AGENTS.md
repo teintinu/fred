@@ -258,7 +258,16 @@ b) O estado e as rotas de criar, mudar status e remover tarefas usam o workspace
    ativo.
 c) Brainstorm e kanban nunca misturam workspaces diferentes.
 
-3.22 Publicar.
+3.22 Sincronização em tempo real.
+
+a) GET /api/live abre um SSE autenticado para atualizações de estado.
+b) Troca de workspace, tarefas, brainstorm, configuração e conversa geram
+   eventos com areas e o cliente atualiza a tela aberta sem recarregar.
+c) Duas sessões ou dispositivos veem a mesma troca de workspace e o mesmo
+   kanban/brainstorm em tempo real, como um documento compartilhado.
+d) A sincronização é de estado, não edição colaborativa caractere a caractere.
+
+3.23 Publicar.
 
 a) Publicar ou publique significa executar git add, git commit, git push e o
    deploy manual em https://fred.teintinu.com.
@@ -368,7 +377,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 /api/llm-schedule/suggest, /api/llm-schedule/prices, /api/laya/test,
 /api/openhands/conversation, /api/openhands/configure,
 /api/brainstorms, /api/brainstorms/:id, /api/brainstorms/:id/notes,
-/api/brainstorms/:id/close, /api/conversation, /api/notifications, /api/tasks,
+/api/brainstorms/:id/close, /api/conversation, /api/live, /api/notifications, /api/tasks,
 /api/tasks/:id/status, /api/tasks/:id (DELETE).
 
 6.4 Toda resposta de erro usa JSON com code, error e, quando aplicável,
