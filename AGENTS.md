@@ -357,15 +357,23 @@ g) Qualidade do agente é a prioridade; custo é a segunda.
 
 3.35 Brainstorm e especificação.
 
-a) O brainstorm edita um rascunho de especificação a cada mensagem; o rascunho
-   não cria branch.
-b) Ao concluir, o Fred consolida a especificação, cria uma branch a partir de
-   main, grava docs/brainstorm/<slug>.txt e abre PR em draft.
-c) A tradução do documento acontece no commit, apenas nas linhas alteradas,
-   quando o projeto mantiver segundo idioma.
-d) O PR de brainstorm é um artefato de especificação e usa os critérios de
-   especificação no review.
-e) O agente nunca aprova nem faz merge do próprio PR.
+a) O brainstorm não cria feature no início. A feature nasce quando o valor de
+   negócio fica claro, e pode ser alterada, dividida ou removida durante a
+   conversa.
+b) Uma conversa pode terminar com nenhuma, uma ou várias features. Sem feature,
+   não há arquivo em docs/.
+c) A feature fica draft até o merge. O índice docs/features/INDEX.txt registra a
+   identificação e a fase depois do merge.
+d) A documentação é de features, com especificação consolidada e histórico
+   separado. O nível A e o glossário entram no mesmo PR quando mudarem.
+e) O brainstorm mantém um mapa leve de repositórios; o grafo detalhado pertence
+   à arquitetura.
+f) Ao concluir, o Fred cria uma branch a partir de main, grava as especificações,
+   traduz as linhas alteradas quando houver segundo idioma e abre um PR draft.
+g) O merge é o portão de saída. Depois dele, cada feature avança para
+   prototipação e o PM cria tarefas, delega e avisa o PO quando o PR de
+   protótipos estiver pronto.
+h) O agente nunca aprova nem faz merge do próprio PR.
 
 3.34 PRs, branch e brainstorm.
 

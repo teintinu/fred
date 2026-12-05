@@ -344,3 +344,37 @@ a mudança com data, hora, antes, agora e motivo.
 
 18.4 O worker que implementa atualiza a documentação do repositório antes de
 abrir ou atualizar o PR.
+
+4.7 Descoberta de features no brainstorm.
+
+a) O brainstorm não cria feature no início.
+b) Quando o valor de negócio fica claro, o PM propõe a feature; ela pode ser
+   criada, alterada, dividida ou removida durante a conversa.
+c) Uma conversa pode terminar sem feature, com uma ou com várias.
+d) A feature fica draft até o merge do PR do brainstorm.
+e) O índice de features fica em docs/features/INDEX.txt e recebe a identificação
+   oficial depois do merge.
+f) O brainstorm sem feature não cria arquivo em docs/; a conversa pode ser
+   excluída.
+g) Cada feature pode ter conversa própria de brainstorm, além da conversa
+   principal.
+
+4.8 Documentos e negócio.
+
+a) Cada feature tem especificação consolidada e histórico separado.
+b) O Nível A e o glossário são atualizados no mesmo PR da especificação quando
+   a conversa mudar regra ou termo de negócio.
+c) O mapa de repositórios é leve no brainstorm; o grafo detalhado pertence à
+   arquitetura.
+d) Imagens e rascunhos visuais produzidos no brainstorm ficam nos assets da
+   feature e alimentam a prototipação.
+
+4.9 Portão e continuidade.
+
+a) Há um PR por brainstorm, com um arquivo por feature afetada.
+b) O merge do PR é o portão de saída do brainstorm.
+c) Depois do merge, cada feature avança automaticamente para prototipação.
+d) O PM cria as tarefas de prototipação, delega aos agentes e avisa o PO quando
+   o PR de protótipos estiver pronto para validação.
+e) O aviso acontece com a conversa ativa; se a conversa for cancelada, o PO
+   recebe apenas a notificação de que o PR foi criado.

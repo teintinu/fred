@@ -797,3 +797,26 @@ mergeado pelo agente.
 
 55.4 A tradução ocorre no commit, apenas nas linhas alteradas, quando houver
 segundo idioma.
+
+
+56. 2026-12-06 00:05, REVISAO DA FASE DE BRAINSTORM
+
+56.1 O brainstorm nao cria feature no inicio. A feature nasce durante a conversa
+e pode ser alterada, dividida ou removida.
+
+56.2 Uma conversa pode terminar sem feature, com uma ou com varias.
+
+56.3 A documentacao passa a ser por feature, com especificacao consolidada e
+historico separado, e indice em docs/features/INDEX.txt.
+
+56.4 A feature fica draft ate o merge do PR do brainstorm.
+
+56.5 O Nivel A e o glossario sao mantidos no mesmo PR da especificacao.
+
+56.6 O mapa de repositorios e leve no brainstorm; o grafo detalhado fica para a
+arquitetura.
+
+56.7 O merge do brainstorm libera a prototipacao automaticamente por feature; o
+PM cria tarefas, delega e avisa o PO quando o PR de prototipos estiver pronto.
+
+56.8 Brainstorm sem feature nao gera documento em docs e pode ser excluido.

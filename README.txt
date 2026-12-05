@@ -167,9 +167,11 @@ protótipo e aplica critérios próprios para cada tipo.
 dependência. Brainstorm não abre branch; execução que depende de PR aberto é
 bloqueada com explicação.
 
-2.39 O brainstorm mantém um rascunho de especificação durante a conversa. Ao
-concluir, o Fred cria uma branch a partir de main, grava a especificação em
-docs/brainstorm e abre um PR draft; o rascunho não cria branch antes disso.
+2.39 O brainstorm não cria feature no início. Quando o valor de negócio fica
+claro, a feature nasce em draft e pode ser alterada, dividida ou removida. A
+documentação é de features, com especificação consolidada e histórico separado,
+e o índice fica em docs/features/INDEX.txt. Ao concluir, o Fred abre um PR draft
+a partir de main; o merge libera a prototipação.
 
 2.40 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
