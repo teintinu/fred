@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import type { LlmProvider } from "./providers/types";
@@ -148,37 +148,86 @@ function githubRepo(remote: string): { owner: string; repo: string } | null {
   return { owner: match[1]!, repo: match[2]! };
 }
 
+function changedPaths(worktreePath: string, baseBranch: string): { path: string; deleted: boolean }[] {
+  const result = new Map<string, boolean>();
+  const diff = runGit(worktreePath, ["diff", "--name-status", baseBranch]);
+  if (diff.ok) {
+    for (const line of diff.out.split("\n")) {
+      if (!line.trim()) continue;
+      const fields = line.split("\t");
+      const state = fields[0] ?? "";
+      const path = fields[fields.length - 1] ?? "";
+      if (!path) continue;
+      result.set(path, state.startsWith("D"));
+    }
+  }
+  const untracked = runGit(worktreePath, ["ls-files", "--others", "--exclude-standard"]);
+  if (untracked.ok) {
+    for (const path of untracked.out.split("\n")) {
+      if (path.trim()) result.set(path, false);
+    }
+  }
+  return [...result.entries()].map(([path, deleted]) => ({ path, deleted }));
+}
+
+function copyChanges(source: string, target: string, changes: { path: string; deleted: boolean }[]): number {
+  let copied = 0;
+  for (const change of changes) {
+    const destination = join(target, change.path);
+    if (change.deleted) {
+      rmSync(destination, { force: true });
+      continue;
+    }
+    const from = join(source, change.path);
+    try {
+      mkdirSync(dirname(destination), { recursive: true });
+      copyFileSync(from, destination);
+      copied += 1;
+    } catch {
+      // arquivo removido ou ilegível; o git status dirá o restante
+    }
+  }
+  return copied;
+}
+
 async function createPullRequest(input: {
   worktreePath: string;
+  rootPath: string;
   branch: string;
   baseBranch: string;
+  jobId: number;
   title: string;
   deliverable: string;
   role: string;
   token: string;
   apiUrl: string;
 }): Promise<{ url: string; note: string }> {
-  const remote = runGit(input.worktreePath, ["remote", "get-url", "origin"]);
+  const remote = runGit(input.rootPath, ["remote", "get-url", "origin"]);
   if (!remote.ok) return { url: "", note: "Repositório remoto não encontrado." };
   const parsed = githubRepo(remote.out);
   if (!parsed) return { url: "", note: "Remoto não é GitHub." };
 
-  const status = runGit(input.worktreePath, ["status", "--porcelain"]);
-  if (status.out) {
-    const added = runGit(input.worktreePath, ["add", "-A"]);
-    if (!added.ok) return { url: "", note: `git add falhou: ${added.out.slice(0, 200)}` };
-    const committed = runGit(input.worktreePath, [
-      "-c", "user.name=Fred",
-      "-c", "user.email=fred@teintinu.com",
-      "commit", "-m", `agent: ${input.title}`,
-    ]);
-    if (!committed.ok) return { url: "", note: `git commit falhou: ${committed.out.slice(0, 200)}` };
-  }
+  const changes = changedPaths(input.worktreePath, input.baseBranch);
+  if (changes.length === 0) return { url: "", note: "Nenhuma alteração para abrir PR." };
 
-  const ahead = runGit(input.worktreePath, ["rev-list", "--count", `${input.baseBranch}..HEAD`]);
-  if (!ahead.ok || Number.parseInt(ahead.out, 10) === 0) {
-    return { url: "", note: "Nenhuma alteração para abrir PR." };
+  const prWorktree = join(dirname(input.worktreePath), `pr-job-${input.jobId}`);
+  const prBranch = `agent/pr-job-${input.jobId}`;
+  if (!statSync(prWorktree, { throwIfNoEntry: false })) {
+    const created = runGit(input.rootPath, [
+      "worktree", "add", "-b", prBranch, prWorktree, input.baseBranch,
+    ]);
+    if (!created.ok) return { url: "", note: `worktree de PR falhou: ${created.out.slice(0, 200)}` };
   }
+  if (copyChanges(input.worktreePath, prWorktree, changes) === 0) {
+    return { url: "", note: "Nenhum arquivo pôde ser copiado para o PR." };
+  }
+  runGit(prWorktree, ["add", "-A"]);
+  const committed = runGit(prWorktree, [
+    "-c", "user.name=Fred",
+    "-c", "user.email=fred@teintinu.com",
+    "commit", "-m", `agent: ${input.title}`,
+  ]);
+  if (!committed.ok) return { url: "", note: `git commit falhou: ${committed.out.slice(0, 300)}` };
 
   const askpass = join(tmpdir(), `fred-askpass-${process.pid}-${Date.now()}.sh`);
   try {
@@ -187,15 +236,11 @@ async function createPullRequest(input: {
       '#!/bin/sh\ncase "$1" in\n  *Username*) printf "%s\\n" "x-access-token" ;;\n  *) printf "%s\\n" "$FRED_GIT_TOKEN" ;;\nesac\n',
       { mode: 0o700 },
     );
-    const pushed = runGit(
-      input.worktreePath,
-      ["push", "-u", "origin", input.branch],
-      {
-        GIT_ASKPASS: askpass,
-        GIT_TERMINAL_PROMPT: "0",
-        FRED_GIT_TOKEN: input.token,
-      },
-    );
+    const pushed = runGit(prWorktree, ["push", "-u", "origin", prBranch], {
+      GIT_ASKPASS: askpass,
+      GIT_TERMINAL_PROMPT: "0",
+      FRED_GIT_TOKEN: input.token,
+    });
     if (!pushed.ok) return { url: "", note: `git push falhou: ${pushed.out.slice(0, 300)}` };
   } finally {
     rmSync(askpass, { force: true });
@@ -219,7 +264,7 @@ async function createPullRequest(input: {
       },
       body: JSON.stringify({
         title: `[Fred] ${input.title}`,
-        head: input.branch,
+        head: prBranch,
         base: input.baseBranch,
         body,
       }),
@@ -390,8 +435,10 @@ export class AgentJobRunner {
           try {
             const opened = await createPullRequest({
               worktreePath: current.worktreePath,
+              rootPath: join(dirname(dirname(current.worktreePath)), "root"),
               branch: current.branch,
               baseBranch: current.baseBranch || "main",
+              jobId: current.id,
               title: current.title,
               deliverable: current.deliverable,
               role: current.role,
