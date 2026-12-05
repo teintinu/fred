@@ -2281,12 +2281,6 @@ body[data-mode="voice"] #open-settings {
   flex-wrap: wrap;
 }
 
-.openhands-bar span {
-  flex: 1;
-  min-width: 200px;
-  overflow-wrap: anywhere;
-}
-
 .openhands-bar .btn {
   min-height: 28px;
   font-size: 10px;

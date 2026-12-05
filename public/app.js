@@ -1141,8 +1141,6 @@ function renderOpenHands() {
     bar?.classList.remove("hidden");
     const link = $("#openhands-open");
     if (link) link.href = url;
-    const label = $("#openhands-url");
-    if (label) label.textContent = url;
     if (frame.getAttribute("src") !== url) frame.setAttribute("src", url);
   } else {
     frame.hidden = true;
