@@ -490,3 +490,12 @@ deploy manual em https://fred.teintinu.com.
 
 33.2 Publicar não inclui merge, marcação do PR como pronto, force push ou
 promoção de beta.
+
+
+34. 2026-12-05 09:55, LOGIN SOMENTE POR GITHUB
+
+34.1 Quando o OAuth App está configurado, o Fred aceita apenas login GitHub. O
+código de acesso fica restrito ao primeiro acesso e à configuração do app.
+
+34.2 O endpoint /api/session recusa código com GITHUB_ONLY nesse estado, e a
+tela de login esconde o formulário de código.

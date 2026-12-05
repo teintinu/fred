@@ -65,6 +65,11 @@ async function setupGithubLogin() {
     if (body?.github?.enabled) {
       githubButton.hidden = false;
       githubNote.hidden = false;
+      if (body.github.only) {
+        form.hidden = true;
+        document.getElementById("code-separator")?.setAttribute("hidden", "");
+        document.getElementById("login-foot")?.setAttribute("hidden", "");
+      }
       const scopes = Array.isArray(body.github.requiredScopes)
         ? body.github.requiredScopes.join(", ")
         : "repo, project, read:org";

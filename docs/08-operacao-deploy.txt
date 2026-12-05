@@ -359,7 +359,9 @@ GitHub aparece na tela de acesso.
 repo, project e read:org o Fred recusa o login.
 
 17.4 O token do login fica cifrado no SQLite e alimenta commit, push, issues,
-milestones e projects. O código de acesso continua como fallback.
+milestones e projects. Com o OAuth App configurado, o Fred entra somente por
+GitHub; o código de acesso existe apenas para o primeiro acesso e para cadastrar
+o OAuth App.
 
 17.5 O LLM do OpenHands é sincronizado com o provedor ativo do Fred. A
 sincronização ocorre ao salvar configuração, ao mudar a programação horária, na

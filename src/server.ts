@@ -607,11 +607,13 @@ export function createApp(ctx: AppContext) {
 
     if (pathname === "/api/auth" && method === "GET") {
       const scopes = ctx.config.githubOAuth.scopes.split(/\s+/).filter(Boolean);
+      const githubEnabled = githubOAuthConfigured(ctx.config);
       return json(
         {
-          accessCode: true,
+          accessCode: !githubEnabled,
           github: {
-            enabled: githubOAuthConfigured(ctx.config),
+            enabled: githubEnabled,
+            only: githubEnabled,
             loginUrl: "/auth/github",
             callbackUrl: githubCallbackUrl(ctx.config, request),
             scopes,
@@ -746,6 +748,17 @@ export function createApp(ctx: AppContext) {
     }
 
     if (pathname === "/api/session" && method === "POST") {
+      if (githubOAuthConfigured(ctx.config)) {
+        return json(
+          {
+            code: "GITHUB_ONLY",
+            error: "O Fred aceita apenas login com GitHub. Use Entrar com GitHub.",
+            loginUrl: "/auth/github",
+          },
+          403,
+          headers,
+        );
+      }
       const ip = clientIp(request, server);
       if (ctx.throttle.blocked(ip)) {
         return json({ code: "TOO_MANY_ATTEMPTS", error: "Muitas tentativas. Aguarde alguns minutos." }, 429, headers);

@@ -201,8 +201,13 @@ describe("servidor HTTP", () => {
   test("login GitHub fica desabilitado sem OAuth App e exige configurar", async () => {
     const auth = await fetch(`${base}/api/auth`);
     expect(auth.status).toBe(200);
-    const payload = (await auth.json()) as { github: { enabled: boolean } };
+    const payload = (await auth.json()) as {
+      accessCode: boolean;
+      github: { enabled: boolean; only: boolean };
+    };
+    expect(payload.accessCode).toBe(true);
     expect(payload.github.enabled).toBe(false);
+    expect(payload.github.only).toBe(false);
     const start = await fetch(`${base}/auth/github`, { redirect: "manual" });
     expect(start.status).toBe(302);
     expect(start.headers.get("location")).toContain("/login?error=github_not_configured");
