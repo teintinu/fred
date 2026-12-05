@@ -56,8 +56,9 @@ ou faz deploy.
 5.4 O PR pode entregar código, especificação, documento de arquitetura ou
 protótipo.
 
-5.5 Ao terminar, o Fred faz add e commit no worktree se houver mudanças, empurra
-a branch com o token GitHub do PO e abre o PR na branch base do workspace.
+5.5 Ao terminar, o Fred copia as mudanças para um worktree de PR próprio,
+commita, empurra a branch com o token GitHub do PO e abre o PR em draft na branch
+base do workspace.
 
 5.6 Sem mudanças, não abre PR. Sem token ou com push recusado, preserva o
 worktree e registra o motivo.

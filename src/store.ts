@@ -1058,6 +1058,7 @@ export class Store {
 
   deleteConversation(id: number): boolean {
     this.db.query("DELETE FROM conversation_messages WHERE conversation_id = ?").run(id);
+    this.db.query("DELETE FROM agent_jobs WHERE conversation_id = ?").run(id);
     const result = this.db.query("DELETE FROM conversations WHERE id = ?").run(id);
     return result.changes > 0;
   }

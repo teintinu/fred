@@ -266,6 +266,7 @@ async function createPullRequest(input: {
         title: `[Fred] ${input.title}`,
         head: prBranch,
         base: input.baseBranch,
+        draft: true,
         body,
       }),
       signal: AbortSignal.timeout(20_000),
