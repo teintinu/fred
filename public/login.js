@@ -77,7 +77,8 @@ async function setupGithubLogin() {
     } else {
       githubButton.hidden = true;
       githubNote.hidden = false;
-      githubNote.textContent = "Login GitHub ainda não configurado. Entre com o código e cadastre o OAuth App em Git e issues.";
+      githubNote.innerHTML =
+        'Login GitHub ainda não configurado. Entre com o código e crie um OAuth App em <a href="https://github.com/settings/applications/new" target="_blank" rel="noreferrer noopener">GitHub Developer Settings</a> com callback https://fred.teintinu.com/auth/github/callback.';
     }
   } catch {
     githubButton.hidden = true;

@@ -321,6 +321,37 @@ describe("servidor HTTP", () => {
     expect(removed.status).toBe(200);
   });
 
+  test("OAuth configurado desliga o código de acesso", async () => {
+    const save = await fetch(`${base}/api/config`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        values: {
+          GITHUB_OAUTH_CLIENT_ID: "test-client",
+          GITHUB_OAUTH_CLIENT_SECRET: "test-secret",
+          GITHUB_OAUTH_CALLBACK_URL: "https://fred.example/auth/github/callback",
+        },
+      }),
+    });
+    expect(save.status).toBe(200);
+    const auth = await fetch(`${base}/api/auth`);
+    const authPayload = (await auth.json()) as {
+      accessCode: boolean;
+      github: { enabled: boolean; only: boolean };
+    };
+    expect(authPayload.accessCode).toBe(false);
+    expect(authPayload.github.enabled).toBe(true);
+    expect(authPayload.github.only).toBe(true);
+    const codeLogin = await fetch(`${base}/api/session`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: "teste123" }),
+    });
+    expect(codeLogin.status).toBe(403);
+    const codePayload = (await codeLogin.json()) as { code: string };
+    expect(codePayload.code).toBe("GITHUB_ONLY");
+  });
+
   test("JSON de provedores inválido é recusado sem gravar", async () => {
     const response = await fetch(`${base}/api/config`, {
       method: "PUT",
