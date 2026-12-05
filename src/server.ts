@@ -1039,7 +1039,7 @@ export function createApp(ctx: AppContext) {
           workspaces: ctx.workspaces.list(),
           activeWorkspace,
           llmSchedule: llmScheduleState(ctx),
-          conversation: ctx.store.listConversationMessages(),
+          conversations: activeWorkspace ? ctx.store.listConversations(activeWorkspace.id) : [],
           openhandsSync: ctx.openhands.lastSync,
           brainstorms: ctx.store
             .listBrainstormSessions(activeWorkspace?.id)
@@ -1641,6 +1641,104 @@ export function createApp(ctx: AppContext) {
       }
     }
 
+
+    if (pathname === "/api/conversations" && method === "GET") {
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ conversations: [] }, 200, headers);
+      return json({ conversations: ctx.store.listConversations(workspace.id) }, 200, headers);
+    }
+
+    if (pathname === "/api/conversations" && method === "POST") {
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Selecione um workspace." }, 409, headers);
+      const conversation = ctx.store.createConversation(workspace.id);
+      broadcastLive(["conversations"], { workspaceId: workspace.id, conversationId: conversation.id });
+      return json({ conversation, conversations: ctx.store.listConversations(workspace.id) }, 201, headers);
+    }
+
+    const conversationMatch = pathname.match(/^\/api\/conversations\/(\d+)$/);
+    if (conversationMatch && method === "GET") {
+      const conversation = ctx.store.getConversation(Number.parseInt(conversationMatch[1]!, 10));
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      return json(
+        {
+          conversation,
+          messages: ctx.store.listConversationMessages(80, conversation.id),
+        },
+        200,
+        headers,
+      );
+    }
+
+    if (conversationMatch && method === "PATCH") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const conversation = ctx.store.updateConversation(
+        Number.parseInt(conversationMatch[1]!, 10),
+        {
+          title: typeof body.title === "string" ? body.title.trim().slice(0, 120) : undefined,
+          status:
+            body.status === "idle" || body.status === "working" || body.status === "resolved"
+              ? body.status
+              : undefined,
+        },
+      );
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      broadcastLive(["conversations"], {
+        workspaceId: conversation.workspaceId,
+        conversationId: conversation.id,
+      });
+      return json({ conversation }, 200, headers);
+    }
+
+    const conversationStatusMatch = pathname.match(/^\/api\/conversations\/(\d+)\/status$/);
+    if (conversationStatusMatch && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const status = body.status === "working" ? "working" : "idle";
+      const conversation = ctx.store.updateConversation(
+        Number.parseInt(conversationStatusMatch[1]!, 10),
+        { status },
+      );
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      broadcastLive(["conversations"], {
+        workspaceId: conversation.workspaceId,
+        conversationId: conversation.id,
+      });
+      return json({ conversation }, 200, headers);
+    }
+
+    const conversationResolveMatch = pathname.match(/^\/api\/conversations\/(\d+)\/resolve$/);
+    if (conversationResolveMatch && method === "POST") {
+      const id = Number.parseInt(conversationResolveMatch[1]!, 10);
+      const conversation = ctx.store.getConversation(id);
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      ctx.store.deleteConversation(id);
+      const next = ctx.store.latestConversation(conversation.workspaceId);
+      ctx.store.addEvent("conversation", "Conversa resolvida", conversation.title);
+      broadcastLive(["conversations"], {
+        workspaceId: conversation.workspaceId,
+        conversationId: id,
+      });
+      return json(
+        {
+          removed: true,
+          conversation: next,
+          conversations: ctx.store.listConversations(conversation.workspaceId),
+        },
+        200,
+        headers,
+      );
+    }
+
     if (pathname === "/api/conversation" && method === "GET") {
       return json({ messages: ctx.store.listConversationMessages() }, 200, headers);
     }
@@ -1659,11 +1757,32 @@ export function createApp(ctx: AppContext) {
       if (!user || !assistant) {
         return json({ code: "EMPTY", error: "Mensagem vazia." }, 400, headers);
       }
-      ctx.store.addConversationMessage({ role: "user", content: user, mode, intent });
-      ctx.store.addConversationMessage({ role: "assistant", content: assistant, mode, intent });
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Selecione um workspace." }, 409, headers);
+      const requestedId = typeof body.conversationId === "number" ? body.conversationId : 0;
+      let conversation = requestedId ? ctx.store.getConversation(requestedId) : null;
+      if (conversation && conversation.workspaceId !== workspace.id) conversation = null;
+      if (!conversation) conversation = ctx.store.latestConversation(workspace.id);
+      if (!conversation) conversation = ctx.store.createConversation(workspace.id);
+      const before = ctx.store.listConversationMessages(1, conversation.id).length;
+      ctx.store.addConversationMessage({
+        conversationId: conversation.id,
+        role: "user",
+        content: user,
+        mode,
+        intent,
+      });
+      ctx.store.addConversationMessage({
+        conversationId: conversation.id,
+        role: "assistant",
+        content: assistant,
+        mode,
+        intent,
+      });
       const consolidation = consolidateUtterance(user);
       if (consolidation.changed) {
         ctx.store.addConversationMessage({
+          conversationId: conversation.id,
           role: "decision",
           content: `Decisão consolidada: ${consolidation.final}`,
           mode,
@@ -1675,10 +1794,20 @@ export function createApp(ctx: AppContext) {
           `${consolidation.original.slice(0, 120)} -> ${consolidation.final}`,
         );
       }
-      broadcastLive(["conversation"]);
+      if (before === 0 || conversation.title === "Nova conversa") {
+        const title = user.replace(/\s+/g, " ").trim().slice(0, 62);
+        ctx.store.updateConversation(conversation.id, { title });
+        conversation = ctx.store.getConversation(conversation.id)!;
+      }
+      broadcastLive(["conversations", "conversation"], {
+        workspaceId: workspace.id,
+        conversationId: conversation.id,
+      });
       return json(
         {
-          messages: ctx.store.listConversationMessages(),
+          conversation,
+          messages: ctx.store.listConversationMessages(80, conversation.id),
+          conversations: ctx.store.listConversations(workspace.id),
           consolidation: consolidation.changed ? consolidation : null,
         },
         201,

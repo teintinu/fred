@@ -16,8 +16,8 @@ d) docs/03-arquitetura-infra-dados.txt.
 e) O documento específico da área tocada: 01 para negócio, 04 para interface,
    05 para esteira SCRUM, 06 para integrações, 07 para PWA, 08 para operação,
    10 para arquitetura de UX e UI, 11 para workspaces e submódulos, 12 para
-   brainstorm e anotação rápida, 13 para pendências e review de PR e 14 para
-   configuração assistida.
+   brainstorm e anotação rápida, 13 para pendências e review de PR, 14 para
+   configuração assistida e 15 para conversas por workspace.
 
 1.2 A pasta rascunhos/ é material legado congelado.
 
@@ -304,6 +304,18 @@ a) O laya-serve é interno ao cluster e o PO não precisa acessar o endereço.
 b) O configurador mostra o estado e testa o Laya pelo servidor do Fred.
 c) /api/laya/proxy aceita apenas /health e /v1/systemone.
 
+3.28 Conversas por workspace.
+
+a) Cada workspace tem suas conversas; a barra lateral mostra a lista do
+   workspace ativo.
+b) O título da conversa é criado a partir da primeira mensagem do PO.
+c) O status working aparece como ponto verde pulsando e é compartilhado por
+   SSE; ao terminar volta para idle.
+d) Resolver remove a conversa e as mensagens automaticamente. Concluir todas as
+   pendências e fazer merge de review também resolvem a conversa atual.
+e) Cada conversa tem conversation_id próprio; voz e texto usam o mesmo
+   histórico.
+
 3.27 Publicar.
 
 a) Publicar ou publique significa executar git add, git commit, git push e o
@@ -361,6 +373,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   | + 12-brainstorm.txt            Anotação rápida e sessões de brainstorm
   | + 13-pendencias-e-review.txt   Pendências, review de PR e merge
   | + 14-configuracao-assistida.txt Configuração por LLM e JSON dinâmico
+  | + 15-conversas-por-workspace.txt Conversas, status e remoção
   + rascunhos/                     Material legado, leitura só sob pedido
   + src/
   | + config.ts                    Leitura de ambiente e defaults
@@ -421,7 +434,9 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 /api/review/start, /api/review/:id, /api/review/:id/approve,
 /api/review/:id/explain, /api/review/:id/note, /api/review/:id/ask,
 /api/review/:id/merge, /api/config/json, /api/config-assistant,
-/api/laya/proxy, /api/tasks,
+/api/laya/proxy, /api/conversations, /api/conversations/:id,
+/api/conversations/:id/status, /api/conversations/:id/resolve,
+/api/tasks,
 /api/tasks/:id/status, /api/tasks/:id (DELETE).
 
 6.4 Toda resposta de erro usa JSON com code, error e, quando aplicável,
@@ -434,8 +449,9 @@ lista de ações. O cliente nunca inventa ação; ele executa a lista.
 
 7.1 SQLite em DATA_DIR/fred.db com WAL. Tabelas: settings, features, tasks,
 events, versions, attachments, generated_prototypes, workspaces e
-workspace_repos, brainstorm_sessions, brainstorm_notes, conversation_messages,
-pending_sessions, review_sessions, review_files e review_notes.
+workspace_repos, brainstorm_sessions, brainstorm_notes, conversations,
+conversation_messages, pending_sessions, review_sessions, review_files e
+review_notes.
 Anexos ficam em
 DATA_DIR/uploads, protótipos em DATA_DIR/generated e clones em
 DATA_DIR/workspaces.

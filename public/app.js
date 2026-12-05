@@ -72,6 +72,8 @@ const state = {
   brainstorms: [],
   pending: null,
   review: null,
+  conversations: [],
+  currentConversationId: null,
   workspaces: [],
   activeWorkspace: null,
   topics: [],
@@ -137,7 +139,8 @@ function scheduleLiveRefresh(payload) {
     try {
       await refreshState();
       const areas = Array.isArray(payload.areas) ? payload.areas : [];
-      if (areas.includes("conversation")) await syncConversation();
+      if (areas.includes("conversation")) await reloadCurrentConversation();
+      if (state.data) state.conversations = state.data.conversations ?? state.conversations;
       const afterWorkspace = state.activeWorkspace?.id ?? null;
       if (areas.includes("workspace") && afterWorkspace !== beforeWorkspace) {
         toast(`Workspace ativo sincronizado: ${state.activeWorkspace?.name ?? "nenhum"}.`);
@@ -987,6 +990,18 @@ async function executeActions(actions = []) {
 async function handleCommand(text) {
   const clean = String(text ?? "").trim();
   if (!clean) return;
+  const conversationId = await ensureConversation();
+  if (conversationId) await setConversationStatus("working");
+  try {
+    return await handleCommandInternal(clean);
+  } finally {
+    if (conversationId) await setConversationStatus("idle");
+  }
+}
+
+async function handleCommandInternal(text) {
+  const clean = String(text ?? "").trim();
+  if (!clean) return;
   const mode = state.mode;
   if (await handleWorkflowCommand(clean)) return;
   closeCanvasIf("help");
@@ -1044,6 +1059,7 @@ async function handleCommand(text) {
 /* ------------------------------- estado/API ------------------------------ */
 
 async function refreshState() {
+  const previousWorkspaceId = state.activeWorkspace?.id ?? null;
   const data = await api("/api/state");
   state.data = data;
   state.voice = data.voice ?? null;
@@ -1052,6 +1068,11 @@ async function refreshState() {
   state.activeWorkspace = data.activeWorkspace ?? null;
   state.llmSchedule = data.llmSchedule ?? null;
   state.brainstorms = data.brainstorms ?? [];
+  state.conversations = data.conversations ?? [];
+  renderConversationList();
+  if (previousWorkspaceId && previousWorkspaceId !== state.activeWorkspace?.id) {
+    void loadConversations(true);
+  }
   updateVoiceWorkspace();
   state.chartId = data.metrics.some((metric) => metric.id === state.chartId) ? state.chartId : data.metrics[0]?.id ?? "coverage";
   renderSidebar();
@@ -1555,6 +1576,7 @@ async function completePending() {
     await refreshState();
     speak(data.speech);
     renderPendingCanvas();
+    if (data.remaining === 0) await resolveCurrentConversation();
   } catch (error) {
     toast(`Falha ao concluir: ${error.message}`);
   }
@@ -1669,6 +1691,7 @@ async function mergeReview() {
     await refreshState();
     speak(data.speech);
     renderReviewCanvas();
+    await resolveCurrentConversation();
   } catch (error) {
     const message = error.body?.speech ?? error.body?.error ?? error.message;
     toast(message);
@@ -2575,7 +2598,7 @@ function workspaceCard(workspace) {
           <span class="badge ${workspace.status === "ready" ? "ghost" : "accent"}">${escapeHtml(status)}</span>
         </div>
         <div class="field-row">
-          <button class="btn ghost" type="button" data-ws-active="${workspace.id}" ${workspace.active ? "disabled" : ""}>${workspace.active ? "Em uso" : "Usar para diff"}</button>
+          <button class="btn ${workspace.active ? "ghost" : "accent"}" type="button" data-ws-active="${workspace.id}" ${workspace.active ? "disabled" : ""}>${workspace.active ? "Workspace ativo" : "Ativar workspace"}</button>
           <button class="btn ghost" type="button" data-ws-sync="${workspace.id}">Atualizar</button>
           <button class="btn danger" type="button" data-ws-remove="${workspace.id}">Remover</button>
         </div>
@@ -2682,7 +2705,7 @@ function renderWorkspacesCanvas() {
         const result = await api(`/api/workspaces/${button.getAttribute("data-ws-active")}/active`, { method: "POST" });
         state.workspaces = result.workspaces;
         state.activeWorkspace = result.active;
-        toast("Workspace ativo para diff.");
+        toast(`Workspace ativo: ${result.active?.name ?? result.workspace?.name ?? "selecionado"}.`);
         await refresh();
       } catch (error) {
         toast(`Falha: ${error.message}`);
@@ -3307,7 +3330,7 @@ function setMode(mode, persist = true) {
   if (persist) safeStorageSet("fred.mode", state.mode);
   updateVoiceWorkspace();
   if (state.mode === "text") {
-    void syncConversation();
+    void (state.currentConversationId ? reloadCurrentConversation() : loadConversations());
     checkOpenHands();
     setTimeout(() => $("#prompt")?.focus(), 60);
   } else {
@@ -3463,8 +3486,9 @@ function setupEventListeners() {
   $("#open-kanban").addEventListener("click", () => openCanvas("kanban", { level: "features" }));
   $("#open-workspaces").addEventListener("click", () => openCanvas("workspaces"));
   $("#open-brainstorm").addEventListener("click", () => openCanvas("brainstorm"));
-  $("#open-workspace-entry").addEventListener("click", () => openWorkspaceEntry());
   $("#open-pending").addEventListener("click", () => openPendingCanvas());
+  $("#new-conversation")?.addEventListener("click", newConversation);
+  $("#resolve-conversation")?.addEventListener("click", resolveCurrentConversation);
   $("#refresh-state").addEventListener("click", async () => {
     await refreshState();
     toast("Estado atualizado.");
@@ -3541,21 +3565,184 @@ function conversationToMessages(list) {
   }));
 }
 
-async function syncConversation() {
-  const list = state.data?.conversation ?? [];
-  if (!Array.isArray(list) || list.length === 0) return;
-  state.messages = conversationToMessages(list);
-  safeStorageSet("fred.messages", JSON.stringify(state.messages));
-  renderMessages();
+async function loadConversations(forceSelect = false) {
+  if (!state.activeWorkspace) {
+    state.conversations = [];
+    state.currentConversationId = null;
+    renderConversationList();
+    return null;
+  }
+  let list = [];
+  try {
+    const payload = await api("/api/conversations");
+    list = payload.conversations ?? [];
+    if (list.length === 0) {
+      const created = await api("/api/conversations", { method: "POST" });
+      list = created.conversations ?? [created.conversation];
+    }
+  } catch {
+    state.conversations = [];
+    renderConversationList();
+    return null;
+  }
+  state.conversations = list;
+  const stored = Number(safeStorageGet(`fred.conversation.${state.activeWorkspace.id}`));
+  const validCurrent = list.some((item) => item.id === state.currentConversationId);
+  const target =
+    (!forceSelect && validCurrent ? state.currentConversationId : 0) ||
+    (list.some((item) => item.id === stored) ? stored : 0) ||
+    list[0]?.id;
+  if (target) await selectConversation(target, true);
+  else renderConversationList();
+  return state.currentConversationId;
+}
+
+async function selectConversation(id, silent = false) {
+  if (!id) return;
+  try {
+    const payload = await api(`/api/conversations/${id}`);
+    state.currentConversationId = payload.conversation.id;
+    state.messages = conversationToMessages(payload.messages);
+    if (state.activeWorkspace) {
+      safeStorageSet(`fred.conversation.${state.activeWorkspace.id}`, String(id));
+    }
+    renderMessages();
+    renderConversationList();
+    if (!silent) closeCanvasIf("settings");
+  } catch (error) {
+    toast(`Falha ao abrir conversa: ${error.message}`);
+  }
+}
+
+async function ensureConversation() {
+  if (state.currentConversationId) return state.currentConversationId;
+  return loadConversations();
+}
+
+async function newConversation() {
+  try {
+    const payload = await api("/api/conversations", { method: "POST" });
+    state.conversations = payload.conversations ?? [payload.conversation];
+    await selectConversation(payload.conversation.id, true);
+    toast("Nova conversa.");
+  } catch (error) {
+    toast(`Falha ao criar conversa: ${error.message}`);
+  }
+}
+
+async function resolveCurrentConversation() {
+  if (!state.currentConversationId) return;
+  const id = state.currentConversationId;
+  try {
+    const payload = await api(`/api/conversations/${id}/resolve`, { method: "POST" });
+    state.conversations = payload.conversations ?? [];
+    state.currentConversationId = null;
+    if (payload.conversation) {
+      await selectConversation(payload.conversation.id, true);
+    } else {
+      await loadConversations(true);
+    }
+    toast("Conversa resolvida e removida.");
+  } catch (error) {
+    toast(`Falha ao resolver conversa: ${error.message}`);
+  }
+}
+
+async function setConversationStatus(status) {
+  if (!state.currentConversationId) return;
+  try {
+    const payload = await api(`/api/conversations/${state.currentConversationId}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    });
+    state.conversations = state.conversations.map((conversation) =>
+      conversation.id === payload.conversation.id ? payload.conversation : conversation,
+    );
+    renderConversationList();
+  } catch {
+    // indicador é informativo
+  }
+}
+
+async function reloadCurrentConversation() {
+  if (!state.currentConversationId) return;
+  try {
+    const payload = await api(`/api/conversations/${state.currentConversationId}`);
+    state.messages = conversationToMessages(payload.messages);
+    renderMessages();
+    renderConversationList();
+  } catch {
+    // conversa pode ter sido resolvida
+  }
+}
+
+async function refreshConversationList() {
+  if (!state.activeWorkspace) return;
+  try {
+    const payload = await api("/api/conversations");
+    state.conversations = payload.conversations ?? [];
+    if (
+      state.currentConversationId &&
+      !state.conversations.some((conversation) => conversation.id === state.currentConversationId)
+    ) {
+      state.currentConversationId = null;
+      await loadConversations(true);
+      return;
+    }
+    renderConversationList();
+  } catch {
+    // mantém a lista local
+  }
+}
+
+function renderConversationList() {
+  const list = $("#conversation-list");
+  if (!list) return;
+  const conversations = state.conversations ?? [];
+  list.innerHTML = conversations.length
+    ? conversations
+        .map(
+          (conversation) => `
+            <li class="${conversation.id === state.currentConversationId ? "active" : ""}" data-conversation="${conversation.id}" role="button" tabindex="0">
+              <span class="conversation-status ${conversation.status === "working" ? "working" : ""}" aria-label="${conversation.status === "working" ? "trabalhando" : "ociosa"}"></span>
+              <span class="conversation-title">${escapeHtml(conversation.title)}</span>
+            </li>
+          `,
+        )
+        .join("")
+    : `<li class="source-tag">Nenhuma conversa ainda.</li>`;
+  const current = conversations.find((conversation) => conversation.id === state.currentConversationId);
+  const title = $("#thread-title");
+  if (title) title.textContent = current?.title ?? "Conversa com o agente";
+  const resolve = $("#resolve-conversation");
+  if (resolve) resolve.disabled = !current;
+  $$("[data-conversation]", list).forEach((item) => {
+    const open = () => selectConversation(Number(item.getAttribute("data-conversation")));
+    item.addEventListener("click", open);
+    item.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open();
+      }
+    });
+  });
 }
 
 async function recordConversation(user, assistant, intent, mode) {
   try {
+    const conversationId = await ensureConversation();
     const result = await api("/api/conversation", {
       method: "POST",
-      body: JSON.stringify({ user, assistant, intent, mode }),
+      body: JSON.stringify({ conversationId, user, assistant, intent, mode }),
     });
-    if (state.data) state.data.conversation = result.messages;
+    state.currentConversationId = result.conversation?.id ?? conversationId;
+    state.conversations = result.conversations ?? state.conversations;
+    if (result.messages) {
+      state.messages = conversationToMessages(result.messages);
+      safeStorageSet("fred.messages", JSON.stringify(state.messages));
+      renderMessages();
+    }
+    renderConversationList();
     return result;
   } catch {
     return null;
@@ -3576,7 +3763,7 @@ async function boot() {
 
   try {
     await refreshState();
-    await syncConversation();
+    await loadConversations();
     maybeShowWorkspaceEntry();
   } catch (error) {
     toast(`Não consegui carregar o estado: ${error.message}`);

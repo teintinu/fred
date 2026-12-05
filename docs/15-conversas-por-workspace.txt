@@ -1,0 +1,51 @@
+FRED — CONVERSAS POR WORKSPACE
+
+1. OBJETIVO
+
+1.1 Cada workspace tem suas próprias conversas, sem misturar histórico entre
+projetos.
+
+1.2 O Fred mantém uma conversa atual por sessão e permite abrir, criar e
+resolver conversas.
+
+2. LISTA
+
+2.1 A barra lateral mostra a seção Conversas do workspace ativo.
+
+2.2 Cada item mostra o título e um ponto de status:
+
+a) cinza: ociosa;
+b) verde pulsando: trabalhando.
+
+2.3 O título é criado automaticamente a partir da primeira mensagem do PO.
+
+2.4 O botão + nova cria uma conversa vazia e a seleciona.
+
+3. TRABALHO
+
+3.1 Ao enviar um comando, a conversa atual entra em working. Outras sessões
+recebem o status pelo SSE e mostram o ponto verde.
+
+3.2 Ao terminar, a conversa volta para idle.
+
+3.3 O histórico de voz e texto continua no mesmo conversation_id.
+
+4. RESOLVER
+
+4.1 O botão Resolver encerra a conversa.
+
+4.2 Conversas resolvidas são removidas automaticamente da lista e do banco,
+junto com suas mensagens.
+
+4.3 A conclusão de todas as pendências e o merge de um review também resolvem a
+conversa atual.
+
+5. DADOS
+
+5.1 conversations guarda workspace, título, status e datas.
+
+5.2 conversation_messages guarda conversation_id, papel, conteúdo, modo e
+intenção.
+
+5.3 O estado expõe conversations do workspace ativo; as mensagens são carregadas
+por conversa em GET /api/conversations/:id.

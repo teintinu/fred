@@ -103,7 +103,11 @@ nenhum ativo. A voz aceita "usar workspace nome", "ativar workspace nome" e
 configuração, orienta a obter chaves e pesquisa custos por horário.
 
 2.22 O Laya é interno ao cluster; o configurador testa pelo servidor do Fred e
-oferece um proxy restrito, sem exigir acesso ao endereço interno. Tarefa
+oferece um proxy restrito, sem exigir acesso ao endereço interno.
+
+2.23 Cada workspace tem suas próprias conversas, com título automático, ponto de
+trabalho e remoção automática ao resolver. A ativação de workspace fica dentro
+da tela Workspaces, em um botão por workspace. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

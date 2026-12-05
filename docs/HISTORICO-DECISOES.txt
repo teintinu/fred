@@ -545,3 +545,18 @@ __clear__.
 
 37.5 O Laya ficou interno e oculto do JSON. O configurador testa pelo servidor
 do Fred e /api/laya/proxy aceita somente /health e /v1/systemone.
+
+
+38. 2026-12-05 14:20, CONVERSAS POR WORKSPACE
+
+38.1 Cada workspace passou a ter conversas próprias, com conversation_id nas
+mensagens e título automático a partir da primeira fala.
+
+38.2 A barra lateral mostra a lista de conversas do workspace ativo e um ponto
+verde pulsando quando a conversa está working.
+
+38.3 Resolver uma conversa remove suas mensagens automaticamente. Concluir todas
+as pendências e fazer merge de review também resolvem a conversa atual.
+
+38.4 O botão Trocar workspace foi removido da barra lateral. A ativação de cada
+workspace fica na tela Workspaces, com um botão Ativar workspace por cartão.

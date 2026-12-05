@@ -115,8 +115,18 @@ export interface ReviewNoteRecord {
   createdAt: string;
 }
 
+export interface ConversationRecord {
+  id: number;
+  workspaceId: number;
+  title: string;
+  status: "idle" | "working" | "resolved";
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ConversationMessageRecord {
   id: number;
+  conversationId: number;
   role: ConversationRole;
   content: string;
   mode: string;
@@ -294,8 +304,17 @@ export class Store {
         content TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS conversations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workspace_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'idle',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS conversation_messages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id INTEGER NOT NULL DEFAULT 0,
         role TEXT NOT NULL,
         content TEXT NOT NULL,
         mode TEXT NOT NULL DEFAULT 'text',
@@ -347,6 +366,13 @@ export class Store {
     }
     if (!taskColumns.includes("workspace_name")) {
       this.db.exec("ALTER TABLE tasks ADD COLUMN workspace_name TEXT NOT NULL DEFAULT '';");
+    }
+    const messageColumns = this.db
+      .query<{ name: string }, []>("PRAGMA table_info(conversation_messages)")
+      .all()
+      .map((column) => column.name);
+    if (!messageColumns.includes("conversation_id")) {
+      this.db.exec("ALTER TABLE conversation_messages ADD COLUMN conversation_id INTEGER NOT NULL DEFAULT 0;");
     }
   }
 
@@ -821,36 +847,123 @@ export class Store {
       .all(sessionId);
   }
 
+  createConversation(workspaceId: number, title = "Nova conversa"): ConversationRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query(
+        `INSERT INTO conversations (workspace_id, title, status, created_at, updated_at)
+         VALUES (?, ?, 'idle', ?, ?)`,
+      )
+      .run(workspaceId, title.slice(0, 120), now, now);
+    return this.getConversation(Number(result.lastInsertRowid))!;
+  }
+
+  getConversation(id: number): ConversationRecord | null {
+    return (
+      this.db
+        .query<ConversationRecord, [number]>(
+          `SELECT id, workspace_id AS workspaceId, title, status,
+                  created_at AS createdAt, updated_at AS updatedAt
+           FROM conversations WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  listConversations(workspaceId: number): ConversationRecord[] {
+    return this.db
+      .query<ConversationRecord, [number]>(
+        `SELECT id, workspace_id AS workspaceId, title, status,
+                created_at AS createdAt, updated_at AS updatedAt
+         FROM conversations WHERE workspace_id = ? AND status != 'resolved'
+         ORDER BY updated_at DESC, id DESC`,
+      )
+      .all(workspaceId);
+  }
+
+  latestConversation(workspaceId: number): ConversationRecord | null {
+    return (
+      this.db
+        .query<ConversationRecord, [number]>(
+          `SELECT id, workspace_id AS workspaceId, title, status,
+                  created_at AS createdAt, updated_at AS updatedAt
+           FROM conversations WHERE workspace_id = ? AND status != 'resolved'
+           ORDER BY updated_at DESC, id DESC LIMIT 1`,
+        )
+        .get(workspaceId) ?? null
+    );
+  }
+
+  updateConversation(
+    id: number,
+    input: { title?: string; status?: "idle" | "working" | "resolved" },
+  ): ConversationRecord | null {
+    const conversation = this.getConversation(id);
+    if (!conversation) return null;
+    this.db
+      .query("UPDATE conversations SET title = ?, status = ?, updated_at = ? WHERE id = ?")
+      .run(
+        input.title ?? conversation.title,
+        input.status ?? conversation.status,
+        new Date().toISOString(),
+        id,
+      );
+    return this.getConversation(id);
+  }
+
+  deleteConversation(id: number): boolean {
+    this.db.query("DELETE FROM conversation_messages WHERE conversation_id = ?").run(id);
+    const result = this.db.query("DELETE FROM conversations WHERE id = ?").run(id);
+    return result.changes > 0;
+  }
+
   addConversationMessage(input: {
+    conversationId?: number;
     role: ConversationRole;
     content: string;
     mode: string;
     intent?: string;
   }): ConversationMessageRecord {
+    const now = new Date().toISOString();
+    const conversationId = input.conversationId ?? 0;
     const result = this.db
       .query(
-        `INSERT INTO conversation_messages (role, content, mode, intent, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO conversation_messages (conversation_id, role, content, mode, intent, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
       )
-      .run(input.role, input.content, input.mode, input.intent ?? "", new Date().toISOString());
+      .run(conversationId, input.role, input.content, input.mode, input.intent ?? "", now);
+    if (conversationId) {
+      this.db
+        .query("UPDATE conversations SET updated_at = ?, status = 'idle' WHERE id = ?")
+        .run(now, conversationId);
+    }
     return {
       id: Number(result.lastInsertRowid),
+      conversationId,
       role: input.role,
       content: input.content,
       mode: input.mode,
       intent: input.intent ?? "",
-      createdAt: new Date().toISOString(),
+      createdAt: now,
     };
   }
 
-  listConversationMessages(limit = 80): ConversationMessageRecord[] {
-    return this.db
-      .query<ConversationMessageRecord, [number]>(
-        `SELECT id, role, content, mode, intent, created_at AS createdAt
-         FROM conversation_messages ORDER BY id DESC LIMIT ?`,
-      )
-      .all(limit)
-      .reverse();
+  listConversationMessages(limit = 80, conversationId?: number): ConversationMessageRecord[] {
+    const rows =
+      conversationId === undefined
+        ? this.db
+            .query<ConversationMessageRecord, [number]>(
+              `SELECT id, conversation_id AS conversationId, role, content, mode, intent, created_at AS createdAt
+               FROM conversation_messages ORDER BY id DESC LIMIT ?`,
+            )
+            .all(limit)
+        : this.db
+            .query<ConversationMessageRecord, [number, number]>(
+              `SELECT id, conversation_id AS conversationId, role, content, mode, intent, created_at AS createdAt
+               FROM conversation_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?`,
+            )
+            .all(conversationId, limit);
+    return rows.reverse();
   }
 
   createBrainstormSession(input: {

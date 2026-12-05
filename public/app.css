@@ -2018,8 +2018,8 @@ body.canvas-open .toast {
   width: 100%;
 }
 
-.sidebar-foot #open-kanban {
-  grid-column: 1 / -1;
+.sidebar-foot {
+  grid-template-columns: 1fr;
 }
 
 .workspace-list {
@@ -2574,4 +2574,71 @@ body[data-mode="voice"] #open-settings {
 .quick-prompts .btn {
   font-size: 10px;
   min-height: 28px;
+}
+
+
+.conversations-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.conversation-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  max-height: 28vh;
+  overflow-y: auto;
+}
+
+.conversation-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 7px;
+  padding: 7px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.conversation-list li:hover,
+.conversation-list li.active {
+  background: rgba(124, 247, 160, 0.08);
+  color: var(--text);
+}
+
+.conversation-list li .conversation-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-status {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted-2);
+  flex: 0 0 9px;
+}
+
+.conversation-status.working {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(124, 247, 160, 0.12);
+  animation: conversation-pulse 1.2s infinite;
+}
+
+@keyframes conversation-pulse {
+  50% { opacity: 0.35; }
+}
+
+#resolve-conversation {
+  margin-left: auto;
+  min-height: 26px;
+  font-size: 10px;
+  padding: 0 8px;
 }

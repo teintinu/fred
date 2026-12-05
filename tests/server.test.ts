@@ -213,29 +213,6 @@ describe("servidor HTTP", () => {
     expect(start.headers.get("location")).toContain("/login?error=github_not_configured");
   });
 
-  test("fala de voz é persistida e correção é consolidada", async () => {
-    const response = await fetch(`${base}/api/conversation`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({
-        user: "quero isso ou melhor quero aquilo",
-        assistant: "Entendi: quero aquilo.",
-        mode: "voice",
-        intent: "llm.fallback",
-      }),
-    });
-    expect(response.status).toBe(201);
-    const payload = (await response.json()) as {
-      messages: Array<{ role: string; mode: string; content: string }>;
-      consolidation: { final: string } | null;
-    };
-    expect(payload.consolidation?.final).toBe("quero aquilo");
-    expect(payload.messages.some((message) => message.role === "user" && message.mode === "voice")).toBe(
-      true,
-    );
-    expect(payload.messages.some((message) => message.role === "decision")).toBe(true);
-  });
-
   test("comando de voz troca o workspace ativo", async () => {
     store.addWorkspace({
       name: "Workspace de teste",
@@ -254,6 +231,57 @@ describe("servidor HTTP", () => {
     expect(payload.intent).toBe("workspace.switch");
     expect(payload.reply).toContain("Workspace de teste");
     expect(store.activeWorkspace()?.name).toBe("Workspace de teste");
+  });
+
+  test("fala de voz é persistida e correção é consolidada", async () => {
+    const response = await fetch(`${base}/api/conversation`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        user: "quero isso ou melhor quero aquilo",
+        assistant: "Entendi: quero aquilo.",
+        mode: "voice",
+        intent: "llm.fallback",
+      }),
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as {
+      conversation: { id: number; title: string };
+      messages: Array<{ role: string; mode: string; content: string }>;
+      consolidation: { final: string } | null;
+    };
+    expect(payload.conversation.title).toContain("quero isso");
+    expect(payload.consolidation?.final).toBe("quero aquilo");
+    expect(payload.messages.some((message) => message.role === "user" && message.mode === "voice")).toBe(
+      true,
+    );
+    expect(payload.messages.some((message) => message.role === "decision")).toBe(true);
+  });
+
+  test("conversas por workspace indicam trabalho e são removidas ao resolver", async () => {
+    const created = await fetch(`${base}/api/conversations`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(created.status).toBe(201);
+    const conversation = ((await created.json()) as { conversation: { id: number } }).conversation;
+    const working = await fetch(`${base}/api/conversations/${conversation.id}/status`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ status: "working" }),
+    });
+    expect(working.status).toBe(200);
+    const detail = await fetch(`${base}/api/conversations/${conversation.id}`, { headers: { cookie } });
+    const detailPayload = (await detail.json()) as { conversation: { status: string } };
+    expect(detailPayload.conversation.status).toBe("working");
+    const resolved = await fetch(`${base}/api/conversations/${conversation.id}/resolve`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(resolved.status).toBe(200);
+    const list = await fetch(`${base}/api/conversations`, { headers: { cookie } });
+    const listPayload = (await list.json()) as { conversations: Array<{ id: number }> };
+    expect(listPayload.conversations.some((item) => item.id === conversation.id)).toBe(false);
   });
 
   test("anotação rápida cria e continua um brainstorm", async () => {
