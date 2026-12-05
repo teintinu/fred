@@ -378,3 +378,48 @@ d) O PM cria as tarefas de prototipação, delega aos agentes e avisa o PO quand
    o PR de protótipos estiver pronto para validação.
 e) O aviso acontece com a conversa ativa; se a conversa for cancelada, o PO
    recebe apenas a notificação de que o PR foi criado.
+
+5.6 Princípio da prototipação.
+
+a) A prototipação começa automaticamente depois do merge do brainstorm, por
+   feature.
+b) O PM cria as tarefas, delega aos agentes e só chama o PO quando o PR de
+   protótipos estiver pronto para validação.
+c) O protótipo é código descartável, com dados mockados, e nunca vai para
+   produção.
+
+5.7 Alternativas e teste.
+
+a) O padrão é três alternativas A, B e C; features simples podem ter duas.
+b) As alternativas aparecem como abas no palco visual, para o PO rodar e
+   comparar.
+c) Cada alternativa tem telas de vazio, carregamento, erro e sucesso.
+d) O PO pode selecionar cenários e personas propostos para testar o fluxo.
+e) Feature de relatório, CLI ou API também tem protótipo: uma interface simples
+   de teste, com opções de comando, payload ou consulta.
+
+5.8 Cenários e personas.
+
+a) O protótipo inclui TEST-SCENARIOS.txt no formato Dado, Quando, Então.
+b) O protótipo inclui PERSONAS.txt com os perfis usados no teste.
+c) O papel QA pode propor cenários e personas antes do protótipo e durante
+   qualquer pedido de mudança.
+
+5.9 PR e escolha.
+
+a) Há um PR por feature, em draft, com as alternativas, cenários, personas,
+   imagens e atualização do índice.
+b) A escolha do PO fica registrada na feature e nas pendências.
+c) Se a conversa do brainstorm ainda existir, o PO também escolhe pela conversa.
+d) Se a conversa tiver sido apagada, a escolha continua possível em Pendências.
+e) O merge mantém a alternativa escolhida em prototype/aprovado e remove as
+   rejeitadas da versão consolidada; o histórico preserva as rejeitadas.
+
+5.10 Pasta da feature.
+
+a) Cada feature tem uma pasta própria com especificação, histórico, assets,
+   traduções e o protótipo aprovado.
+b) O índice de features registra identificação, fase, repositórios, flag e
+   caminho da pasta.
+c) O código descartável das alternativas fica dentro da pasta da feature até a
+   escolha.

@@ -820,3 +820,28 @@ arquitetura.
 PM cria tarefas, delega e avisa o PO quando o PR de prototipos estiver pronto.
 
 56.8 Brainstorm sem feature nao gera documento em docs e pode ser excluido.
+
+
+57. 2026-12-06 00:35, REVISAO DA PROTOTIPACAO
+
+57.1 A prototipacao comeca automaticamente por feature depois do merge do
+brainstorm.
+
+57.2 O padrao e tres alternativas A, B e C; features simples podem ter duas.
+
+57.3 As alternativas aparecem como abas no palco visual, com selecao de cenarios
+e personas.
+
+57.4 O QA pode propor cenarios e personas antes e durante mudancas de prototipo.
+
+57.5 Ha um PR por feature. A escolha do PO fica nas pendencias e, se a conversa
+existir, tambem na conversa.
+
+57.6 O merge mantem a alternativa escolhida em prototype/aprovado e remove as
+rejeitadas da versao consolidada.
+
+57.7 Cada feature tem pasta propria com especificacao, historico, assets,
+traducoes e prototipo aprovado.
+
+57.8 Feature sem interface tem prototipo de teste de CLI, API ou relatorio, com
+comandos e payloads.
