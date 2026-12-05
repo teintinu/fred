@@ -270,3 +270,13 @@ configurador sobreviva a reinício e permaneça decifrável.
 
 20.4 O configurador mascarou a chave DeepSeek na API e o áudio passou a ser
 limpo de silêncio antes do STT.
+
+
+21. 2026-12-05 07:37, ALFA 7 E AJUSTE DO CONFIGURADOR
+
+21.1 O configurador ganhou ação de salvar no topo e o rodapé deixou de ser
+sticky, para não cobrir campos no meio da leitura.
+
+21.2 O aviso do PWA foi reposicionado para não cobrir o cabeçalho do canvas.
+
+21.3 Versão publicada: v0.4.0-alpha.7. Health e readiness em 200.

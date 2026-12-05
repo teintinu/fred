@@ -1862,6 +1862,7 @@ select {
 }
 
 .config-footer {
+  position: static;
   z-index: 2;
   padding: 12px 0 8px;
   border-top: 1px solid var(--line);
@@ -1869,8 +1870,20 @@ select {
 }
 
 body.canvas-open .toast {
-  top: 76px;
-  bottom: auto;
+  left: 24px;
+  right: auto;
+  bottom: 24px;
+  top: auto;
+  transform: none;
+}
+
+@media (max-width: 780px) {
+  body.canvas-open .toast {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    max-width: none;
+  }
 }
 
 .canvas-body {

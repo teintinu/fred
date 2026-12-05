@@ -1706,6 +1706,7 @@ async function renderSettingsCanvas() {
         <button class="btn ghost" type="button" id="prefer-deepseek" ${deepseek?.available ? "" : "disabled"}>Priorizar DeepSeek</button>
         <button class="btn ghost" type="button" id="test-integrations">Testar integrações</button>
         <button class="btn ghost" type="button" id="test-teintinu">Testar teintinu-net</button>
+        <button class="btn accent" type="button" id="config-save-top">Salvar e aplicar</button>
       </div>
       <div id="config-tests" class="test-result"></div>
     </section>
@@ -1778,6 +1779,8 @@ async function renderSettingsCanvas() {
       }
     });
   });
+
+  $("#config-save-top")?.addEventListener("click", () => $("#config-save")?.click());
 
   $("#active-llm")?.addEventListener("change", async (event) => {
     try {
