@@ -2378,3 +2378,8 @@ body[data-mode="voice"] #open-settings {
   height: 1px;
   background: var(--line);
 }
+
+
+.login-separator[hidden] {
+  display: none;
+}

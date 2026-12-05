@@ -67,8 +67,18 @@ async function setupGithubLogin() {
       githubNote.hidden = false;
       if (body.github.only) {
         form.hidden = true;
-        document.getElementById("code-separator")?.setAttribute("hidden", "");
-        document.getElementById("login-foot")?.setAttribute("hidden", "");
+        const intro = document.getElementById("login-intro");
+        if (intro) {
+          intro.textContent =
+            "O Fred é privado. Entre com GitHub para autorizar commit/push, issues, milestones e projects.";
+        }
+        const separator = document.getElementById("code-separator");
+        if (separator) {
+          separator.hidden = true;
+          separator.style.display = "none";
+        }
+        const foot = document.getElementById("login-foot");
+        if (foot) foot.hidden = true;
       }
       const scopes = Array.isArray(body.github.requiredScopes)
         ? body.github.requiredScopes.join(", ")
