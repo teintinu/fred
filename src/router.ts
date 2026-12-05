@@ -27,6 +27,9 @@ export interface CommandResult {
   speech: string;
   actions: CommandAction[];
   source: "rules" | "llm" | "laya" | "openhands";
+  delegated?: boolean;
+  openhandsUrl?: string;
+  delegationError?: string;
 }
 
 export interface CommandDeps {

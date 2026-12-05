@@ -145,7 +145,12 @@ protótipos, ajustes ou workspace.
 
 2.33 Em brainstorm, refactor ou análise, o Fred lê o workspace, a documentação,
 as skills, a estrutura do código e o histórico da conversa antes de responder.
-Ele não pede checkout, anexos ou arquivos que já estão no repositório. Tarefa
+Ele não pede checkout, anexos ou arquivos que já estão no repositório.
+
+2.34 Cada conversa do Fred pode ser vinculada a uma conversa do OpenHands. A aba
+OpenHands abre a conversa vinculada, com o histórico e o workspace ativo. Pedidos
+acionáveis são decididos pelo PM e repassados ao OpenHands, e o resultado volta
+para a conversa. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

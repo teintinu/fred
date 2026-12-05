@@ -126,6 +126,9 @@ export interface ConversationRecord {
   ticketId: number;
   ticketTitle: string;
   prUrl: string;
+  openhandsConversationId: string;
+  openhandsUrl: string;
+  openhandsUpdatedAt: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -322,6 +325,9 @@ export class Store {
         ticket_id INTEGER NOT NULL DEFAULT 0,
         ticket_title TEXT NOT NULL DEFAULT '',
         pr_url TEXT NOT NULL DEFAULT '',
+        openhands_conversation_id TEXT NOT NULL DEFAULT '',
+        openhands_url TEXT NOT NULL DEFAULT '',
+        openhands_updated_at TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -412,6 +418,15 @@ export class Store {
     }
     if (!conversationColumns.includes("pr_url")) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN pr_url TEXT NOT NULL DEFAULT '';");
+    }
+    if (!conversationColumns.includes("openhands_conversation_id")) {
+      this.db.exec("ALTER TABLE conversations ADD COLUMN openhands_conversation_id TEXT NOT NULL DEFAULT '';");
+    }
+    if (!conversationColumns.includes("openhands_url")) {
+      this.db.exec("ALTER TABLE conversations ADD COLUMN openhands_url TEXT NOT NULL DEFAULT '';");
+    }
+    if (!conversationColumns.includes("openhands_updated_at")) {
+      this.db.exec("ALTER TABLE conversations ADD COLUMN openhands_updated_at TEXT NOT NULL DEFAULT '';");
     }
   }
 
@@ -908,6 +923,8 @@ export class Store {
         .query<ConversationRecord, [number]>(
           `SELECT id, workspace_id AS workspaceId, title, status, kind, agent_role AS agentRole,
                   ticket_id AS ticketId, ticket_title AS ticketTitle, pr_url AS prUrl,
+                  openhands_conversation_id AS openhandsConversationId,
+                  openhands_url AS openhandsUrl, openhands_updated_at AS openhandsUpdatedAt,
                   created_at AS createdAt, updated_at AS updatedAt
            FROM conversations WHERE id = ?`,
         )
@@ -920,6 +937,8 @@ export class Store {
       .query<ConversationRecord, [number]>(
         `SELECT id, workspace_id AS workspaceId, title, status, kind, agent_role AS agentRole,
                 ticket_id AS ticketId, ticket_title AS ticketTitle, pr_url AS prUrl,
+                openhands_conversation_id AS openhandsConversationId,
+                openhands_url AS openhandsUrl, openhands_updated_at AS openhandsUpdatedAt,
                 created_at AS createdAt, updated_at AS updatedAt
          FROM conversations WHERE workspace_id = ? AND status != 'resolved'
          ORDER BY updated_at DESC, id DESC`,
@@ -933,6 +952,8 @@ export class Store {
         .query<ConversationRecord, [number]>(
           `SELECT id, workspace_id AS workspaceId, title, status, kind, agent_role AS agentRole,
                   ticket_id AS ticketId, ticket_title AS ticketTitle, pr_url AS prUrl,
+                  openhands_conversation_id AS openhandsConversationId,
+                  openhands_url AS openhandsUrl, openhands_updated_at AS openhandsUpdatedAt,
                   created_at AS createdAt, updated_at AS updatedAt
            FROM conversations WHERE workspace_id = ? AND status != 'resolved'
            ORDER BY updated_at DESC, id DESC LIMIT 1`,
@@ -951,6 +972,9 @@ export class Store {
       ticketId?: number;
       ticketTitle?: string;
       prUrl?: string;
+      openhandsConversationId?: string;
+      openhandsUrl?: string;
+      openhandsUpdatedAt?: string;
     },
   ): ConversationRecord | null {
     const conversation = this.getConversation(id);
@@ -958,7 +982,8 @@ export class Store {
     this.db
       .query(
         `UPDATE conversations SET title = ?, status = ?, kind = ?, agent_role = ?, ticket_id = ?,
-                ticket_title = ?, pr_url = ?, updated_at = ? WHERE id = ?`,
+                ticket_title = ?, pr_url = ?, openhands_conversation_id = ?, openhands_url = ?,
+                openhands_updated_at = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         input.title ?? conversation.title,
@@ -968,6 +993,9 @@ export class Store {
         input.ticketId ?? conversation.ticketId,
         input.ticketTitle ?? conversation.ticketTitle,
         input.prUrl ?? conversation.prUrl,
+        input.openhandsConversationId ?? conversation.openhandsConversationId,
+        input.openhandsUrl ?? conversation.openhandsUrl,
+        input.openhandsUpdatedAt ?? conversation.openhandsUpdatedAt,
         new Date().toISOString(),
         id,
       );
@@ -1000,7 +1028,7 @@ export class Store {
     if (conversationId) {
       this.db
         .query(
-          "UPDATE conversations SET updated_at = ?, status = 'idle', agent_role = CASE WHEN ? != '' THEN ? ELSE agent_role END WHERE id = ?",
+          "UPDATE conversations SET updated_at = ?, agent_role = CASE WHEN ? != '' THEN ? ELSE agent_role END WHERE id = ?",
         )
         .run(now, agentRole, agentRole, conversationId);
     }

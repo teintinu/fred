@@ -76,10 +76,11 @@ export class OpenHandsService {
     };
   }
 
-  async ensureWorkspace(): Promise<boolean> {
+  async ensureWorkspace(workspacePath?: string): Promise<boolean> {
     if (!this.config.openhandsUrl || !this.config.openhandsApiKey) return false;
     const origin = new URL(this.config.openhandsUrl).origin;
-    const path = (this.config.openhandsWorkspace || "/projects").replace(/\/+$/, "") || "/projects";
+    const path = (workspacePath || this.config.openhandsWorkspace || "/projects").replace(/\/+$/, "") || "/projects";
+    const id = `fred-${path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(-48) || "projects"}`;
     try {
       const response = await fetch(`${origin}/api/workspaces`, {
         method: "POST",
@@ -89,7 +90,7 @@ export class OpenHandsService {
           accept: "application/json",
         },
         body: JSON.stringify({
-          workspaces: [{ id: "fred-projects", name: "Projetos Fred", path }],
+          workspaces: [{ id, name: "Projetos Fred", path }],
         }),
         signal: AbortSignal.timeout(8_000),
       });
@@ -179,8 +180,99 @@ export class OpenHandsService {
     }
   }
 
-  async createConversation(prompt: string, provider: string = this.provider): Promise<OpenHandsConversation> {
-    void this.ensureWorkspace();
+  async getConversation(conversationId: string): Promise<{
+    id: string;
+    execution_status: string;
+    title: string;
+  } | null> {
+    if (!this.config.openhandsUrl || !this.config.openhandsApiKey) return null;
+    const origin = new URL(this.config.openhandsUrl).origin;
+    try {
+      const response = await fetch(`${origin}/api/conversations/${encodeURIComponent(conversationId)}`, {
+        headers: {
+          "X-Session-API-Key": this.config.openhandsApiKey,
+          accept: "application/json",
+        },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!response.ok) return null;
+      const payload = (await response.json()) as {
+        id?: unknown;
+        execution_status?: unknown;
+        title?: unknown;
+      };
+      if (typeof payload.id !== "string") return null;
+      return {
+        id: payload.id,
+        execution_status: typeof payload.execution_status === "string" ? payload.execution_status : "unknown",
+        title: typeof payload.title === "string" ? payload.title : "",
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async finalResponse(conversationId: string): Promise<string> {
+    if (!this.config.openhandsUrl || !this.config.openhandsApiKey) return "";
+    const origin = new URL(this.config.openhandsUrl).origin;
+    try {
+      const response = await fetch(
+        `${origin}/api/conversations/${encodeURIComponent(conversationId)}/agent_final_response`,
+        {
+          headers: {
+            "X-Session-API-Key": this.config.openhandsApiKey,
+            accept: "application/json",
+          },
+          signal: AbortSignal.timeout(8_000),
+        },
+      );
+      if (!response.ok) return "";
+      const payload = (await response.json()) as { response?: unknown };
+      return typeof payload.response === "string" ? payload.response.trim() : "";
+    } catch {
+      return "";
+    }
+  }
+
+  async sendMessage(conversationId: string, text: string): Promise<void> {
+    if (!this.config.openhandsUrl || !this.config.openhandsApiKey) {
+      throw new OpenHandsError("OpenHands sem URL ou chave de sessão.", "NOT_CONFIGURED", 409);
+    }
+    const origin = new URL(this.config.openhandsUrl).origin;
+    const response = await fetch(
+      `${origin}/api/conversations/${encodeURIComponent(conversationId)}/events`,
+      {
+        method: "POST",
+        headers: {
+          "X-Session-API-Key": this.config.openhandsApiKey,
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({
+          role: "user",
+          content: [{ type: "text", text }],
+          run: true,
+        }),
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (response.ok) return;
+    const detail = (await response.text()).slice(0, 300);
+    throw new OpenHandsError(
+      `OpenHands não aceitou a mensagem (HTTP ${response.status}): ${detail}`,
+      response.status === 409 ? "BUSY" : "SEND_FAILED",
+      response.status === 409 ? 409 : 502,
+    );
+  }
+
+  async createConversation(
+    prompt: string,
+    provider: string = this.provider,
+    workingDir?: string,
+    run = true,
+  ): Promise<OpenHandsConversation> {
+    const workspacePath = (workingDir || this.config.openhandsWorkspace || "/projects").replace(/\/+$/, "") || "/projects";
+    void this.ensureWorkspace(workspacePath);
     if (!this.config.openhandsUrl) {
       throw new OpenHandsError("OpenHands sem URL configurada.", "NOT_CONFIGURED", 409);
     }
@@ -226,11 +318,11 @@ export class OpenHandsService {
       headers,
       body: JSON.stringify({
         agent_settings: agentSettings,
-        workspace: { working_dir: this.config.openhandsWorkspace, kind: "LocalWorkspace" },
+        workspace: { working_dir: workspacePath, kind: "LocalWorkspace" },
         initial_message: {
           role: "user",
           content: [{ type: "text", text: prompt }],
-          run: true,
+          run,
         },
         autotitle: true,
         confirmation_policy: { kind: "NeverConfirm" },

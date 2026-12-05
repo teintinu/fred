@@ -1157,10 +1157,13 @@ async function handleCommand(text) {
   if (!clean) return;
   const conversationId = await ensureConversation();
   if (conversationId) await setConversationStatus("working");
+  let delegated = false;
   try {
-    return await handleCommandInternal(clean);
+    const result = await handleCommandInternal(clean);
+    delegated = Boolean(result?.delegated);
+    return result;
   } finally {
-    if (conversationId) await setConversationStatus("idle");
+    if (conversationId && !delegated) await setConversationStatus("idle");
   }
 }
 
@@ -1218,6 +1221,7 @@ async function handleCommandInternal(text) {
       markWorkspaceEntryDone();
       closeCanvas();
     }
+    return result;
   } catch (error) {
     state.commandAbort = null;
     await stopThinking(500);
@@ -1384,8 +1388,40 @@ function updateThreadSub() {
   if (sub) sub.textContent = details.join(" · ");
 }
 
+function currentOpenHandsUrl() {
+  const current = state.conversations.find((conversation) => conversation.id === state.currentConversationId);
+  return current?.openhandsUrl || state.data?.config?.openhandsUrl || "";
+}
+
+async function ensureOpenHandsConversation() {
+  const current = state.conversations.find((conversation) => conversation.id === state.currentConversationId);
+  if (!current || current.openhandsUrl || state.openhandsLinking) return;
+  if (!state.data?.config?.openhandsUrl) return;
+  state.openhandsLinking = true;
+  try {
+    const result = await api(`/api/conversations/${current.id}/openhands`, { method: "POST" });
+    state.conversations = state.conversations.map((conversation) =>
+      conversation.id === current.id
+        ? {
+            ...conversation,
+            openhandsConversationId: result.id,
+            openhandsUrl: result.url,
+            openhandsUpdatedAt: new Date().toISOString(),
+          }
+        : conversation,
+    );
+    renderConversationList();
+    renderOpenHands();
+    toast("Conversa vinculada ao OpenHands com o workspace atual.");
+  } catch (error) {
+    toast(`Falha ao vincular OpenHands: ${error.message}`);
+  } finally {
+    state.openhandsLinking = false;
+  }
+}
+
 function renderOpenHands() {
-  const url = state.data?.config?.openhandsUrl;
+  const url = currentOpenHandsUrl();
   const frame = $("#openhands-frame");
   const empty = $("#openhands-empty");
   const bar = $("#openhands-bar");
@@ -3478,7 +3514,7 @@ function renderHelpCanvas() {
 }
 
 function renderOpenHandsCanvas() {
-  const url = state.data?.config?.openhandsUrl;
+  const url = currentOpenHandsUrl();
   if (!url) {
     canvasBody.innerHTML = `
       <div class="empty-state">
@@ -3748,12 +3784,16 @@ function setupEventListeners() {
   });
 
   $$(".tab").forEach((tab) => {
-    tab.addEventListener("click", () => {
+    tab.addEventListener("click", async () => {
       const pane = tab.getAttribute("data-pane");
       $$(".tab").forEach((item) => item.classList.toggle("active", item === tab));
       $("#pane-chat").classList.toggle("hidden", pane !== "chat");
       $("#pane-openhands").classList.toggle("hidden", pane !== "openhands");
-      if (pane === "openhands") checkOpenHands();
+      if (pane === "openhands") {
+        await ensureOpenHandsConversation();
+        checkOpenHands();
+        renderOpenHands();
+      }
     });
   });
 
@@ -4080,6 +4120,7 @@ function renderConversationPopover(conversation) {
       <div><dt>Workspace</dt><dd>${escapeHtml(workspace)}</dd></div>
       <div><dt>GitHub</dt><dd>${escapeHtml(github)}</dd></div>
       <div><dt>OpenHands</dt><dd>${escapeHtml(openhands)}</dd></div>
+      ${conversation.openhandsUrl ? `<div><dt>Execução</dt><dd><a href="${escapeHtml(conversation.openhandsUrl)}" target="_blank" rel="noreferrer noopener">Abrir conversa no OpenHands</a></dd></div>` : ""}
       ${conversation.ticketId ? `<div><dt>Ticket</dt><dd>#${conversation.ticketId} · ${escapeHtml(conversation.ticketTitle || "")}</dd></div>` : ""}
       ${conversation.prUrl ? `<div><dt>PR</dt><dd><a href="${escapeHtml(conversation.prUrl)}" target="_blank" rel="noreferrer noopener">${escapeHtml(conversation.prUrl)}</a></dd></div>` : ""}
     </dl>

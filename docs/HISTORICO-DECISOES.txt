@@ -684,3 +684,21 @@ alto valor.
 
 48.3 Foram criadas skills locais em .agents/skills para descoberta de produto,
 refatoração, arquitetura limpa, código limpo e revisão.
+
+
+49. 2026-12-05 20:05, CONVERSA DO FRED VINCULADA AO OPENHANDS
+
+49.1 Cada conversa pode guardar openhands_conversation_id, openhands_url e a
+última atualização.
+
+49.2 A aba OpenHands cria ou reutiliza o vínculo da conversa com o histórico e o
+workspace ativo; o iframe abre a conversa vinculada, não a home.
+
+49.3 Pedidos acionáveis decididos pelo PM são repassados ao OpenHands; um bridge
+faz polling do resultado e grava a resposta final na conversa do Fred.
+
+49.4 O workspace ativo é montado no OpenHands no mesmo caminho do host; o
+trabalho ocorre no clone real do Fred, não em /projects.
+
+49.5 O OpenHands recebe o grupo do workspace e o diretório fica gravável pelo
+grupo.

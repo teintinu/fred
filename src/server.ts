@@ -29,6 +29,8 @@ import { configSummary, guideFor, keyForProvider, parseConfigIntent } from "./co
 import { AGENT_ROLES, detectAgentRole } from "./roles";
 import { detectConversationKind, isCommandLike } from "./conversation-kind";
 import { buildWorkspaceContext, needsWorkspaceContext } from "./workspace-context";
+import { OpenHandsBridge } from "./openhands-bridge";
+import { shouldDelegateToOpenHands } from "./openhands-delegation";
 import { listMetrics, loadDiff } from "./workspace";
 import {
   buildCatalog,
@@ -69,6 +71,7 @@ export interface AppContext {
   workspaces: WorkspaceService;
   laya: LayaService;
   openhands: OpenHandsService;
+  openhandsBridge: OpenHandsBridge;
   throttle: LoginThrottle;
 }
 
@@ -1777,6 +1780,64 @@ export function createApp(ctx: AppContext) {
       return json({ conversation, conversations: ctx.store.listConversations(workspace.id) }, 201, headers);
     }
 
+    const conversationOpenHandsMatch = pathname.match(/^\/api\/conversations\/(\d+)\/openhands$/);
+    if (conversationOpenHandsMatch && method === "POST") {
+      const conversation = ctx.store.getConversation(
+        Number.parseInt(conversationOpenHandsMatch[1]!, 10),
+      );
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      if (conversation.openhandsUrl) {
+        return json(
+          { id: conversation.openhandsConversationId, url: conversation.openhandsUrl, reused: true },
+          200,
+          headers,
+        );
+      }
+      if (!ctx.openhands.enabled) {
+        return json({ code: "NOT_CONFIGURED", error: "OpenHands sem URL ou chave de sessão." }, 409, headers);
+      }
+      const active = ctx.workspaces.active();
+      if (!active) return json({ code: "NO_WORKSPACE", error: "Selecione um workspace." }, 409, headers);
+      const workspacePath = ctx.workspaces.activeRoot();
+      const history = ctx.store.listConversationMessages(30, conversation.id);
+      const context = buildWorkspaceContext(
+        workspacePath,
+        history.map((message) => ({ role: message.role, content: message.content })),
+      );
+      const brief = [
+        `Você é o agente de execução do Fred para a conversa "${conversation.title}".`,
+        `Workspace ativo: ${workspacePath} · branch ${active.branch || "padrão"}.`,
+        "Esta conversa é o contexto compartilhado com o PO. Leia o histórico, a documentação, as skills e o workspace abaixo.",
+        "Aguarde a tarefa que o Fred enviará; não execute nada até receber uma instrução de execução.",
+        context,
+      ].join("\n\n");
+      try {
+        const created = await ctx.openhands.createConversation(
+          brief,
+          activeProviders(ctx).llm,
+          workspacePath,
+          false,
+        );
+        ctx.store.updateConversation(conversation.id, {
+          openhandsConversationId: created.id,
+          openhandsUrl: created.url,
+          openhandsUpdatedAt: new Date().toISOString(),
+        });
+        ctx.store.addEvent(
+          "openhands",
+          "Conversa vinculada ao OpenHands",
+          `${conversation.title}: ${created.url}`,
+        );
+        broadcastLive(["conversations"], { conversationId: conversation.id });
+        return json({ ...created, reused: false }, 201, headers);
+      } catch (error) {
+        if (error instanceof OpenHandsError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "OPENHANDS_LINK_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
     const conversationMatch = pathname.match(/^\/api\/conversations\/(\d+)$/);
     if (conversationMatch && method === "GET") {
       const conversation = ctx.store.getConversation(Number.parseInt(conversationMatch[1]!, 10));
@@ -2576,6 +2637,50 @@ export function createApp(ctx: AppContext) {
           }
         }
       }
+      const linked = Boolean(conversation?.openhandsConversationId);
+      if (
+        conversation &&
+        ctx.openhands.enabled &&
+        activeWorkspace &&
+        shouldDelegateToOpenHands({
+          text,
+          kind: conversation.kind,
+          outcomeIntent: outcome.intent,
+          linked,
+        })
+      ) {
+        const workspacePath = ctx.workspaces.activeRoot();
+        const brief = [
+          "Você é o agente de execução do Fred. O PM Fred já analisou o pedido; sua função é executar no workspace.",
+          `Workspace ativo: ${workspacePath} · branch ${activeWorkspace.branch || "padrão"}.`,
+          `Pedido do PO: ${text}`,
+          `Decisão/plano do PM Fred:\n${outcome.reply}`,
+          "Execute a tarefa no workspace. Preserve comportamento, rode os testes e o build aplicáveis, não faça merge, deploy, tag ou push sem pedido explícito do PO.",
+          "Ao terminar, responda com o que mudou, evidências de teste e pendências.",
+        ].join("\n\n");
+        try {
+          const delegated = await ctx.openhandsBridge.delegate(
+            conversation.id,
+            brief,
+            workspacePath,
+          );
+          outcome = {
+            ...outcome,
+            intent: "openhands.delegated",
+            source: "openhands",
+            delegated: true,
+            openhandsUrl: delegated.url,
+            reply: `${outcome.reply}\n\nEnviei a execução ao OpenHands: ${delegated.url}. O resultado aparecerá nesta conversa.`,
+            speech: `${outcome.speech} Enviei a execução ao OpenHands.`,
+          };
+        } catch (error) {
+          outcome = {
+            ...outcome,
+            delegationError: (error as Error).message,
+            reply: `${outcome.reply}\n\nNão consegui enviar ao OpenHands: ${(error as Error).message}`,
+          };
+        }
+      }
       if (!["help", "greeting", "empty"].includes(outcome.intent)) {
         ctx.store.addEvent(
           "voice",
@@ -2732,6 +2837,10 @@ export function startServer(baseConfig: AppConfig): {
   const workspaces = new WorkspaceService(store, config);
   const laya = new LayaService(config);
   const openhands = new OpenHandsService(config);
+  const openhandsBridge = new OpenHandsBridge(store, openhands, {
+    broadcast: (areas, payload) => broadcastLive(areas, payload),
+    addEvent: (kind, title, detail) => store.addEvent(kind, title, detail),
+  });
   const ctx: AppContext = {
     config,
     baseConfig,
@@ -2743,6 +2852,7 @@ export function startServer(baseConfig: AppConfig): {
     workspaces,
     laya,
     openhands,
+    openhandsBridge,
     throttle: new LoginThrottle(),
   };
   const handler = createApp(ctx);

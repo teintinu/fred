@@ -204,8 +204,14 @@ c) A instância OpenHands roda na teintinu-net em openhands.teintinu.com/canvas,
 d) O Fred cria conversas no OpenHands por POST /api/openhands/conversation,
    com a chave de sessão e o LLM ativo do Fred no servidor. O comando
    "mande para o OpenHands: ..." e o formulário da aba usam essa rota.
+e) Cada conversa do Fred pode ser vinculada a uma conversa do OpenHands. Ao abrir
+   a aba OpenHands, o Fred cria ou reutiliza o vínculo com o histórico e o
+   workspace ativo. Pedidos acionáveis são decididos pelo PM e repassados ao
+   OpenHands; o resultado volta para a conversa do Fred.
 f) Sem serviço encontrado, o runtime local permanece e o Fred informa que o
    OpenHands não está configurado.
+g) O workspace ativo é montado no OpenHands no mesmo caminho do host e a
+   conversa usa esse caminho, não /projects.
 
 3.16 Brainstorm como conversa.
 

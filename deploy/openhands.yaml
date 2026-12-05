@@ -47,6 +47,7 @@ spec:
         runAsUser: 10001
         runAsGroup: 10001
         fsGroup: 10001
+        supplementalGroups: [1000]
       containers:
         - name: openhands
           image: openhands-canvas:latest
@@ -73,6 +74,8 @@ spec:
               mountPath: /home/openhands/.openhands
             - name: projects
               mountPath: /projects
+            - name: fred-workspaces
+              mountPath: /srv/fred/data/workspaces
           resources:
             requests:
               cpu: 500m
@@ -106,6 +109,10 @@ spec:
         - name: projects
           hostPath:
             path: /srv/openhands/projects
+            type: DirectoryOrCreate
+        - name: fred-workspaces
+          hostPath:
+            path: /srv/fred/data/workspaces
             type: DirectoryOrCreate
 ---
 apiVersion: v1
