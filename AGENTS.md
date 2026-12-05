@@ -352,6 +352,18 @@ f) O DeepSeek Harness é avaliado como cérebro/planejador alternativo, atrás d
    mesma porta de execução; não substitui o OpenHands nesta fase.
 g) Qualidade do agente é a prioridade; custo é a segunda.
 
+3.33 Tarefas delegadas.
+
+a) O PM pode dividir um pedido amplo em até quatro tarefas independentes.
+b) Cada tarefa vira um registro em agent_jobs, um worktree isolado e uma
+   conversa interna do OpenHands; a conversa principal acompanha.
+c) O agente executa sem conversa com o PO e devolve o resultado para a conversa
+   principal.
+d) O worktree fica em DATA_DIR/workspaces/<workspace>/worktrees/job-<id> e a
+   branch em agent/job-<id>-<titulo>.
+e) O status vai de queued para running e termina em done ou error.
+f) O OpenHands pode criar PR, mas não aprova, faz merge, cria tag ou faz deploy.
+
 3.31 Análise do workspace pelo PM.
 
 a) Em brainstorm, refactor, arquitetura, documentação, skills, bug ou análise,
@@ -443,6 +455,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   | + 14-configuracao-assistida.txt Configuração por LLM e JSON dinâmico
   | + 15-conversas-por-workspace.txt Conversas, status e remoção
   | + 16-papeis-dos-agentes.txt Papéis, avatares e tooltips
+  | + 17-tarefas-delegadas.txt Tarefas paralelas, worktrees e agent_jobs
   + rascunhos/                     Material legado, leitura só sob pedido
   + src/
   | + config.ts                    Leitura de ambiente e defaults

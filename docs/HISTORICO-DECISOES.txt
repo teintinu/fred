@@ -726,3 +726,18 @@ arquitetura ou protótipo descartável.
 porta de execução. O OpenHands continua como executor nesta fase.
 
 50.7 Qualidade do agente vem antes de custo.
+
+
+51. 2026-12-05 21:20, TAREFAS DELEGADAS EM PARALELO
+
+51.1 O PM pode decompor um pedido em até quatro tarefas independentes e
+executá-las sem conversa individual com o PO.
+
+51.2 Cada tarefa tem registro em agent_jobs, worktree em
+DATA_DIR/workspaces/<workspace>/worktrees/job-<id>, branch
+agent/job-<id>-<titulo> e conversa interna do OpenHands.
+
+51.3 O resultado de cada tarefa retorna como mensagem na conversa principal; ao
+final, o Fred resume e volta ao estado ocioso.
+
+51.4 O popover mostra o total de execuções e quantas estão em andamento.

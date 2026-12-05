@@ -152,7 +152,11 @@ OpenHands, com o histórico de projeto e o workspace ativo. O PO não abre o
 OpenHands: pedidos acionáveis são decididos pelo PM, repassados ao executor e o
 resultado volta para a conversa.
 
-2.35 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.35 O PM pode dividir um pedido amplo em até quatro tarefas paralelas. Cada
+tarefa usa um worktree isolado, uma branch própria e uma conversa interna do
+OpenHands; o resultado volta para a conversa principal.
+
+2.36 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa
