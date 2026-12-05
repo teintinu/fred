@@ -52,8 +52,9 @@ a) Modo voz em cascata: microfone aberto apenas enquanto o PO segura o botão;
    STT transcreve, o LLM pensa e o TTS fala. O botão Parar interrompe fala,
    raciocínio e gravação. Palco visual abre sob demanda para diff, gráfico,
    kanban, protótipo, anexos, tópicos, workspaces e ajustes.
-b) Modo texto: interface completa com conversa, árvore de projetos, atividade e
-   aba com a interface do OpenHands quando houver runtime configurado.
+b) Modo texto: interface completa com conversa, árvore de projetos, atividade,
+   configurações e aba com a interface do OpenHands quando houver runtime
+   configurado.
 
 2.3 O que o Fred não é:
 
@@ -168,7 +169,31 @@ c) O assistente replanejar uso de llms pesquisa o catálogo público do
    só grava depois da aprovação do PO.
 d) O assistente não envia token, chave ou configuração secreta ao LLM.
 
-3.13 Notificações de tarefa.
+3.13 Configurações e alternância de modo.
+
+a) O botão de configurações aparece apenas no modo texto. Um comando de voz que
+   peça ajustes muda para o modo texto e só então abre o configurador.
+b) O botão de alternância de modo é apenas um ícone, com rótulo acessível.
+c) O modo voz trabalha com um workspace ativo por vez. O comando "usar workspace
+   nome", "alternar workspace" ou "qual workspace está ativo" troca ou informa.
+
+3.14 Laya para escolhas simples.
+
+a) Laya é um decisor HTTP externo, opcional. O Fred usa /v1/systemone para
+   escolher workspace ambíguo e classificar intenção simples.
+b) Sem LAYA_URL, ou se o Laya não responder, o Fred usa as regras locais.
+c) O Fred nunca envia chave de LLM ao Laya; envia apenas o pedido e as opções.
+
+3.15 OpenHands automático.
+
+a) Se FRED_OPENHANDS_URL estiver definida, o runtime OpenHands é selecionado
+   automaticamente.
+b) Na inicialização em produção, o Fred sonda candidatos conhecidos de OpenHands
+   e grava a URL se encontrar um serviço saudável.
+c) Sem serviço encontrado, o runtime local permanece e o Fred informa que o
+   OpenHands não está configurado.
+
+3.16 Notificações de tarefa.
 
 a) Tarefa concluída ou bloqueada gera evento no SSE /api/notifications.
 b) O PWA usa a notificação do sistema quando o PO autoriza. No celular, a
@@ -275,8 +300,9 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 /api/voice/stt, /api/voice/tts, /api/voice/session, /api/diff, /api/metrics,
 /api/command, /api/features/:id/priority, /api/versions, /api/deploy/promote,
 /api/events, /api/openhands/status, /api/llm-schedule,
-/api/llm-schedule/suggest, /api/llm-schedule/prices, /api/notifications,
-/api/tasks, /api/tasks/:id/status, /api/tasks/:id (DELETE).
+/api/llm-schedule/suggest, /api/llm-schedule/prices, /api/laya/test,
+/api/notifications, /api/tasks, /api/tasks/:id/status,
+/api/tasks/:id (DELETE).
 
 6.4 Toda resposta de erro usa JSON com code, error e, quando aplicável,
 recovery. Nunca devolva pilha de erro ao cliente.

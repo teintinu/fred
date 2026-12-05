@@ -63,6 +63,11 @@ export const SETTINGS_SECTIONS: SettingSection[] = [
     summary: "Programação por faixa de horário, preços de referência e JSON de provedores. Nenhum token é enviado ao LLM.",
   },
   {
+    id: "laya",
+    title: "Laya",
+    summary: "Classificador local para escolhas simples, como workspace ativo e intenção do comando. Sem URL, o Fred usa regras locais.",
+  },
+  {
     id: "teintinu",
     title: "teintinu-net",
     summary:
@@ -165,6 +170,23 @@ export const SETTINGS_FIELDS: SettingField[] = [
     placeholder: '{"deepseek":{"apiKey":"...","baseUrl":"...","model":"..."}}',
     help: "Opcional. Substitui os campos por fornecedor. O conteúdo é cifrado e nunca vai para o LLM.",
     tokenHint: "JSON de chaves por provedor. Use os links dos campos individuais de cada token; este campo é opcional e não é enviado ao LLM.",
+  },
+  {
+    key: "LAYA_URL",
+    label: "URL do Laya",
+    section: "laya",
+    type: "url",
+    placeholder: "http://laya-serve:8000",
+    help: "Endpoint do laya-serve. O Fred usa /v1/systemone para escolhas simples; sem resposta, cai nas regras locais.",
+  },
+  {
+    key: "LAYA_API_KEY",
+    label: "Chave do Laya",
+    section: "laya",
+    type: "password",
+    secret: true,
+    tokenUrl: "https://github.com/nandhakishorm/laya",
+    tokenHint: "Use a chave definida em LAYA_API_KEY no servidor Laya. O Fred só envia a escolha e as opções, nunca tokens de LLM.",
   },
   { key: "OPENAI_STT_MODEL", label: "Modelo STT OpenAI", section: "voz-provedores", type: "text" },
   { key: "OPENAI_TTS_MODEL", label: "Modelo TTS OpenAI", section: "voz-provedores", type: "text" },
@@ -275,6 +297,11 @@ export function applySettings(base: AppConfig, values: Record<string, string>): 
       ? ""
       : pick(values, "FRED_TEINTINU_TOKEN", config.teintinu.token);
 
+  config.laya.url = pick(values, "LAYA_URL", config.laya.url);
+  config.laya.apiKey =
+    values.LAYA_API_KEY === "__clear__"
+      ? ""
+      : pick(values, "LAYA_API_KEY", config.laya.apiKey);
   setLlm(config.llm.deepseek, values, "DEEPSEEK");
   setLlm(config.llm.openai, values, "OPENAI");
   setLlm(config.llm.gemini, values, "GEMINI");
@@ -405,6 +432,8 @@ export class SettingsService {
         return config.workspaceRoot;
       case "LLM_SCHEDULE_JSON":
         return config.llmScheduleJson;
+      case "LAYA_URL":
+        return config.laya.url;
       case "DEEPSEEK_BASE_URL":
         return config.llm.deepseek.baseUrl;
       case "DEEPSEEK_MODEL":
@@ -482,6 +511,8 @@ export class SettingsService {
           this.values.LLM_PROVIDER_KEYS_JSON !== "__clear__"
           ? "configurado"
           : "";
+      case "LAYA_API_KEY":
+        return config.laya.apiKey;
       default:
         return "";
     }

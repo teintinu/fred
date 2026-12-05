@@ -230,7 +230,7 @@ a {
   position: relative;
   height: 100%;
   display: grid;
-  grid-template-rows: 1fr auto auto auto;
+  grid-template-rows: 1fr auto auto auto auto;
   place-items: center;
   padding: 24px 20px 28px;
   overflow: hidden;
@@ -2252,4 +2252,20 @@ body.canvas-open .toast {
 .task-create .btn {
   min-height: 34px;
   font-size: 10.5px;
+}
+
+body[data-mode="voice"] #open-settings {
+  display: none;
+}
+
+.voice-workspace {
+  margin: -6px 0 0;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.voice-workspace:empty {
+  display: none;
 }

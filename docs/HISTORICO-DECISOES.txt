@@ -390,3 +390,30 @@ sincronizado e diff Git.
 27.6 Permanecem declarados: notificação com o PWA totalmente fechado exige Web
 Push/VAPID; OpenHands é externo; ingestão GitHub e sync teintinu-net continuam
 backlog.
+
+
+28. 2026-12-05 08:55, MODO TEXTO PARA CONFIGURAÇÃO, LAYA E OPENHANDS AUTOMÁTICOS
+
+28.1 O botão de configurações passou a existir apenas no modo texto. O botão de
+alternância de modo ficou só com ícone. Comandos de voz que pedem ajustes,
+workspaces ou assistente de LLMs mudam para o modo texto antes de abrir o canvas.
+
+28.2 O modo voz opera um workspace ativo por vez e ganhou os comandos usar
+workspace nome, alternar workspace e qual workspace está ativo. O workspace
+ativo aparece sob o status.
+
+28.3 Laya foi integrado por HTTP em /v1/systemone como decisor opcional para
+workspace ambíguo e intenção simples. O Fred cai nas regras locais sem URL ou
+sem resposta; nenhum token de LLM é enviado ao Laya.
+
+28.4 O Fred tenta descobrir automaticamente um laya-serve em laya-serve:8000 e
+laya:8000 em produção.
+
+28.5 O OpenHands passa a ser selecionado automaticamente quando
+FRED_OPENHANDS_URL existe. Na inicialização, o Fred sonda openhands:3000,
+openhands-serve:3000 e openhands.teintinu.com; sem serviço, o runtime local
+continua.
+
+28.6 Não havia instância de Laya nem de OpenHands no cluster no momento do
+deploy. As integrações estão prontas para os serviços, mas o fallback local é o
+que responde enquanto eles não existirem.

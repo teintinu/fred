@@ -19,7 +19,8 @@ import type { TaskStatus } from "./store";
 import { LLM_PRICES, parseSchedule, researchPrices, resolveSchedule, suggestSchedule } from "./llm-schedule";
 import { cascadeCatalog, synthesize, transcribe, voiceRuntimeConfig, VoiceProviderError } from "./voice";
 import { trimWavSilence } from "./audio";
-import { handleCommand } from "./router";
+import { handleCommand, normalize as normalizeCommand, type CommandResult } from "./router";
+import { LayaService } from "./laya";
 import { listMetrics, loadDiff } from "./workspace";
 import {
   buildCatalog,
@@ -58,6 +59,7 @@ export interface AppContext {
   attachments: AttachmentService;
   prototypes: PrototypeService;
   workspaces: WorkspaceService;
+  laya: LayaService;
   throttle: LoginThrottle;
 }
 
@@ -192,6 +194,113 @@ function llmScheduleState(
 function applyConfiguration(ctx: AppContext): void {
   ctx.config = ctx.settings.apply();
   ctx.catalog = buildCatalog(ctx.config);
+  ctx.laya.configure(ctx.config);
+  if (ctx.config.openhandsUrl && !ctx.store.getSetting("provider.runtime")) {
+    ctx.store.setSetting("provider.runtime", "openhands");
+  }
+}
+
+const LAYA_INTENTS: Record<string, string> = {
+  diff: "mostre o diff",
+  kanban: "abra o kanban de features",
+  chart: "abrir gráficos",
+  prototype: "abrir protótipos",
+  workspace: "alternar workspace",
+  settings: "abrir ajustes",
+  install: "instalar o aplicativo",
+  help: "ajuda",
+  mode_text: "mudar para modo texto",
+  mode_voice: "mudar para modo voz",
+};
+
+function workspaceCommand(text: string): { kind: "switch" | "cycle" | "current"; query: string } | null {
+  const normalized = normalizeCommand(text).replace(/[.!?]+$/g, "").trim();
+  if (
+    /^(qual|que)\s+(e\s+)?(o\s+)?workspace\s+(esta\s+)?(atual|ativo)$/.test(normalized) ||
+    normalized === "workspace atual"
+  ) {
+    return { kind: "current", query: "" };
+  }
+  if (/^(alternar|trocar|mudar|proximo|proxima)\s+(de\s+|entre\s+)?workspaces?$/.test(normalized)) {
+    return { kind: "cycle", query: "" };
+  }
+  const match =
+    normalized.match(/^(?:usar|ativar|selecionar|trocar|mudar|ir)\s+(?:para\s+|pro\s+|pra\s+)?(?:o\s+)?workspace\s+(.+)$/) ??
+    normalized.match(/^workspace\s+(.+)$/);
+  if (match?.[1]) return { kind: "switch", query: match[1].trim() };
+  return null;
+}
+
+async function handleWorkspaceCommand(ctx: AppContext, text: string): Promise<CommandResult | null> {
+  const command = workspaceCommand(text);
+  if (!command) return null;
+  const workspaces = ctx.workspaces.list();
+  if (workspaces.length === 0) {
+    return {
+      intent: "workspace.none",
+      reply: "Nenhum workspace cadastrado. Abra o configurador no modo texto para criar um.",
+      speech: "Nenhum workspace cadastrado.",
+      actions: [],
+      source: "rules",
+    };
+  }
+  const active = ctx.workspaces.active();
+  if (command.kind === "current") {
+    return {
+      intent: "workspace.current",
+      reply: active
+        ? `Workspace ativo: ${active.name}, branch ${active.branch || "padrão"}, raiz ${active.rootUrl}.`
+        : "Nenhum workspace está ativo.",
+      speech: active ? `Workspace ativo: ${active.name}.` : "Nenhum workspace ativo.",
+      actions: [],
+      source: "rules",
+    };
+  }
+  if (command.kind === "cycle") {
+    const index = active ? workspaces.findIndex((workspace) => workspace.id === active.id) : -1;
+    const next = workspaces[(index + 1 + workspaces.length) % workspaces.length]!;
+    ctx.workspaces.setActive(next.id);
+    return {
+      intent: "workspace.cycle",
+      reply: `Workspace ativo: ${next.name}.`,
+      speech: `Workspace ativo: ${next.name}.`,
+      actions: [{ type: "refresh_state" }],
+      source: "rules",
+    };
+  }
+
+  const needle = normalizeCommand(command.query);
+  const exact = workspaces.find(
+    (workspace) => normalizeCommand(workspace.name) === needle || normalizeCommand(workspace.rootUrl) === needle,
+  );
+  const partial = workspaces.filter(
+    (workspace) => normalizeCommand(workspace.name).includes(needle) || normalizeCommand(workspace.rootUrl).includes(needle),
+  );
+  let target = exact ?? (partial.length === 1 ? partial[0]! : null);
+  let source: "rules" | "laya" = "rules";
+  if (!target && partial.length > 1 && ctx.laya.enabled) {
+    target = await ctx.laya.chooseWorkspace(text, partial);
+    if (target) source = "laya";
+  }
+  if (!target) {
+    const names = workspaces.map((workspace) => workspace.name).join("; ");
+    return {
+      intent: "workspace.ambiguous",
+      reply: `Não encontrei um workspace único para "${command.query}". Disponíveis: ${names}.`,
+      speech: "Não encontrei esse workspace.",
+      actions: [],
+      source: "rules",
+    };
+  }
+  ctx.workspaces.setActive(target.id);
+  ctx.store.addEvent("workspace", `Workspace ativo: ${target.name}`, "Trocado por comando.");
+  return {
+    intent: "workspace.switch",
+    reply: `Workspace ativo: ${target.name}.`,
+    speech: `Workspace ativo: ${target.name}.`,
+    actions: [{ type: "refresh_state" }],
+    source,
+  };
 }
 
 async function readJson(request: Request): Promise<Record<string, unknown>> {
@@ -584,6 +693,11 @@ export function createApp(ctx: AppContext) {
       return json({ task, tasks: ctx.store.listTasks() }, 200, headers);
     }
 
+    if (pathname === "/api/laya/test" && method === "POST") {
+      const health = await ctx.laya.health();
+      return json(health, health.ok ? 200 : 502, headers);
+    }
+
     if (pathname === "/api/llm-schedule/prices" && method === "GET") {
       const research = await researchPrices();
       return json(
@@ -660,6 +774,9 @@ export function createApp(ctx: AppContext) {
         changed = ctx.settings.save(values);
       } catch (error) {
         return json({ code: "INVALID_CONFIG", error: (error as Error).message }, 400, headers);
+      }
+      if (typeof values.FRED_OPENHANDS_URL === "string" && values.FRED_OPENHANDS_URL.trim()) {
+        ctx.store.setSetting("provider.runtime", "openhands");
       }
       applyConfiguration(ctx);
       return json(
@@ -977,12 +1094,59 @@ export function createApp(ctx: AppContext) {
             (candidate) => candidate.descriptor.available && candidate.descriptor.vision,
           ) ?? llm;
       }
-      const outcome = await handleCommand(text, {
+      const activeWorkspace = ctx.workspaces.active();
+      const commandDeps = {
         store: ctx.store,
         llm: llm?.descriptor.available ? llm : findProvider(ctx.catalog.llm, "offline"),
-        workspaceRoot: ctx.config.workspaceRoot,
+        workspaceRoot: ctx.workspaces.activeRoot(),
+        workspace: activeWorkspace
+          ? {
+              name: activeWorkspace.name,
+              branch: activeWorkspace.branch,
+              rootUrl: activeWorkspace.rootUrl,
+            }
+          : undefined,
         attachments: attachmentContext,
-      });
+      };
+      const workspaceOutcome = await handleWorkspaceCommand(ctx, text);
+      let outcome: CommandResult;
+      if (workspaceOutcome) {
+        outcome = workspaceOutcome;
+      } else {
+        const known = /\b(diff|kanban|grafico|graficos|prototipo|prototipos|workspace|ajuste|ajustes|configurador|instalar|modo|priorizar|prioridade|promover|versao|ajuda|help)\b/.test(
+          normalizeCommand(text),
+        );
+        const earlyLabel =
+          ctx.laya.enabled && text.length <= 140 && !known
+            ? await ctx.laya.classifyIntent(text)
+            : null;
+        if (earlyLabel && earlyLabel !== "chat" && LAYA_INTENTS[earlyLabel]) {
+          const phrase = LAYA_INTENTS[earlyLabel]!;
+          const routed =
+            earlyLabel === "workspace"
+              ? await handleWorkspaceCommand(ctx, phrase)
+              : await handleCommand(phrase, commandDeps);
+          outcome =
+            !routed || routed.intent === "llm.fallback"
+              ? await handleCommand(text, commandDeps)
+              : { ...routed, intent: `laya.${routed.intent}`, source: "laya" };
+        } else {
+          outcome = await handleCommand(text, commandDeps);
+          if (outcome.intent === "llm.fallback" && ctx.laya.enabled) {
+            const label = await ctx.laya.classifyIntent(text);
+            const phrase = label ? LAYA_INTENTS[label] : undefined;
+            if (label && label !== "chat" && phrase) {
+              const retry =
+                label === "workspace"
+                  ? await handleWorkspaceCommand(ctx, phrase)
+                  : await handleCommand(phrase, commandDeps);
+              if (retry && retry.intent !== "llm.fallback") {
+                outcome = { ...retry, intent: `laya.${retry.intent}`, source: "laya" };
+              }
+            }
+          }
+        }
+      }
       if (!["help", "greeting", "empty"].includes(outcome.intent)) {
         ctx.store.addEvent(
           "voice",
@@ -1074,6 +1238,56 @@ export function createApp(ctx: AppContext) {
   };
 }
 
+async function probe(url: string, path = "/health"): Promise<boolean> {
+  try {
+    const response = await fetch(`${url.replace(/\/+$/, "")}${path}`, {
+      signal: AbortSignal.timeout(1_500),
+      headers: { accept: "application/json" },
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function discoverOpenHands(ctx: AppContext): Promise<void> {
+  if (ctx.config.openhandsUrl) return;
+  const candidates = [
+    "http://openhands:3000",
+    "http://openhands-serve:3000",
+    "http://openhands.openhands.svc.cluster.local:3000",
+    "https://openhands.teintinu.com",
+  ];
+  for (const candidate of candidates) {
+    if (!(await probe(candidate))) continue;
+    try {
+      ctx.settings.save({ FRED_OPENHANDS_URL: candidate });
+      applyConfiguration(ctx);
+      ctx.store.setSetting("provider.runtime", "openhands");
+      ctx.store.addEvent("config", "OpenHands configurado automaticamente", candidate);
+      return;
+    } catch {
+      // segue para o próximo candidato
+    }
+  }
+}
+
+async function discoverLaya(ctx: AppContext): Promise<void> {
+  if (ctx.config.laya.url) return;
+  const candidates = ["http://laya-serve:8000", "http://laya:8000"];
+  for (const candidate of candidates) {
+    if (!(await probe(candidate))) continue;
+    try {
+      ctx.settings.save({ LAYA_URL: candidate });
+      applyConfiguration(ctx);
+      ctx.store.addEvent("config", "Laya configurado automaticamente", candidate);
+      return;
+    } catch {
+      // segue para o próximo candidato
+    }
+  }
+}
+
 export function startServer(baseConfig: AppConfig): {
   server: ReturnType<typeof Bun.serve>;
   store: Store;
@@ -1085,6 +1299,7 @@ export function startServer(baseConfig: AppConfig): {
   const attachments = new AttachmentService(store, config);
   const prototypes = new PrototypeService(store, config.dataDir);
   const workspaces = new WorkspaceService(store, config);
+  const laya = new LayaService(config);
   const ctx: AppContext = {
     config,
     baseConfig,
@@ -1094,6 +1309,7 @@ export function startServer(baseConfig: AppConfig): {
     attachments,
     prototypes,
     workspaces,
+    laya,
     throttle: new LoginThrottle(),
   };
   const handler = createApp(ctx);
@@ -1107,6 +1323,14 @@ export function startServer(baseConfig: AppConfig): {
       return json({ code: "INTERNAL", error: "Erro interno." }, 500);
     },
   });
+
+  if (config.openhandsUrl) {
+    store.setSetting("provider.runtime", "openhands");
+  }
+  if (config.env === "production") {
+    void discoverOpenHands(ctx);
+    void discoverLaya(ctx);
+  }
 
   return { server, store };
 }

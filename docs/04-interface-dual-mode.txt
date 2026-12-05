@@ -18,9 +18,9 @@ estado ou histórico.
 
 2.4 O texto nunca é cidadão de segunda classe. Tudo que a voz faz, o texto faz.
 
-2.5 A barra superior mostra a marca, o botão de alternância de modo e o botão
-de configuração. Ela não exibe modo, provedor nem instalação; esses estados
-vivem no palco e no configurador.
+2.5 A barra superior mostra a marca, um botão de alternância de modo apenas com
+ícone e, somente no modo texto, o botão de configuração. Ela não exibe modo,
+provedor nem instalação.
 
 2.6 Nada de jargão na voz. A resposta falada usa frases curtas em português.
 
@@ -76,7 +76,9 @@ experimento no configurador.
 3.6 Se o microfone for negado ou o navegador não tiver reconhecimento, o Fred
 abre o painel de escrita. Não há botão Digitar na tela de voz.
 
-3.7 A tela de voz não tem comandos rápidos. O PO fala ou usa o modo texto.
+3.7 A tela de voz não tem comandos rápidos nem botão de configuração. O PO fala
+ou usa o modo texto. O workspace ativo aparece em uma linha discreta sob o
+status.
 
 3.8 Se o reconhecimento de voz não existir no navegador, o Fred avisa e abre o
 painel de escrita. O modo texto continua funcionando.
@@ -369,7 +371,8 @@ preços pesquisados no catálogo público do OpenRouter, a origem da consulta e 
 JSON da sugestão.
 
 19.3 O PO pode gerar outra sugestão, editar o JSON, aprovar e salvar ou
-desativar a programação.
+desativar a programação. Se o Laya estiver configurado, o workspace ambíguo e a
+intenção simples passam por ele; sem Laya, valem as regras locais.
 
 19.4 O assistente não envia tokens ao LLM. O aviso aparece no topo do canvas.
 
@@ -386,3 +389,28 @@ estiver em segundo plano.
 20.4 Os cartões de tarefa têm Concluir, Bloquear e Remover. O formulário Nova
 tarefa cria uma tarefa real, sem seed. A ação atualiza o status e dispara a
 notificação.
+
+
+21. CONFIGURAÇÕES E MODO
+
+21.1 O botão de configuração não existe no modo voz. Ele só aparece no modo
+texto.
+
+21.2 O comando de voz de ajustes muda para o modo texto antes de abrir o
+configurador.
+
+21.3 O botão de alternância de modo é apenas um ícone de troca, com aria-label
+e title "Alternar para modo texto" ou "Alternar para modo voz".
+
+22. WORKSPACE ÚNICO NO MODO VOZ
+
+22.1 O modo voz opera o workspace ativo. O nome aparece sob o status.
+
+22.2 "usar workspace nome" troca o ativo.
+
+22.3 "alternar workspace" passa para o próximo.
+
+22.4 "qual workspace está ativo" informa nome, branch e URL da raiz.
+
+22.5 Com mais de um workspace candidato, o Fred pode pedir a escolha ao Laya;
+sem Laya, usa correspondência exata ou parcial única.

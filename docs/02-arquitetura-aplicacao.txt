@@ -619,6 +619,10 @@ provedor em um único JSON cifrado. Ele sobrepõe os campos individuais.
 
 23.6 O estado inclui a faixa atual, o provedor escolhido e o motivo.
 
+23.7 Laya é opcional e externo. O Fred usa /v1/systemone para escolher workspace
+ambíguo e classificar intenção simples; sem URL ou sem resposta, usa as regras
+locais. O Laya recebe apenas o pedido e as opções, nunca chave de LLM.
+
 24. NOTIFICAÇÕES DE TAREFA
 
 24.1 POST /api/tasks/:id/status aceita blocked, todo, progress, review, testing
@@ -636,5 +640,23 @@ a atividade e o kanban continuam registrando.
 
 24.5 O botão Ativar notificações fica no configurador, seção Aplicativo.
 
+24.6 O modo voz opera o workspace ativo e aceita os comandos workspace.switch,
+workspace.cycle e workspace.current. O configurador só abre no modo texto.
+
 24.6 O kanban de tarefas permite criar uma tarefa real, concluir, bloquear e
 remover. A criação manual não é seed e desaparece quando o PO remove.
+
+
+25. LAYA E OPENHANDS AUTOMÁTICOS
+
+25.1 LAYA_URL e LAYA_API_KEY ficam no configurador. Em produção, o Fred sonda
+http://laya-serve:8000 e http://laya:8000 na inicialização e grava a URL se
+encontrar um serviço saudável.
+
+25.2 Se FRED_OPENHANDS_URL estiver definida, o runtime OpenHands é selecionado
+automaticamente. Em produção, o Fred sonda candidatos conhecidos de OpenHands e
+grava a URL se encontrar um serviço saudável. Sem serviço, permanece o runtime
+local.
+
+25.3 O comando de voz que abre ajustes, assistente de LLMs ou workspaces muda
+para o modo texto antes de abrir o canvas.

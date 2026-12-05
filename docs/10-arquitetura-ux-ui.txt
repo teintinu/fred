@@ -397,3 +397,19 @@ a tabela local e não envia tokens do PO ao LLM.
 título e um toque que abre o kanban.
 
 23.3 Sem permissão, o Fred explica o caminho e mantém o registro na atividade.
+
+
+24. MODO, CONFIGURAÇÃO E WORKSPACE
+
+24.1 O botão de configuração só existe no modo texto.
+
+24.2 O botão de modo é um ícone de troca, sem texto visível.
+
+24.3 A tela de voz mostra o workspace ativo em linha discreta e aceita comandos
+para trocar, alternar ou consultar.
+
+24.4 Laya é uma camada opcional de escolha: quando disponível, decide workspace
+ambíguo e intenção simples; quando não, as regras locais mantêm o fluxo.
+
+24.5 OpenHands é selecionado automaticamente quando a URL existe; a descoberta
+tenta serviços conhecidos, sem impedir o uso local quando não há instância.

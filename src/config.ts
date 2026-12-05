@@ -32,6 +32,7 @@ export interface AppConfig {
   sttProvider: string;
   ttsProvider: string;
   llmScheduleJson: string;
+  laya: { url: string; apiKey: string };
   teintinu: { url: string; token: string };
   voice: {
     geminiLiveModel: string;
@@ -118,6 +119,10 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     sttProvider: envString("FRED_STT_PROVIDER", "browser"),
     ttsProvider: envString("FRED_TTS_PROVIDER", "browser"),
     llmScheduleJson: envString("LLM_SCHEDULE_JSON"),
+    laya: {
+      url: envString("LAYA_URL"),
+      apiKey: envString("LAYA_API_KEY"),
+    },
     teintinu: {
       url: envString("FRED_TEINTINU_URL", "https://net.teintinu.com"),
       token: envString("FRED_TEINTINU_TOKEN"),

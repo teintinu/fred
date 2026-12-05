@@ -24,13 +24,14 @@ export interface CommandResult {
   reply: string;
   speech: string;
   actions: CommandAction[];
-  source: "rules" | "llm";
+  source: "rules" | "llm" | "laya";
 }
 
 export interface CommandDeps {
   store: Store;
   llm: LlmProvider | null;
   workspaceRoot: string;
+  workspace?: { name: string; branch: string; rootUrl: string };
   attachments?: AttachmentContext;
 }
 
@@ -91,6 +92,7 @@ const HELP_LINES = [
   "promover versão v0.4.0-beta.1 para beta ou produção",
   "instalar o aplicativo",
   "criar workspace",
+  "trocar para o workspace nome ou alternar workspace",
   "replanejar uso de llms",
   "ajustes ou configurações",
 ];
@@ -341,7 +343,7 @@ export async function handleCommand(input: string, deps: CommandDeps): Promise<C
         : "";
       const reply = await deps.llm.complete({
         system:
-          "Você é o Fred, copiloto de um PO de software. Responda em português do Brasil, em no máximo três frases, direto e sem inventar ações executadas. Se o pedido for visual, sugira os comandos: diff, kanban, gráfico, protótipo ou instalar. Se o assunto tiver vários tópicos, diga qual está tratando agora e proponha o próximo. Nunca prometa deploy sem aprovação explícita do PO. Considere os anexos fornecidos e cite o nome do arquivo quando usar o conteúdo.",
+          `Você é o Fred, copiloto de um PO de software. Responda em português do Brasil, em no máximo três frases, direto e sem inventar ações executadas. Se o pedido for visual, sugira os comandos: diff, kanban, gráfico, protótipo ou instalar. Se o assunto tiver vários tópicos, diga qual está tratando agora e proponha o próximo. Nunca prometa deploy sem aprovação explícita do PO. Considere os anexos fornecidos e cite o nome do arquivo quando usar o conteúdo. Workspace ativo: ${deps.workspace ? `${deps.workspace.name} (${deps.workspace.branch || "branch padrão"})` : "nenhum"}.`, 
         messages: [{ role: "user", content: `${input}${attachmentText}${videoText}` }],
         images: deps.attachments?.images,
       });

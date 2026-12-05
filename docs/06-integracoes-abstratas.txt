@@ -467,3 +467,30 @@ falhar, usa a tabela local. Não envia token do PO ao OpenRouter.
 
 21.4 A resolução por faixa só escolhe provedor disponível. Sem chave, o ativo
 continua valendo.
+
+
+22. LAYA
+
+22.1 Laya é Apache-2.0 e roda como serviço Python laya-serve. O Fred não
+embarca o runtime Python; fala HTTP em /v1/systemone.
+
+22.2 O Fred envia state e questions do tipo choice. O Laya devolve choice,
+probabilidades, prediction_set e route. O Fred só aceita choice com route auto e
+sem abstain; caso contrário usa a regra local.
+
+22.3 LAYA_URL e LAYA_API_KEY são configurados no configurador. Sem URL ou sem
+resposta em 2,5 segundos, a escolha local continua valendo.
+
+22.4 O Laya recebe apenas o comando e as opções. Nenhum token de LLM é enviado.
+
+23. OPENHANDS AUTOMÁTICO
+
+23.1 A URL do OpenHands é opcional. Quando existe, o runtime openhands é
+selecionado automaticamente.
+
+23.2 Na inicialização em produção, o Fred sonda http://openhands:3000,
+http://openhands-serve:3000 e https://openhands.teintinu.com. Se um responder,
+a URL é gravada no configurador.
+
+23.3 A integração continua sendo iframe e status por /health; a API de conversa
+do OpenHands permanece backlog.

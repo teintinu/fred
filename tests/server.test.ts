@@ -11,6 +11,7 @@ import { SettingsService } from "../src/settings";
 import { AttachmentService } from "../src/attachments";
 import { PrototypeService } from "../src/prototypes";
 import { WorkspaceService } from "../src/workspaces";
+import { LayaService } from "../src/laya";
 
 let dir = "";
 let store: Store;
@@ -41,6 +42,7 @@ beforeAll(async () => {
     attachments: new AttachmentService(store, effective),
     prototypes: new PrototypeService(store, effective.dataDir),
     workspaces: new WorkspaceService(store, effective),
+    laya: new LayaService(effective),
     throttle: new LoginThrottle(),
   });
   server = Bun.serve({
@@ -192,6 +194,26 @@ describe("servidor HTTP", () => {
     expect(invalid.status).toBe(400);
     const error = (await invalid.json()) as { code: string };
     expect(error.code).toBe("INVALID_URL");
+  });
+
+  test("comando de voz troca o workspace ativo", async () => {
+    store.addWorkspace({
+      name: "Workspace de teste",
+      rootUrl: "https://github.com/octocat/Hello-World.git",
+      branch: "master",
+      path: join(dir, "workspace-test"),
+      status: "ready",
+    });
+    const response = await fetch(`${base}/api/command`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ text: "usar workspace Workspace de teste" }),
+    });
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { intent: string; reply: string };
+    expect(payload.intent).toBe("workspace.switch");
+    expect(payload.reply).toContain("Workspace de teste");
+    expect(store.activeWorkspace()?.name).toBe("Workspace de teste");
   });
 
   test("programação de LLM inválida é recusada", async () => {

@@ -987,6 +987,7 @@ async function refreshState() {
   state.workspaces = data.workspaces ?? [];
   state.activeWorkspace = data.activeWorkspace ?? null;
   state.llmSchedule = data.llmSchedule ?? null;
+  updateVoiceWorkspace();
   state.chartId = data.metrics.some((metric) => metric.id === state.chartId) ? state.chartId : data.metrics[0]?.id ?? "coverage";
   renderSidebar();
   renderEvents();
@@ -1169,7 +1170,12 @@ function closeCanvasIf(type) {
   if (state.canvas === type) closeCanvas();
 }
 
+const TEXT_ONLY_CANVASES = new Set(["settings", "llm-schedule", "workspaces", "install"]);
+
 function openCanvas(type, payload = {}) {
+  if (state.mode === "voice" && TEXT_ONLY_CANVASES.has(type)) {
+    setMode("text", false);
+  }
   state.canvas = type;
   state.canvasPayload = payload ?? {};
   if (type === "settings") state.configView = null;
@@ -2300,7 +2306,7 @@ async function renderSettingsCanvas() {
     return;
   }
 
-  const sectionIds = tab === "voz" ? ["voz", "deepseek", "outros-modelos", "voz-provedores", "llm", "runtime"] : ["codigo", "teintinu", "workspace"];
+  const sectionIds = tab === "voz" ? ["voz", "deepseek", "outros-modelos", "voz-provedores", "llm", "laya", "runtime"] : ["codigo", "teintinu", "workspace"];
   const sections = view.sections
     .filter((section) => sectionIds.includes(section.id))
     .map((section) => {
@@ -2312,6 +2318,7 @@ async function renderSettingsCanvas() {
           ${fields.map((field) => configFieldHtml(field, view)).join("")}
           ${section.id === "workspace" ? `<button class="btn ghost" type="button" id="config-workspaces">Abrir workspaces</button>` : ""}
           ${section.id === "llm" ? `<button class="btn ghost" type="button" id="config-llm-schedule">Abrir assistente de LLMs</button>` : ""}
+          ${section.id === "laya" ? `<button class="btn ghost" type="button" id="config-laya-test">Testar Laya</button>` : ""}
         </section>
       `;
     })
@@ -2421,6 +2428,14 @@ async function renderSettingsCanvas() {
   $("#config-save-top")?.addEventListener("click", () => $("#config-save")?.click());
   $("#config-workspaces")?.addEventListener("click", () => openCanvas("workspaces"));
   $("#config-llm-schedule")?.addEventListener("click", () => openCanvas("llm-schedule"));
+  $("#config-laya-test")?.addEventListener("click", async () => {
+    try {
+      const result = await api("/api/laya/test", { method: "POST" });
+      toast(result.ok ? `Laya respondeu: ${result.detail}` : `Laya indisponível: ${result.detail}`);
+    } catch (error) {
+      toast(`Laya indisponível: ${error.message}`);
+    }
+  });
 
   $("#active-llm")?.addEventListener("change", async (event) => {
     try {
@@ -2728,13 +2743,25 @@ function renderWriteCanvas() {
 
 /* ------------------------------- modo texto ------------------------------ */
 
+function updateVoiceWorkspace() {
+  const label = $("#voice-workspace");
+  if (!label) return;
+  label.textContent = state.activeWorkspace
+    ? `workspace ativo: ${state.activeWorkspace.name}`
+    : "nenhum workspace ativo";
+}
+
 function setMode(mode, persist = true) {
   state.mode = mode === "text" ? "text" : "voice";
   document.body.dataset.mode = state.mode;
-  $("#mode-button").textContent = state.mode === "voice" ? "Modo texto" : "Modo voz";
+  const modeButton = $("#mode-button");
+  const modeLabel = state.mode === "voice" ? "Alternar para modo texto" : "Alternar para modo voz";
+  modeButton.setAttribute("aria-label", modeLabel);
+  modeButton.title = modeLabel;
   $("#stage-voice").classList.toggle("hidden", state.mode === "text");
   $("#stage-text").classList.toggle("hidden", state.mode === "voice");
   if (persist) safeStorageSet("fred.mode", state.mode);
+  updateVoiceWorkspace();
   if (state.mode === "text") {
     checkOpenHands();
     setTimeout(() => $("#prompt")?.focus(), 60);

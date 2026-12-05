@@ -63,7 +63,10 @@ catálogo público do OpenRouter, cai para a tabela local se a rede falhar, suge
 um JSON e só grava depois da aprovação. O servidor escolhe o provedor pela hora
 local.
 
-2.10 Ativar notificações de tarefa no configurador, seção Aplicativo. Tarefa
+2.10 Trocar de workspace por voz: "usar workspace nome", "alternar workspace" ou
+"qual workspace está ativo". O modo voz opera um workspace ativo por vez.
+
+2.11 Ativar notificações de tarefa no configurador, seção Aplicativo. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 
@@ -88,7 +91,13 @@ ainda não alimenta o kanban sozinha.
 3.5 O assistente de LLMs usa o catálogo público do OpenRouter com fallback para
 uma tabela local; confirme o preço no link antes de aprovar.
 
-3.6 A lista completa está em docs/09-backlog-e-riscos.txt.
+3.6 Laya é opcional: o Fred chama um laya-serve externo em /v1/systemone para
+escolhas simples e cai nas regras locais se não houver URL ou resposta.
+
+3.7 O OpenHands é externo. Se a URL existir, o runtime é selecionado
+automaticamente e o Fred sonda candidatos na inicialização.
+
+3.8 A lista completa está em docs/09-backlog-e-riscos.txt.
 
 4. STACK
 
