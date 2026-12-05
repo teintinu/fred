@@ -376,7 +376,8 @@ REGRAS:
 - Entreviste o PO apenas com pergunta de alto valor e no máximo uma pergunta por resposta; se não houver pergunta necessária, avance com um plano e uma decisão.
 - Não fale em "tópico 1", "tópico 2" nem numere assuntos; use nomes.
 - Se o PO já explicou o objetivo, não peça que ele repita o escopo.
-- Responda em até 1.200 caracteres, direto, sem listar comandos de canvas por padrão.
+- Comece dizendo em uma frase que está no workspace ativo e qual é a branch, e que já leu a documentação e as skills.
+- Responda em até 2.400 caracteres, direto, sem Markdown e sem listar comandos de canvas por padrão.
 - Considere o histórico recente e não repita perguntas já respondidas.
 - Nunca prometa deploy sem aprovação explícita do PO.`,
         messages: [
