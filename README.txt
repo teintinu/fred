@@ -97,7 +97,13 @@ as aprovações.
 
 2.20 Na entrada, o Fred pede a escolha do workspace quando há mais de um ou
 nenhum ativo. A voz aceita "usar workspace nome", "ativar workspace nome" e
-"escolher workspace". Tarefa
+"escolher workspace".
+
+2.21 O configurador é um assistente por LLM com JSON dinâmico. Ele explica a
+configuração, orienta a obter chaves e pesquisa custos por horário.
+
+2.22 O Laya é interno ao cluster; o configurador testa pelo servidor do Fred e
+oferece um proxy restrito, sem exigir acesso ao endereço interno. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

@@ -527,3 +527,21 @@ todas as mudanças aprovadas; diff parcial bloqueia.
 36.3 A entrada mostra o seletor de workspace quando não há ativo ou quando uma
 sessão nova encontra mais de um. A troca funciona por toque, texto e voz, e o
 Fred mantém um workspace ativo por vez.
+
+
+37. 2026-12-05 10:30, CONFIGURAÇÃO ASSISTIDA
+
+37.1 O configurador deixou de ter uma tela por campo. Passou a ter Assistente,
+JSON dinâmico, Aplicativo e Sessão.
+
+37.2 O assistente usa o LLM ativo para explicar e um interpretador de intenções
+para mudar modo de voz, provedores e modelos. Nunca envia chaves ao LLM e
+orienta a obter a chave quando falta.
+
+37.3 O JSON dinâmico mascara segredos com ***, ignora *** ao salvar e permite
+__clear__.
+
+37.4 A pesquisa de custos por horário foi ligada ao assistente.
+
+37.5 O Laya ficou interno e oculto do JSON. O configurador testa pelo servidor
+do Fred e /api/laya/proxy aceita somente /health e /v1/systemone.

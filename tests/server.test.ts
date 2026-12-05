@@ -321,6 +321,26 @@ describe("servidor HTTP", () => {
     expect(removed.status).toBe(200);
   });
 
+  test("JSON dinâmico mascara chaves e esconde Laya interno", async () => {
+    await fetch(`${base}/api/config`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ values: { DEEPSEEK_API_KEY: "test-dynamic-secret" } }),
+    });
+    const response = await fetch(`${base}/api/config/json`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { json: Record<string, string> };
+    expect(payload.json.DEEPSEEK_API_KEY).toBe("***");
+    expect(payload.json.LAYA_URL).toBeUndefined();
+    expect(payload.json.GITHUB_OAUTH_CLIENT_SECRET).toBe("");
+    const proxy = await fetch(`${base}/api/laya/proxy`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ path: "/health" }),
+    });
+    expect([409, 502]).toContain(proxy.status);
+  });
+
   test("OAuth configurado desliga o código de acesso", async () => {
     const save = await fetch(`${base}/api/config`, {
       method: "PUT",

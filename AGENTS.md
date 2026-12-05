@@ -16,7 +16,8 @@ d) docs/03-arquitetura-infra-dados.txt.
 e) O documento específico da área tocada: 01 para negócio, 04 para interface,
    05 para esteira SCRUM, 06 para integrações, 07 para PWA, 08 para operação,
    10 para arquitetura de UX e UI, 11 para workspaces e submódulos, 12 para
-   brainstorm e anotação rápida e 13 para pendências e review de PR.
+   brainstorm e anotação rápida, 13 para pendências e review de PR e 14 para
+   configuração assistida.
 
 1.2 A pasta rascunhos/ é material legado congelado.
 
@@ -287,7 +288,23 @@ c) O seletor permite ativar por toque no modo texto e a voz aceita "usar
 d) A troca atualiza diff, tarefas, brainstorm e pendências para o workspace
    ativo.
 
-3.25 Publicar.
+3.25 Configuração assistida.
+
+a) O configurador tem Assistente, JSON, Aplicativo e Sessão. Não há uma tela
+   para cada campo.
+b) O assistente explica o estado, interpreta pedidos como voz ao vivo com Gemini
+   e aponta a chave e o link oficial quando falta autorização.
+c) O assistente nunca envia chave ao LLM. Mudança sem chave não é aplicada.
+d) A aba JSON é o estado efetivo dos campos usados; segredos aparecem como ***.
+e) Custos por horário são pesquisados no catálogo público do OpenRouter.
+
+3.26 Laya interno.
+
+a) O laya-serve é interno ao cluster e o PO não precisa acessar o endereço.
+b) O configurador mostra o estado e testa o Laya pelo servidor do Fred.
+c) /api/laya/proxy aceita apenas /health e /v1/systemone.
+
+3.27 Publicar.
 
 a) Publicar ou publique significa executar git add, git commit, git push e o
    deploy manual em https://fred.teintinu.com.
@@ -343,6 +360,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   | + 11-workspaces.txt            Workspaces, raiz e submódulos
   | + 12-brainstorm.txt            Anotação rápida e sessões de brainstorm
   | + 13-pendencias-e-review.txt   Pendências, review de PR e merge
+  | + 14-configuracao-assistida.txt Configuração por LLM e JSON dinâmico
   + rascunhos/                     Material legado, leitura só sob pedido
   + src/
   | + config.ts                    Leitura de ambiente e defaults
@@ -402,7 +420,8 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 /api/pending, /api/pending/complete, /api/pending/skip,
 /api/review/start, /api/review/:id, /api/review/:id/approve,
 /api/review/:id/explain, /api/review/:id/note, /api/review/:id/ask,
-/api/review/:id/merge, /api/tasks,
+/api/review/:id/merge, /api/config/json, /api/config-assistant,
+/api/laya/proxy, /api/tasks,
 /api/tasks/:id/status, /api/tasks/:id (DELETE).
 
 6.4 Toda resposta de erro usa JSON com code, error e, quando aplicável,

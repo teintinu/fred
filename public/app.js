@@ -2770,8 +2770,20 @@ function renderWorkspacesCanvas() {
 
 async function renderSettingsCanvas() {
   hideTokenTip();
+  if (!["assistente", "json", "app", "session"].includes(state.configTab)) {
+    state.configTab = "assistente";
+  }
+  if (!state.configMessages) {
+    state.configMessages = [
+      {
+        role: "assistant",
+        content:
+          "Sou o assistente de configuração. Diga o que quer mudar, por exemplo: \"voz em cascata com DeepSeek\", \"voz ao vivo com Gemini\" ou \"pesquise custos por horário\".",
+      },
+    ];
+  }
   if (!state.configView) {
-    canvasBody.innerHTML = `<p class="source-tag">carregando configurador...</p>`;
+    canvasBody.innerHTML = `<p class="source-tag">carregando configuração...</p>`;
     try {
       state.configView = await api("/api/config");
     } catch (error) {
@@ -2779,29 +2791,34 @@ async function renderSettingsCanvas() {
       return;
     }
   }
+  if (!state.configJson) {
+    try {
+      state.configJson = await api("/api/config/json");
+    } catch {
+      state.configJson = { json: {} };
+    }
+  }
   if (state.canvas !== "settings") return;
   const view = state.configView;
-  const tab = state.configTab;
-  const catalog = state.data?.providers?.catalog ?? {};
   const active = state.data?.providers?.active ?? {};
-  const llmCatalog = catalog.llm ?? [];
-  const deepseek = llmCatalog.find((provider) => provider.id === "deepseek");
-  const warnings = [];
-  if (!view.configured.DEEPSEEK_API_KEY) warnings.push("DeepSeek sem chave: o Fred responde com a base local até você configurar.");
-  if (view.values.FRED_STT_PROVIDER && view.values.FRED_STT_PROVIDER !== "browser" && !view.configured.OPENAI_API_KEY && !view.configured.GEMINI_API_KEY && !view.configured.XAI_API_KEY) {
-    warnings.push("STT de servidor escolhido, mas nenhuma chave de fornecedor está configurada.");
-  }
-  if (!view.values.FRED_OPENHANDS_URL) warnings.push("OpenHands sem URL: a aba OpenHands mostra as instruções de conexão.");
-  if (!view.configured.FRED_TEINTINU_TOKEN) warnings.push("teintinu-net sem token: por enquanto o Fred não consulta projetos do gerenciador.");
-
+  const activeLlm = view.catalog?.llm?.find((provider) => provider.id === active.llm);
+  const tab = state.configTab;
   const tabs = `
     <div class="repo-tabs">
-      <button class="repo-tab ${tab === "voz" ? "active" : ""}" type="button" data-config-tab="voz">Voz e LLM</button>
-      <button class="repo-tab ${tab === "integracoes" ? "active" : ""}" type="button" data-config-tab="integracoes">Integrações</button>
+      <button class="repo-tab ${tab === "assistente" ? "active" : ""}" type="button" data-config-tab="assistente">Assistente</button>
+      <button class="repo-tab ${tab === "json" ? "active" : ""}" type="button" data-config-tab="json">JSON</button>
       <button class="repo-tab ${tab === "app" ? "active" : ""}" type="button" data-config-tab="app">Aplicativo</button>
       <button class="repo-tab ${tab === "session" ? "active" : ""}" type="button" data-config-tab="session">Sessão</button>
     </div>
   `;
+  const bindTabs = () => {
+    $$("[data-config-tab]", canvasBody).forEach((button) =>
+      button.addEventListener("click", () => {
+        state.configTab = button.getAttribute("data-config-tab");
+        renderSettingsCanvas();
+      }),
+    );
+  };
 
   if (tab === "app") {
     const instructions = installInstructions();
@@ -2818,24 +2835,14 @@ async function renderSettingsCanvas() {
       </section>
       <section class="settings-section">
         <h3>Notificações de tarefas</h3>
-        <p>Quando uma tarefa for concluída ou bloqueada, o Fred mostra uma notificação do sistema. No celular, ela aparece na central de notificações do PWA instalado enquanto o Fred estiver aberto em segundo plano.</p>
+        <p>Quando uma tarefa for concluída ou bloqueada, o Fred mostra uma notificação do sistema. No celular, ela aparece na central do PWA instalado enquanto o Fred estiver aberto em segundo plano.</p>
         <div class="kv"><span>Permissão</span><span>${"Notification" in window ? ({ granted: "concedida", denied: "negada", default: "não pedida" }[Notification.permission] ?? Notification.permission) : "sem suporte"}</span></div>
         <button class="btn ghost" type="button" id="notify-toggle">${notificationsEnabled() ? "Desativar notificações" : "Ativar notificações"}</button>
       </section>
-      <section class="settings-section">
-        <h3>Versão</h3>
-        <div class="kv"><span>Versão</span><span>${escapeHtml(state.data?.config?.version ?? "")}</span></div>
-        <div class="kv"><span>Modo de voz</span><span>${escapeHtml(view.values.FRED_VOICE_MODE ?? "cascade")}</span></div>
-        <div class="kv"><span>STT</span><span>${escapeHtml(view.values.FRED_STT_PROVIDER ?? "browser")}</span></div>
-        <div class="kv"><span>TTS</span><span>${escapeHtml(view.values.FRED_TTS_PROVIDER ?? "browser")}</span></div>
-      </section>
     `;
+    bindTabs();
     $("#settings-install")?.addEventListener("click", installApp);
     $("#notify-toggle")?.addEventListener("click", toggleNotifications);
-    $$("[data-config-tab]", canvasBody).forEach((button) => button.addEventListener("click", () => {
-      state.configTab = button.getAttribute("data-config-tab");
-      renderSettingsCanvas();
-    }));
     return;
   }
 
@@ -2847,220 +2854,184 @@ async function renderSettingsCanvas() {
         <div class="kv"><span>Origem</span><span>${escapeHtml(state.data?.config?.origin ?? location.origin)}</span></div>
         <div class="kv"><span>Ambiente</span><span>${escapeHtml(state.data?.config?.env ?? "")}</span></div>
         <div class="kv"><span>Versão</span><span>${escapeHtml(state.data?.config?.version ?? "")}</span></div>
-        <div class="kv"><span>Acesso</span><span>${escapeHtml(state.data?.config?.accessMode ?? "código do dono")}</span></div>
-        <div class="field-row" style="margin-top:14px">
-          <button class="btn danger" type="button" id="logout">Encerrar sessão</button>
-        </div>
-      </section>
-      <section class="settings-section">
-        <h3>Como o configurador protege os segredos</h3>
-        <p>Chaves são gravadas cifradas no SQLite. A interface só mostra se o campo está configurado; nunca devolve o valor. Para trocar, digite de novo. Para apagar, use limpar.</p>
-        <div class="kv"><span>Chaves configuradas</span><span>${Object.values(view.configured).filter(Boolean).length}</span></div>
-        <div class="kv"><span>Campos alterados pela UI</span><span>${view.overridden.length}</span></div>
+        <div class="kv"><span>Acesso</span><span>${escapeHtml(state.data?.config?.accessMode ?? "GitHub OAuth")}</span></div>
+        <button class="btn danger" type="button" id="logout">Encerrar sessão</button>
       </section>
     `;
+    bindTabs();
     $("#logout")?.addEventListener("click", logout);
-    $$("[data-config-tab]", canvasBody).forEach((button) => button.addEventListener("click", () => {
-      state.configTab = button.getAttribute("data-config-tab");
-      renderSettingsCanvas();
-    }));
     return;
   }
 
-  const sectionIds = tab === "voz" ? ["voz", "deepseek", "outros-modelos", "voz-provedores", "llm", "laya", "runtime"] : ["codigo", "teintinu", "workspace"];
-  const sections = view.sections
-    .filter((section) => sectionIds.includes(section.id))
-    .map((section) => {
-      const fields = view.fields.filter((field) => field.section === section.id);
-      return `
-        <section class="settings-section config-section">
-          <h3>${escapeHtml(section.title)}</h3>
-          <p>${escapeHtml(section.summary)}</p>
-          ${fields.map((field) => configFieldHtml(field, view)).join("")}
-          ${section.id === "workspace" ? `<button class="btn ghost" type="button" id="config-workspaces">Abrir workspaces</button>` : ""}
-          ${section.id === "llm" ? `<button class="btn ghost" type="button" id="config-llm-schedule">Abrir assistente de LLMs</button>` : ""}
-          ${section.id === "laya" ? `<button class="btn ghost" type="button" id="config-laya-test">Testar Laya</button>` : ""}
-        </section>
-      `;
-    })
-    .join("");
-
-  const llmOptions = llmCatalog
-    .map(
-      (provider) =>
-        `<option value="${escapeHtml(provider.id)}" ${provider.id === active.llm ? "selected" : ""} ${provider.available ? "" : "disabled"}>${escapeHtml(provider.label)}${provider.available ? "" : " (sem chave)"}</option>`,
-    )
-    .join("");
-
-  canvasBody.innerHTML = `
-    ${tabs}
-    <section class="settings-section">
-      <h3>Diagnóstico</h3>
-      ${warnings.length ? warnings.map((warning) => `<p class="hint warn">${escapeHtml(warning)}</p>`).join("") : `<p class="hint ok">Configuração básica completa para o modo cascata.</p>`}
-      <div class="field">
-        <label for="active-llm">LLM ativo</label>
-        <select id="active-llm">${llmOptions}</select>
-        <span class="hint">DeepSeek é a primeira escolha. Gemini, OpenAI e Grok entram como alternativa ou para visão de imagens.</span>
-      </div>
-      <div class="field-row">
-        <button class="btn ghost" type="button" id="prefer-deepseek" ${deepseek?.available ? "" : "disabled"}>Priorizar DeepSeek</button>
-        <button class="btn ghost" type="button" id="test-integrations">Testar integrações</button>
-        <button class="btn ghost" type="button" id="test-teintinu">Testar teintinu-net</button>
-        <button class="btn accent" type="button" id="config-save-top">Salvar e aplicar</button>
-      </div>
-      <div id="config-tests" class="test-result"></div>
-    </section>
-    ${sections}
-    <div class="config-footer">
-      <button class="btn accent" type="button" id="config-save">Salvar e aplicar</button>
-      <span class="hint">Aplicação imediata, sem reiniciar o servidor.</span>
-    </div>
-  `;
-
-  $$("[data-config-tab]", canvasBody).forEach((button) => {
-    button.addEventListener("click", () => {
-      state.configTab = button.getAttribute("data-config-tab");
-      renderSettingsCanvas();
-    });
-  });
-
-  const reload = async () => {
-    state.configView = null;
-    await refreshState();
-    renderSettingsCanvas();
-  };
-
-  $("#config-save")?.addEventListener("click", async () => {
-    const values = {};
-    $$("[data-setting]", canvasBody).forEach((input) => {
-      const key = input.getAttribute("data-setting");
-      const field = view.fields.find((item) => item.key === key);
-      const value = input.value.trim();
-      if (field?.secret) {
-        if (value) values[key] = value;
-      } else {
-        values[key] = value;
-      }
-    });
-    try {
-      const response = await api("/api/config", {
-        method: "PUT",
-        body: JSON.stringify({ values }),
-      });
-      state.configView = response;
-      state.data.providers = { active: response.active, catalog: response.catalog };
-      state.data.voice = response.voice;
-      updateThreadSub();
-      await refreshState();
-      toast("Configuração salva e aplicada.");
-      renderSettingsCanvas();
-    } catch (error) {
-      toast(`Falha ao salvar: ${error.message}`);
-    }
-  });
-
-  $$("[data-token-help]", canvasBody).forEach((button) => {
-    button.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      showTokenTip(button);
-    });
-  });
-
-  $$("[data-clear-secret]", canvasBody).forEach((button) => {
-    button.addEventListener("click", async () => {
-      const key = button.getAttribute("data-clear-secret");
+  if (tab === "json") {
+    const text = JSON.stringify(state.configJson.json ?? {}, null, 2);
+    canvasBody.innerHTML = `
+      ${tabs}
+      <section class="settings-section">
+        <h3>JSON dinâmico</h3>
+        <p>Este é o estado efetivo dos campos usados. Chaves aparecem como <strong>***</strong>; para trocar, substitua o valor. Use <strong>__clear__</strong> para remover uma chave.</p>
+        <textarea id="config-json" class="proto-prompt" rows="24" spellcheck="false">${escapeHtml(text)}</textarea>
+        <div class="field-row" style="margin-top:10px">
+          <button class="btn accent" type="button" id="config-json-save">Salvar JSON e aplicar</button>
+          <button class="btn ghost" type="button" id="config-json-reload">Recarregar</button>
+        </div>
+        <div id="config-json-result" class="test-result"></div>
+      </section>
+    `;
+    bindTabs();
+    $("#config-json-save")?.addEventListener("click", async () => {
+      const output = $("#config-json-result");
       try {
-        const response = await api("/api/config", {
+        const parsed = JSON.parse($("#config-json").value);
+        output.textContent = "Salvando...";
+        const response = await api("/api/config/json", {
           method: "PUT",
-          body: JSON.stringify({ values: { [key]: "__clear__" } }),
+          body: JSON.stringify({ json: parsed }),
         });
-        state.configView = response;
-        state.data.providers = { active: response.active, catalog: response.catalog };
-        state.data.voice = response.voice;
-        toast(`${key} removido.`);
+        state.configJson = response;
+        state.configView = null;
+        state.configMessages.push({
+          role: "assistant",
+          content: `JSON aplicado. ${response.changed?.length ?? 0} campo(s) alterado(s).`,
+        });
+        await refreshState();
+        toast("Configuração JSON aplicada.");
         renderSettingsCanvas();
       } catch (error) {
-        toast(`Falha ao limpar: ${error.message}`);
+        output.textContent = error.message;
+        output.className = "test-result fail";
       }
     });
-  });
-
-  $("#config-save-top")?.addEventListener("click", () => $("#config-save")?.click());
-  $("#config-workspaces")?.addEventListener("click", () => openCanvas("workspaces"));
-  $("#config-llm-schedule")?.addEventListener("click", () => openCanvas("llm-schedule"));
-  $("#config-laya-test")?.addEventListener("click", async () => {
-    try {
-      const result = await api("/api/laya/test", { method: "POST" });
-      toast(result.ok ? `Laya respondeu: ${result.detail}` : `Laya indisponível: ${result.detail}`);
-    } catch (error) {
-      toast(`Laya indisponível: ${error.message}`);
-    }
-  });
-
-  $("#active-llm")?.addEventListener("change", async (event) => {
-    try {
-      const updated = await api("/api/providers", {
-        method: "POST",
-        body: JSON.stringify({ capability: "llm", id: event.target.value }),
-      });
-      state.data.providers = updated;
-      state.configView = null;
-      await refreshState();
-      toast(`LLM ativo: ${event.target.value}.`);
+    $("#config-json-reload")?.addEventListener("click", async () => {
+      state.configJson = await api("/api/config/json");
       renderSettingsCanvas();
-    } catch (error) {
-      toast(`Falha ao trocar LLM: ${error.message}`);
-    }
-  });
+    });
+    return;
+  }
 
-  $("#prefer-deepseek")?.addEventListener("click", async () => {
+  const keyStatus = [
+    ["DeepSeek", "DEEPSEEK_API_KEY"],
+    ["OpenAI", "OPENAI_API_KEY"],
+    ["Gemini", "GEMINI_API_KEY"],
+    ["Grok", "XAI_API_KEY"],
+  ]
+    .map(([label, key]) => `<span class="stage-pill">${escapeHtml(label)}: ${view.configured[key] ? "ok" : "sem chave"}</span>`)
+    .join(" ");
+  const messages = (state.configMessages ?? [])
+    .map(
+      (message) => `
+        <article class="assistant-message ${message.role}">
+          <div class="message-avatar">${message.role === "assistant" ? "CF" : "PO"}</div>
+          <div><p>${escapeHtml(message.content)}</p></div>
+        </article>
+      `,
+    )
+    .join("");
+  const needs = (state.configNeeds ?? [])
+    .map(
+      (guide) => `
+        <div class="assistant-need">
+          <strong>${escapeHtml(guide.label)}</strong>
+          <p>${escapeHtml(guide.steps)}</p>
+          <a href="${escapeHtml(guide.url)}" target="_blank" rel="noreferrer noopener">Abrir página da chave</a>
+        </div>
+      `,
+    )
+    .join("");
+  const prices = state.configPrices
+    ? `<section class="settings-section"><h3>Preços consultados</h3><p>${escapeHtml(state.configPriceNote || "")}</p><pre class="review-diff">${escapeHtml(JSON.stringify(state.configPrices, null, 2))}</pre></section>`
+    : "";
+  canvasBody.innerHTML = `
+    ${tabs}
+    <section class="settings-section config-summary">
+      <h3>Configuração ativa</h3>
+      <p>${escapeHtml(view.values.FRED_VOICE_MODE === "live" ? "Voz ao vivo" : "Voz em cascata")} · ouvir: ${escapeHtml(view.values.FRED_STT_PROVIDER ?? "browser")} · falar: ${escapeHtml(view.values.FRED_TTS_PROVIDER ?? "browser")}</p>
+      <p>LLM: ${escapeHtml(activeLlm?.label ?? active.llm ?? "não definido")} ${activeLlm ? `· ${escapeHtml(activeLlm.detail ?? "")}` : ""}</p>
+      <div class="assistant-keys">${keyStatus}</div>
+      <p class="hint">Laya e OpenHands são serviços internos gerenciados pelo Fred; você não precisa acessar o endereço do cluster.</p>
+      <div class="field-row"><span class="stage-pill">Laya: ${view.values.LAYA_URL ? "interno conectado" : "sem serviço"}</span><button class="btn ghost" type="button" id="assistant-laya-test">Testar Laya pelo Fred</button></div>
+    </section>
+    <section class="settings-section">
+      <h3>Assistente</h3>
+      <div class="assistant-chat" id="assistant-chat">${messages}</div>
+      <div id="assistant-needs">${needs}</div>
+      <div class="task-create">
+        <input id="assistant-input" placeholder="Diga o que quer mudar..." aria-label="Mensagem para o assistente" />
+        <button class="btn accent" type="button" id="assistant-send">Enviar</button>
+      </div>
+      <div class="quick-prompts">
+        <button class="btn ghost" type="button" data-assistant-prompt="Explique a configuração atual e o que falta.">Explicar configuração</button>
+        <button class="btn ghost" type="button" data-assistant-prompt="Mude para voz em cascata com DeepSeek.">Cascata + DeepSeek</button>
+        <button class="btn ghost" type="button" data-assistant-prompt="Mude para voz ao vivo com Gemini.">Ao vivo + Gemini</button>
+        <button class="btn ghost" type="button" data-assistant-prompt="Pesquise custos por horário e me ajude a escolher.">Pesquisar custos</button>
+      </div>
+      <div id="assistant-status" class="test-result"></div>
+    </section>
+    ${prices}
+  `;
+  bindTabs();
+
+  const scrollChat = () => {
+    const chat = $("#assistant-chat");
+    if (chat) chat.scrollTop = chat.scrollHeight;
+  };
+  scrollChat();
+
+  const sendAssistant = async (message) => {
+    if (!message.trim()) return;
+    state.configMessages.push({ role: "user", content: message.trim() });
+    state.configNeeds = [];
+    state.configPrices = null;
+    state.configPriceNote = "";
+    renderSettingsCanvas();
+    $("#assistant-status").textContent = "Pensando...";
     try {
-      const updated = await api("/api/providers", {
+      const result = await api("/api/config-assistant", {
         method: "POST",
-        body: JSON.stringify({ capability: "llm", id: "deepseek" }),
+        body: JSON.stringify({ message }),
       });
-      state.data.providers = updated;
-      toast("DeepSeek priorizado.");
-      state.configView = null;
-      await refreshState();
-      renderSettingsCanvas();
-    } catch (error) {
-      toast(`Falha ao priorizar DeepSeek: ${error.message}`);
-    }
-  });
-
-  $("#test-integrations")?.addEventListener("click", async () => {
-    const output = $("#config-tests");
-    output.textContent = "Testando...";
-    const lines = [];
-    for (const capability of ["llm", "runtime", "scm", "issues"]) {
-      const id = state.data?.providers?.active?.[capability];
-      if (!id) continue;
-      try {
-        const result = await api("/api/integrations/test", {
-          method: "POST",
-          body: JSON.stringify({ capability, id }),
-        });
-        lines.push(`${capability} (${id}): ${result.ok ? "ok" : "falha"} — ${result.detail}`);
-      } catch (error) {
-        lines.push(`${capability} (${id}): falha — ${error.message}`);
+      state.configMessages.push({ role: "assistant", content: result.reply });
+      state.configNeeds = result.needs ?? [];
+      state.configPrices = result.prices ?? null;
+      state.configPriceNote = result.priceNote ?? "";
+      if (result.dynamic) state.configJson = result.dynamic;
+      if (result.applied?.length) {
+        state.configView = null;
+        await refreshState();
       }
-    }
-    output.textContent = lines.join("\n");
-    output.className = "test-result ok";
-  });
-
-  $("#test-teintinu")?.addEventListener("click", async () => {
-    const output = $("#config-tests");
-    output.textContent = "Testando teintinu-net...";
-    try {
-      const result = await api("/api/teintinu/test", { method: "POST" });
-      output.textContent = `teintinu-net: ${result.ok ? "ok" : "falha"} — ${result.detail}`;
-      output.className = `test-result ${result.ok ? "ok" : "fail"}`;
+      renderSettingsCanvas();
     } catch (error) {
-      output.textContent = `teintinu-net: falha — ${error.message}`;
-      output.className = "test-result fail";
+      state.configMessages.push({ role: "assistant", content: `Não consegui responder: ${error.message}` });
+      renderSettingsCanvas();
+    }
+  };
+
+  $("#assistant-send")?.addEventListener("click", () => {
+    const input = $("#assistant-input");
+    sendAssistant(input?.value ?? "");
+  });
+  $("#assistant-input")?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      sendAssistant(event.target.value);
+    }
+  });
+  $$("[data-assistant-prompt]", canvasBody).forEach((button) =>
+    button.addEventListener("click", () => sendAssistant(button.getAttribute("data-assistant-prompt"))),
+  );
+  $("#assistant-laya-test")?.addEventListener("click", async () => {
+    const status = $("#assistant-status");
+    status.textContent = "Testando Laya pelo servidor do Fred...";
+    try {
+      const result = await api("/api/laya/proxy", {
+        method: "POST",
+        body: JSON.stringify({ path: "/health" }),
+      });
+      status.textContent = `Laya interno respondeu via proxy do Fred: ${JSON.stringify(result)}`;
+      status.className = "test-result ok";
+    } catch (error) {
+      status.textContent = `Laya indisponível: ${error.message}`;
+      status.className = "test-result fail";
     }
   });
 }

@@ -2500,3 +2500,78 @@ body[data-mode="voice"] #open-settings {
   font-size: 10px;
   overflow-wrap: anywhere;
 }
+
+.assistant-chat {
+  display: grid;
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+  margin-bottom: 10px;
+}
+
+.assistant-message {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.assistant-message.user {
+  background: rgba(124, 247, 160, 0.05);
+}
+
+.assistant-message p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.assistant-message .message-avatar {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  font-size: 9px;
+}
+
+.assistant-need {
+  border-left: 2px solid var(--accent);
+  padding: 4px 0 4px 10px;
+  margin: 8px 0;
+}
+
+.assistant-need strong {
+  font-size: 12px;
+}
+
+.assistant-need p {
+  margin: 3px 0;
+  font-size: 11px;
+  color: var(--muted-2);
+}
+
+.assistant-need a,
+.assistant-keys .stage-pill {
+  font-size: 10px;
+}
+
+.assistant-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0;
+}
+
+.quick-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.quick-prompts .btn {
+  font-size: 10px;
+  min-height: 28px;
+}

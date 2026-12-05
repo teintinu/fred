@@ -12,7 +12,7 @@ import {
   verifySessionToken,
 } from "./auth";
 import { Store } from "./store";
-import { SettingsService } from "./settings";
+import { SettingsService, SETTINGS_FIELDS } from "./settings";
 import { AttachmentService } from "./attachments";
 import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
@@ -25,6 +25,7 @@ import { handleCommand, normalize as normalizeCommand, type CommandResult } from
 import { LayaService } from "./laya";
 import { OpenHandsService, OpenHandsError } from "./openhands";
 import { consolidateUtterance } from "./conversation";
+import { configSummary, guideFor, parseConfigIntent } from "./config-assistant";
 import { listMetrics, loadDiff } from "./workspace";
 import {
   buildCatalog,
@@ -625,6 +626,36 @@ async function openReview(ctx: AppContext, taskId: number, prUrlInput = "") {
     });
   }
   return { session: created, reused: false };
+}
+
+const MANAGED_CONFIG_KEYS = new Set(["LAYA_URL", "LAYA_API_KEY", "FRED_WORKSPACE_ROOT"]);
+
+function dynamicConfig(ctx: AppContext) {
+  const view = ctx.settings.publicView();
+  const json: Record<string, string> = {};
+  for (const field of SETTINGS_FIELDS) {
+    if (MANAGED_CONFIG_KEYS.has(field.key)) continue;
+    json[field.key] = field.secret
+      ? view.configured[field.key]
+        ? "***"
+        : ""
+      : (view.values[field.key] ?? "");
+  }
+  return { json, configured: view.configured };
+}
+
+function assistantFallback(intent: ReturnType<typeof parseConfigIntent>, missing: string[], applied: string[], prices: unknown): string {
+  if (missing.length > 0) {
+    const guides = missing.map((key) => guideFor(key)).filter(Boolean);
+    return `Para concluir essa mudança falta ${missing.join(", ")}. ${guides
+      .map((guide) => `${guide!.label}: ${guide!.steps} ${guide!.url}`)
+      .join(" ")}`;
+  }
+  if (applied.length > 0) {
+    return `Pronto. ${intent.summary || "Configuração atualizada."} ${applied.length} campo(s) aplicado(s).`;
+  }
+  if (prices) return "Consultei os preços e deixei a comparação abaixo. Diga qual provedor quer usar em cascata ou ao vivo.";
+  return intent.summary || "A configuração está consistente. Diga o que quer mudar.";
 }
 
 async function readJson(request: Request): Promise<Record<string, unknown>> {
@@ -1458,6 +1489,143 @@ export function createApp(ctx: AppContext) {
       broadcastTask(task);
       broadcastLive(["kanban"], { workspaceId: task.workspaceId, taskId: task.id });
       return json({ task, tasks: ctx.store.listTasks(active?.id) }, 200, headers);
+    }
+
+
+    if (pathname === "/api/config/json" && method === "GET") {
+      return json(dynamicConfig(ctx), 200, headers);
+    }
+
+    if (pathname === "/api/config/json" && method === "PUT") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const source = body.json && typeof body.json === "object" && !Array.isArray(body.json)
+        ? (body.json as Record<string, unknown>)
+        : {};
+      const values: Record<string, string> = {};
+      for (const [key, raw] of Object.entries(source)) {
+        if (MANAGED_CONFIG_KEYS.has(key)) continue;
+        if (typeof raw !== "string") continue;
+        if (raw === "***") continue;
+        values[key] = raw;
+      }
+      try {
+        const changed = ctx.settings.save(values);
+        applyConfiguration(ctx);
+        ctx.store.addEvent("config", "Configuração JSON atualizada", `${changed.length} campo(s).`);
+        broadcastLive(["config", "state"]);
+        return json({ ...dynamicConfig(ctx), changed, active: activeProviders(ctx), catalog: catalogForClient(ctx.catalog) }, 200, headers);
+      } catch (error) {
+        return json({ code: "INVALID_CONFIG", error: (error as Error).message }, 400, headers);
+      }
+    }
+
+    if (pathname === "/api/config-assistant" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const message = typeof body.message === "string" ? body.message.trim().slice(0, 2_000) : "";
+      if (!message) return json({ code: "EMPTY", error: "Mensagem vazia." }, 400, headers);
+      const intent = parseConfigIntent(message, ctx.config);
+      const view = ctx.settings.publicView();
+      const missing = intent.needs.filter((key) => !view.configured[key]);
+      let applied: string[] = [];
+      if (missing.length === 0 && Object.keys(intent.changes).length > 0) {
+        try {
+          applied = ctx.settings.save(intent.changes);
+          if (intent.provider) ctx.store.setSetting("provider.llm", intent.provider);
+          applyConfiguration(ctx);
+          ctx.store.addEvent("config", "Assistente de configuração aplicou", applied.join(", "));
+          broadcastLive(["config", "state"]);
+        } catch (error) {
+          return json({ code: "ASSISTANT_CONFIG_FAILED", error: (error as Error).message }, 400, headers);
+        }
+      }
+      let prices: unknown = null;
+      let priceNote = "";
+      if (intent.wantsPrices) {
+        try {
+          const research = await researchPrices();
+          prices = research.prices;
+          priceNote = research.note;
+        } catch (error) {
+          priceNote = `Não consegui consultar preços: ${(error as Error).message}`;
+        }
+      }
+      let reply = assistantFallback(intent, missing, applied, prices);
+      try {
+        const active = activeProviders(ctx);
+        const llm = findProvider(ctx.catalog.llm, active.llm);
+        if (llm?.descriptor.available) {
+          const answer = await llm.complete({
+            system:
+              "Você é o assistente de configuração do Fred. Responda em português do Brasil, em até 5 frases, de forma prática. Explique o estado atual, o que mudou e o que falta. Nunca peça ou repita chaves, tokens ou segredos. Se faltar chave, diga onde obter.",
+            messages: [
+              {
+                role: "user",
+                content: `Configuração atual: ${configSummary(ctx.config)}\nPedido: ${message}\nMudanças detectadas: ${JSON.stringify(intent.changes)}\nAplicadas: ${applied.join(", ") || "nenhuma"}\nChaves faltando: ${missing.join(", ") || "nenhuma"}\nPreços: ${priceNote || "não consultados"}`,
+              },
+            ],
+          });
+          if (answer.trim()) reply = answer.trim();
+        }
+      } catch {
+        // fallback local
+      }
+      return json(
+        {
+          reply,
+          applied,
+          needs: missing.map((key) => guideFor(key)).filter(Boolean),
+          changes: missing.length > 0 ? intent.changes : {},
+          prices,
+          priceNote,
+          summary: configSummary(ctx.config),
+          dynamic: dynamicConfig(ctx),
+        },
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/laya/proxy" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const target = typeof body.path === "string" ? body.path : "/health";
+      if (target !== "/health" && target !== "/v1/systemone") {
+        return json({ code: "INVALID_PATH", error: "O proxy do Laya aceita apenas /health e /v1/systemone." }, 400, headers);
+      }
+      if (!ctx.config.laya.url) return json({ code: "NOT_CONFIGURED", error: "Laya é interno e não está configurado." }, 409, headers);
+      try {
+        const base = ctx.config.laya.url.replace(/\/+$/, "");
+        const response = await fetch(`${base}${target}`, {
+          method: target === "/health" ? "GET" : "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(ctx.config.laya.apiKey ? { authorization: `Bearer ${ctx.config.laya.apiKey}` } : {}),
+          },
+          body: target === "/health" ? undefined : JSON.stringify(body.payload ?? {}),
+          signal: AbortSignal.timeout(10_000),
+        });
+        const text = await response.text();
+        return new Response(text, {
+          status: response.status,
+          headers: { ...headers, "content-type": response.headers.get("content-type") ?? "application/json" },
+        });
+      } catch (error) {
+        return json({ code: "LAYA_PROXY_FAILED", error: (error as Error).message }, 502, headers);
+      }
     }
 
     if (pathname === "/api/conversation" && method === "GET") {
