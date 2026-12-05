@@ -163,7 +163,11 @@ ser revisado no próprio Fred.
 2.37 O review identifica o PR como código, especificação, arquitetura ou
 protótipo e aplica critérios próprios para cada tipo.
 
-2.38 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.38 O painel de pendências lista também os PRs abertos, com draft, base, head e
+dependência. Brainstorm não abre branch; execução que depende de PR aberto é
+bloqueada com explicação.
+
+2.39 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa

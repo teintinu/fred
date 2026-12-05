@@ -355,6 +355,18 @@ f) O DeepSeek Harness é avaliado como cérebro/planejador alternativo, atrás d
    mesma porta de execução; não substitui o OpenHands nesta fase.
 g) Qualidade do agente é a prioridade; custo é a segunda.
 
+3.34 PRs, branch e brainstorm.
+
+a) A branch exibida é a branch cadastrada no workspace; não é escolha do PM.
+b) O painel de pendências lista tarefas e PRs abertos, com draft, base, head e
+   dependência entre PRs.
+c) Brainstorm de refactor não é bloqueado por PR e não cria branch. A branch de
+   execução só nasce quando o PO manda executar.
+d) Se a branch ativa for head de um PR aberto, uma execução que dependa dela é
+   bloqueada até o PR ser resolvido; o Fred explica qual PR e qual dependência.
+e) O domínio de leitura deve ser main; enquanto o workspace estiver em uma
+   branch de trabalho, o Fred precisa dizer isso e mostrar a cadeia de PRs.
+
 3.33 Tarefas delegadas.
 
 a) O PM pode dividir um pedido amplo em até quatro tarefas independentes.

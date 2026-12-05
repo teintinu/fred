@@ -75,6 +75,7 @@ const state = {
   conversations: [],
   currentConversationId: null,
   currentJobs: [],
+  pullRequests: null,
   roles: [],
   rolesById: {},
   conversationPopoverOpen: false,
@@ -1770,8 +1771,12 @@ async function activateWorkspace(id) {
 
 async function openPendingCanvas() {
   try {
-    const data = await api("/api/pending", { method: "POST" });
+    const [data, pulls] = await Promise.all([
+      api("/api/pending", { method: "POST" }),
+      api("/api/pull-requests").catch(() => null),
+    ]);
     state.pending = data;
+    state.pullRequests = pulls;
     openCanvas("pending");
     if (data.speech) speak(data.speech);
   } catch (error) {
@@ -1915,8 +1920,15 @@ function renderPendingCanvas() {
     return;
   }
   const current = pending.current;
+  const pulls = state.pullRequests;
+  const pullRows = Array.isArray(pulls?.pullRequests) ? pulls.pullRequests : [];
+  const pullCount = pulls?.open ?? pullRows.length;
+  const branchExplanation = pulls?.branch
+    ? `Branch do workspace: ${pulls.branch}. Os PRs abertos formam a cadeia abaixo; um PR que usa a branch de outro depende dele.`
+    : "";
   canvasBody.innerHTML = `
-    <p class="source-tag">workspace: ${escapeHtml(pending.workspace?.name ?? "nenhum")} · ${pending.remaining} pendência(s)</p>
+    <p class="source-tag">workspace: ${escapeHtml(pending.workspace?.name ?? "nenhum")} · ${pending.remaining} tarefa(s) pendente(s) · ${pullCount} PR(s) aberto(s)</p>
+    ${branchExplanation ? `<p class="hint">${escapeHtml(branchExplanation)}</p>` : ""}
     ${
       current
         ? `<section class="settings-section">
@@ -1928,7 +1940,32 @@ function renderPendingCanvas() {
                ${current.task.prUrl ? `<button class="btn ghost" type="button" data-pending-action="review">Revisar PR</button>` : ""}
              </div>
            </section>`
-        : `<div class="empty-state"><h2>Nenhuma pendência</h2><p>Não há tarefas abertas neste workspace. Crie tarefas no kanban para começar.</p></div>`
+        : `<div class="empty-state"><h2>${pullCount ? "Nenhuma tarefa pendente" : "Nenhuma pendência"}</h2><p>${pullCount ? `Existem ${pullCount} PR(s) aberto(s) no repositório. Eles aparecem abaixo com a dependência de cada um.` : "Não há tarefas abertas neste workspace. Crie tarefas no kanban para começar."}</p></div>`
+    }
+    ${
+      pullRows.length
+        ? `<section class="settings-section">
+             <h3>Pull requests abertos</h3>
+             ${pulls?.error ? `<p class="hint">${escapeHtml(pulls.error)}</p>` : ""}
+             <ol class="queue">${pullRows
+               .map((pull) => {
+                 const stateLabel = pull.draft ? "draft" : "aberto";
+                 const dependency = pull.dependsOn?.length
+                   ? ` · depende de ${pull.dependsOn.map((number) => `#${number}`).join(", ")}`
+                   : "";
+                 return `<li>
+                   <span class="pos">#${pull.number}</span>
+                   <div class="q-title">
+                     <strong>${escapeHtml(pull.title)}</strong>
+                     <small>${escapeHtml(stateLabel)} · base ${escapeHtml(pull.baseRef || "?")} ← ${escapeHtml(pull.headRef || "?")}${escapeHtml(dependency)}</small>
+                     <a href="${escapeHtml(pull.url)}" target="_blank" rel="noreferrer noopener">Abrir no GitHub</a>
+                     <button class="btn ghost" type="button" data-review-pr="${escapeHtml(pull.url)}">Revisar no Fred</button>
+                   </div>
+                 </li>`;
+               })
+               .join("")}</ol>
+           </section>`
+        : ""
     }
     ${
       pending.queue?.length > 1
@@ -1948,6 +1985,9 @@ function renderPendingCanvas() {
       else if (action === "skip") skipPending();
       else if (action === "review") startReview(current.task.id);
     });
+  });
+  $$("[data-review-pr]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => startReview(0, button.getAttribute("data-review-pr") || ""));
   });
 }
 

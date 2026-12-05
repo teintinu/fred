@@ -10,12 +10,13 @@ export function shouldDelegateToOpenHands(input: {
     .toLowerCase();
   const eligibleIntent = ["planning.workspace", "llm.fallback"].includes(input.outcomeIntent ?? "");
   if (!eligibleIntent) return false;
-  if (input.linked && /\b(continue|continuar|prossiga|siga|execute|faca|faça|implemente|corrija|ajuste|refatore)/.test(lower)) {
-    return true;
-  }
-  if (input.kind === "task" && /\b(implement|corrig|ajust|refator|refactor|conserte|crie|faca|faça|execute|resolva|adicione|remova|divida|extraia|teste|revise|mude|altera|reorganiz)/.test(lower)) {
-    return true;
-  }
+  const explicitExecution =
+    /^(implemente|implementar|execute|executar|refatore|refatorar|corrija|corrigir|ajuste|ajustar|resolva|resolver|aplique|aplicar|comece|comecar|inicie|iniciar|faca|faça|fazer|mãos à obra|maos a obra|pode (fazer|implementar|executar|refatorar|corrigir|seguir))/i.test(
+      lower.trim(),
+    ) || /^(continue|continuar|prossiga|siga|vá em frente|va em frente)\b/i.test(lower.trim());
+  if (!explicitExecution) return false;
+  if (input.linked) return true;
+  if (input.kind === "task") return true;
   return /\b(refator|refactor|implement|corrig|conserte|ajuste|resolva|execute|crie|faca|faça|adicione|remova|divida|extraia|reorganiz|arrume|analis|diagnostic|audit)/.test(lower);
 }
 

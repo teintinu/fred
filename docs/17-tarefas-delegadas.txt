@@ -93,3 +93,21 @@ alternativas e riscos.
 para produção.
 
 7.6 O painel de review mostra o tipo e a lista de critérios antes do diff.
+
+
+8. PRS ABERTOS E DEPENDENCIA
+
+8.1 O painel de pendências consulta os PRs abertos do repositório e mostra
+número, título, draft, base, head e dependência.
+
+8.2 Um PR depende de outro quando sua base é a head do outro. O Fred mostra a
+cadeia.
+
+8.3 Brainstorm de refactor não abre branch. A branch de execução só é criada
+quando o PO manda executar.
+
+8.4 Se a branch ativa for head de um PR aberto, a execução é bloqueada com a
+explicação do PR e das dependências.
+
+8.5 A branch do workspace é configuração, não decisão do PM. O domínio de
+leitura deve ser main.

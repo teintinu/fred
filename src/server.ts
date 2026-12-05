@@ -39,6 +39,7 @@ import { detectConversationKind, isCommandLike } from "./conversation-kind";
 import { buildWorkspaceContext, needsWorkspaceContext } from "./workspace-context";
 import { OpenHandsBridge } from "./openhands-bridge";
 import { AgentJobRunner, planAgentJobs } from "./agent-jobs";
+import { GitHubPullsService, type PullRequestSummary } from "./github-pulls";
 import { shouldDelegateToOpenHands, shouldMirrorToOpenHands } from "./openhands-delegation";
 import { listMetrics, loadDiff } from "./workspace";
 import {
@@ -82,6 +83,7 @@ export interface AppContext {
   openhands: OpenHandsService;
   openhandsBridge: OpenHandsBridge;
   agentJobs: AgentJobRunner;
+  githubPulls: GitHubPullsService;
   throttle: LoginThrottle;
 }
 
@@ -1232,6 +1234,15 @@ export function createApp(ctx: AppContext) {
       }
     }
 
+
+    if (pathname === "/api/pull-requests" && method === "GET") {
+      const active = ctx.workspaces.active();
+      if (!active) return json({ configured: false, repo: "", branch: "", pullRequests: [], open: 0, drafts: 0, error: "Nenhum workspace ativo." }, 200, headers);
+      if (!ctx.githubPulls) {
+        return json({ configured: false, repo: "", branch: active.branch, pullRequests: [], open: 0, drafts: 0, error: "Serviço não configurado." }, 200, headers);
+      }
+      return json(await ctx.githubPulls.summary(active.rootUrl, active.branch), 200, headers);
+    }
 
     if (pathname === "/api/pending" && (method === "GET" || method === "POST")) {
       const payload = pendingPayload(ctx);
@@ -2613,9 +2624,16 @@ export function createApp(ctx: AppContext) {
       }
       const activeWorkspace = ctx.workspaces.active();
       const workspaceRoot = ctx.workspaces.activeRoot();
-      const workspaceContext = needsWorkspaceContext(text, conversation?.kind)
+      let workspaceContext = needsWorkspaceContext(text, conversation?.kind)
         ? buildWorkspaceContext(workspaceRoot, history.map((message) => ({ role: message.role, content: message.content })))
         : undefined;
+      const pullSummary: PullRequestSummary | null = activeWorkspace && ctx.githubPulls
+        ? await ctx.githubPulls.summary(activeWorkspace.rootUrl, activeWorkspace.branch)
+        : null;
+      if (pullSummary) {
+        const pullText = ctx.githubPulls.formatForPrompt(pullSummary);
+        workspaceContext = workspaceContext ? `${workspaceContext}\n\n${pullText}` : pullText;
+      }
       const commandDeps = {
         store: ctx.store,
         llm: llm?.descriptor.available ? llm : findProvider(ctx.catalog.llm, "offline"),
@@ -2709,17 +2727,29 @@ export function createApp(ctx: AppContext) {
         }
       }
       const linked = Boolean(conversation?.openhandsConversationId);
-      if (
-        conversation &&
+      const wantsDelegation =
+        Boolean(conversation) &&
         ctx.openhands.enabled &&
-        activeWorkspace &&
+        Boolean(activeWorkspace) &&
         shouldDelegateToOpenHands({
           text,
-          kind: conversation.kind,
+          kind: conversation?.kind,
           outcomeIntent: outcome.intent,
           linked,
-        })
-      ) {
+        });
+      const activePull = activeWorkspace
+        ? pullSummary?.pullRequests.find((pull) => pull.headRef === activeWorkspace.branch)
+        : undefined;
+      if (wantsDelegation && activePull) {
+        const dependencies = activePull.dependsOn.length
+          ? `, que depende de ${activePull.dependsOn.map((number) => `#${number}`).join(", ")}`
+          : "";
+        outcome = {
+          ...outcome,
+          delegationError: "DEPENDS_ON_OPEN_PR",
+          reply: `${outcome.reply}\n\nNão abri branch nem executei: a branch atual (${activePull.headRef}) é o PR #${activePull.number} (${activePull.draft ? "draft" : "aberto"}, base ${activePull.baseRef}${dependencies}). A execução depende desse PR; primeiro resolva a cadeia de PRs ou trabalhe em outra branch.`,
+        };
+      } else if (wantsDelegation) {
         const workspacePath = ctx.workspaces.activeRoot();
         const broad = /\b(refator|refactor|todo o fred|arquitetura|frontend|backend|divid|areas|módulos|modulos|implemente|prototip|documenta|spec|especifica|analis|diagnostic|duas frentes|frentes independentes|paralel)/.test(
           text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
@@ -2921,6 +2951,13 @@ export function startServer(baseConfig: AppConfig): {
     broadcast: (areas, payload) => broadcastLive(areas, payload),
     addEvent: (kind, title, detail) => store.addEvent(kind, title, detail),
   });
+  const githubPulls = new GitHubPullsService(() => {
+    const current = settings.apply();
+    return {
+      token: current.scm.github.token,
+      apiUrl: current.scm.github.apiUrl || "https://api.github.com",
+    };
+  });
   const agentJobs = new AgentJobRunner(
     store,
     openhands,
@@ -2949,6 +2986,7 @@ export function startServer(baseConfig: AppConfig): {
     openhands,
     openhandsBridge,
     agentJobs,
+    githubPulls,
     throttle: new LoginThrottle(),
   };
   agentJobs.resumeRunning();

@@ -768,3 +768,17 @@ explicação e na pergunta ao modelo.
 
 53.3 A aprovação e o merge continuam exclusivos do PO ou do fluxo do Fred; o
 agente que produziu o artefato não aprova.
+
+
+54. 2026-12-05 23:10, PRS VISÍVEIS E BRANCH DE EXECUÇÃO
+
+54.1 O painel de pendências passou a listar PRs abertos, com draft, base, head e
+dependência.
+
+54.2 Brainstorm não abre branch; a branch de execução só nasce quando o PO manda
+executar.
+
+54.3 Se a branch ativa for head de um PR aberto, a execução dependente é
+bloqueada com explicação.
+
+54.4 A branch do workspace é configuração; o domínio de leitura deve ser main.
