@@ -163,10 +163,12 @@ function clearOAuthStateCookie(): string {
 }
 
 function loginError(request: Request, code: string, detail = ""): Response {
-  const target = new URL("/login", request.url);
-  target.searchParams.set("error", code);
-  if (detail) target.searchParams.set("detail", detail.slice(0, 180));
-  return Response.redirect(target, 302);
+  const params = new URLSearchParams({ error: code });
+  if (detail) params.set("detail", detail.slice(0, 180));
+  return new Response(null, {
+    status: 302,
+    headers: { location: `/login?${params.toString()}` },
+  });
 }
 
 function isAuthenticated(request: Request, config: AppConfig): boolean {
@@ -736,11 +738,15 @@ export function createApp(ctx: AppContext) {
           "PO entrou com GitHub",
           `${login}; escopos: ${granted.join(", ")}.`,
         );
-        const response = Response.redirect(new URL("/", request.url), 302);
+        const response = new Response(null, {
+          status: 302,
+          headers: { location: "/" },
+        });
         response.headers.append("set-cookie", sessionCookie(ctx.config, request));
         response.headers.append("set-cookie", clearOAuthStateCookie());
         return response;
       } catch (error) {
+        console.error("[fred] oauth callback error", error);
         const response = loginError(request, "github_failure", (error as Error).message);
         response.headers.append("set-cookie", clearOAuthStateCookie());
         return response;
