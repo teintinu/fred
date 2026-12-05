@@ -26,6 +26,12 @@ export interface AppConfig {
   openhandsUrl: string;
   openhandsApiKey: string;
   openhandsWorkspace: string;
+  githubOAuth: {
+    clientId: string;
+    clientSecret: string;
+    callbackUrl: string;
+    scopes: string;
+  };
   workspaceRoot: string;
   uploadsDir: string;
   maxUploadMb: number;
@@ -115,6 +121,15 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     openhandsUrl: envString("FRED_OPENHANDS_URL"),
     openhandsApiKey: envString("FRED_OPENHANDS_API_KEY"),
     openhandsWorkspace: envString("FRED_OPENHANDS_WORKSPACE", "/projects"),
+    githubOAuth: {
+      clientId: envString("GITHUB_OAUTH_CLIENT_ID"),
+      clientSecret: envString("GITHUB_OAUTH_CLIENT_SECRET"),
+      callbackUrl: envString("GITHUB_OAUTH_CALLBACK_URL"),
+      scopes: envString(
+        "GITHUB_OAUTH_SCOPES",
+        "read:user user:email repo project read:org",
+      ),
+    },
     workspaceRoot: envString("FRED_WORKSPACE_ROOT", join(process.cwd(), "workspace")),
     uploadsDir,
     maxUploadMb: envInt("FRED_MAX_UPLOAD_MB", 25),

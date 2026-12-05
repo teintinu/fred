@@ -72,7 +72,14 @@ local.
 ou continua um brainstorm persistente, visível no canvas Brainstorm.
 
 2.13 O histórico de voz aparece no modo texto; correções como "ou melhor"
-geram uma decisão consolidada. Tarefa
+geram uma decisão consolidada.
+
+2.14 O login pode ser feito com GitHub, pedindo repo, project e read:org para
+commit/push, issues, milestones e projects. O código de acesso continua como
+fallback.
+
+2.15 O LLM do OpenHands acompanha o provedor ativo do Fred, inclusive mudanças
+de chave, modelo e faixa horária. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

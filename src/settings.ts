@@ -224,7 +224,32 @@ export const SETTINGS_FIELDS: SettingField[] = [
     placeholder: "/projects",
     help: "Caminho dentro do container do OpenHands onde o agente trabalha.",
   },
-  { key: "GITHUB_TOKEN", label: "Token GitHub", section: "codigo", type: "password", secret: true, tokenUrl: "https://github.com/settings/tokens", tokenHint: "Use um fine-grained token com Contents, Issues e Pull requests em leitura e escrita." },
+  { key: "GITHUB_TOKEN", label: "Token GitHub", section: "codigo", type: "password", secret: true, tokenUrl: "https://github.com/settings/tokens", tokenHint: "Token usado em commit/push, issues, milestones e projects. Para OAuth, o login solicita repo, project e read:org." },
+  {
+    key: "GITHUB_OAUTH_CLIENT_ID",
+    label: "Client ID do OAuth App",
+    section: "codigo",
+    type: "text",
+    tokenUrl: "https://github.com/settings/developers",
+    tokenHint: "Crie um OAuth App com callback https://fred.teintinu.com/auth/github/callback e os escopos repo, project e read:org.",
+  },
+  {
+    key: "GITHUB_OAUTH_CLIENT_SECRET",
+    label: "Client secret do OAuth App",
+    section: "codigo",
+    type: "password",
+    secret: true,
+    tokenUrl: "https://github.com/settings/developers",
+    tokenHint: "O segredo do OAuth App fica cifrado no Fred e nunca volta ao navegador.",
+  },
+  {
+    key: "GITHUB_OAUTH_CALLBACK_URL",
+    label: "Callback do login GitHub",
+    section: "codigo",
+    type: "url",
+    placeholder: "https://fred.teintinu.com/auth/github/callback",
+    help: "Precisa ser idêntico ao Authorization callback URL do OAuth App.",
+  },
   { key: "GITHUB_API_URL", label: "API GitHub", section: "codigo", type: "url" },
   { key: "GITLAB_TOKEN", label: "Token GitLab", section: "codigo", type: "password", secret: true, tokenUrl: "https://gitlab.com/-/user_settings/personal_access_tokens", tokenHint: "Crie um personal access token com escopos api e read_repository." },
   { key: "GITLAB_API_URL", label: "API GitLab", section: "codigo", type: "url" },
@@ -334,6 +359,20 @@ export function applySettings(base: AppConfig, values: Record<string, string>): 
   config.scm.github.token =
     values.GITHUB_TOKEN === "__clear__" ? "" : pick(values, "GITHUB_TOKEN", config.scm.github.token);
   config.scm.github.apiUrl = pick(values, "GITHUB_API_URL", config.scm.github.apiUrl);
+  config.githubOAuth.clientId = pick(
+    values,
+    "GITHUB_OAUTH_CLIENT_ID",
+    config.githubOAuth.clientId,
+  );
+  config.githubOAuth.clientSecret =
+    values.GITHUB_OAUTH_CLIENT_SECRET === "__clear__"
+      ? ""
+      : pick(values, "GITHUB_OAUTH_CLIENT_SECRET", config.githubOAuth.clientSecret);
+  config.githubOAuth.callbackUrl = pick(
+    values,
+    "GITHUB_OAUTH_CALLBACK_URL",
+    config.githubOAuth.callbackUrl,
+  );
   config.scm.gitlab.token =
     values.GITLAB_TOKEN === "__clear__" ? "" : pick(values, "GITLAB_TOKEN", config.scm.gitlab.token);
   config.scm.gitlab.apiUrl = pick(values, "GITLAB_API_URL", config.scm.gitlab.apiUrl);
@@ -476,6 +515,10 @@ export class SettingsService {
         return config.llm.grok.model;
       case "GITHUB_API_URL":
         return config.scm.github.apiUrl;
+      case "GITHUB_OAUTH_CLIENT_ID":
+        return config.githubOAuth.clientId;
+      case "GITHUB_OAUTH_CALLBACK_URL":
+        return config.githubOAuth.callbackUrl;
       case "GITLAB_API_URL":
         return config.scm.gitlab.apiUrl;
       case "JIRA_BASE_URL":
@@ -522,6 +565,8 @@ export class SettingsService {
         return config.llm.grok.apiKey;
       case "GITHUB_TOKEN":
         return config.scm.github.token;
+      case "GITHUB_OAUTH_CLIENT_SECRET":
+        return config.githubOAuth.clientSecret;
       case "GITLAB_TOKEN":
         return config.scm.gitlab.token;
       case "LINEAR_API_KEY":

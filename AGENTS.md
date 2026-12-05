@@ -220,6 +220,25 @@ c) Quando o PO se corrige, a decisão final é gravada como uma mensagem
 d) O Fred só considera a conversa continuada quando o texto e a voz apontam
    para o mesmo histórico do servidor.
 
+3.19 Login GitHub e escopos.
+
+a) O Fred aceita login pelo GitHub via OAuth App, com escopos read:user,
+   user:email, repo, project e read:org.
+b) O token do login fica cifrado no SQLite e serve para commit, push, issues,
+   milestones e projects.
+c) Sem repo, project ou read:org o login é recusado; o código de acesso continua
+   como fallback.
+d) GITHUB_TOKEN continua aceitando token manual para o mesmo conjunto de
+   operações.
+
+3.20 Sincronismo de LLM com OpenHands.
+
+a) O OpenHands usa o mesmo provedor de LLM ativo no Fred, não um DeepSeek fixo.
+b) Ao salvar configuração, mudar a programação horária ou iniciar, o Fred
+   sincroniza modelo, chave e base URL via /api/settings.
+c) POST /api/openhands/conversation usa o provedor ativo no momento da criação
+   da conversa.
+
 3.18 Notificações de tarefa.
 
 a) Tarefa concluída ou bloqueada gera evento no SSE /api/notifications.

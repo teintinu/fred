@@ -2354,3 +2354,27 @@ body[data-mode="voice"] #open-settings {
   line-height: 1.5;
   white-space: pre-wrap;
 }
+
+
+.login-github {
+  margin-bottom: 8px;
+}
+
+.login-separator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 12px;
+  color: var(--muted-2);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.login-separator::before,
+.login-separator::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}

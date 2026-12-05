@@ -455,3 +455,17 @@ consolidada "quero aquilo"; a fala original permanece no histórico.
 um brainstorm do workspace, com sessão ativa e notas persistidas.
 
 30.4 O canvas Brainstorm lista sessões, notas e ações Novo, Anotar e Concluir.
+
+
+31. 2026-12-05 09:35, LOGIN GITHUB E LLM DO OPENHANDS
+
+31.1 O Fred passou a aceitar login GitHub via OAuth App, com callback próprio e
+escopos read:user, user:email, repo, project e read:org. O token fica cifrado no
+SQLite e habilita commit, push, issues, milestones e projects.
+
+31.2 O código de acesso permanece como fallback; se repo, project ou read:org
+faltarem, o login GitHub é recusado com orientação para autorizar de novo.
+
+31.3 O LLM do OpenHands passou a ser sincronizado com o provedor ativo do Fred
+em vez de fixar DeepSeek. A sincronização ocorre ao salvar configuração, mudar a
+programação horária, iniciar e por POST /api/openhands/configure.

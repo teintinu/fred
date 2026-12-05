@@ -154,6 +154,10 @@ b) listProjects(limit): lista com id e nome.
 | Variável                    | Uso                                          |
 +-----------------------------+----------------------------------------------+
 | GITHUB_TOKEN                | Token REST do GitHub                         |
+| GITHUB_OAUTH_CLIENT_ID      | Client ID do OAuth App de login              |
+| GITHUB_OAUTH_CLIENT_SECRET  | Client secret do OAuth App                   |
+| GITHUB_OAUTH_CALLBACK_URL   | Callback exato do OAuth App                  |
+| GITHUB_OAUTH_SCOPES         | read:user user:email repo project read:org   |
 | GITHUB_API_URL              | https://api.github.com                       |
 | GITLAB_TOKEN                | Token do GitLab                              |
 | GITLAB_API_URL              | https://gitlab.com/api/v4                    |
@@ -497,6 +501,7 @@ a URL é gravada no configurador.
 openhands-canvas:latest. O Fred usa iframe, status e criação de conversa por
 API autenticada com X-Session-API-Key.
 
-23.4 A conversa nasce com workspace /projects e o modelo DeepSeek. O Fred
-devolve a URL da conversa e oferece abrir em nova aba; o onboarding do OpenHands
-ainda pode pedir a chave na primeira visita.
+23.4 A conversa nasce com workspace /projects e usa o mesmo provedor de LLM
+ativo no Fred. Ao mudar o provedor, a chave, o modelo ou a programação horária, o
+Fred sincroniza o LLM do OpenHands por PATCH /api/settings. O endpoint
+/api/openhands/configure força a sincronização e devolve provedor e modelo.

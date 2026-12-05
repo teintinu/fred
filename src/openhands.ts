@@ -1,4 +1,4 @@
-import type { AppConfig } from "./config";
+import type { AppConfig, LlmProviderConfig } from "./config";
 
 export class OpenHandsError extends Error {
   constructor(
@@ -15,27 +15,89 @@ export interface OpenHandsConversation {
   url: string;
 }
 
+export interface OpenHandsSync {
+  ok: boolean;
+  detail: string;
+  provider: string;
+  model: string;
+  at: string;
+}
+
+const PROVIDER_IDS = ["deepseek", "openai", "gemini", "grok"] as const;
+type LlmProviderId = (typeof PROVIDER_IDS)[number];
+
 export class OpenHandsService {
   private config: AppConfig;
+  private provider: LlmProviderId = "deepseek";
+  lastSync: OpenHandsSync | null = null;
 
   constructor(config: AppConfig) {
     this.config = config;
   }
 
-  configure(config: AppConfig): void {
+  configure(config: AppConfig, provider = this.provider): void {
     this.config = config;
+    if (PROVIDER_IDS.includes(provider as LlmProviderId)) {
+      this.provider = provider as LlmProviderId;
+    }
   }
 
   get enabled(): boolean {
     return Boolean(this.config.openhandsUrl && this.config.openhandsApiKey);
   }
 
-  async configureLlm(): Promise<{ ok: boolean; detail: string }> {
-    if (!this.config.openhandsUrl || !this.config.openhandsApiKey) {
-      return { ok: false, detail: "OpenHands sem URL ou chave de sessão." };
+  private llm(provider: string): { cfg: LlmProviderConfig; model: string; baseUrl: string } | null {
+    const cfg = this.config.llm[provider as LlmProviderId];
+    if (!cfg?.apiKey) return null;
+    const rawModel = cfg.model.trim();
+    const prefix = provider === "gemini" ? "gemini" : provider === "deepseek" ? "deepseek" : "openai";
+    const model = rawModel.includes("/") ? rawModel : `${prefix}/${rawModel}`;
+    let baseUrl = cfg.baseUrl.replace(/\/+$/, "");
+    if (provider === "deepseek" && !/\/v1$/.test(baseUrl)) baseUrl += "/v1";
+    return { cfg, model, baseUrl };
+  }
+
+  private llmPayload(provider: string): Record<string, unknown> {
+    const selected = this.llm(provider);
+    if (!selected) {
+      throw new OpenHandsError(
+        `Provedor ${provider} sem chave para o agente do OpenHands.`,
+        "NO_LLM_KEY",
+        409,
+      );
     }
-    if (!this.config.llm.deepseek.apiKey) {
-      return { ok: false, detail: "DeepSeek sem chave." };
+    return {
+      model: selected.model,
+      api_key: selected.cfg.apiKey,
+      base_url: selected.baseUrl,
+      auth_type: "api_key",
+      provider_connection_id: null,
+      subscription_vendor: null,
+    };
+  }
+
+  async configureLlm(provider: string = this.provider): Promise<OpenHandsSync> {
+    const at = new Date().toISOString();
+    if (!this.config.openhandsUrl || !this.config.openhandsApiKey) {
+      return (this.lastSync = {
+        ok: false,
+        detail: "OpenHands sem URL ou chave de sessão.",
+        provider,
+        model: "",
+        at,
+      });
+    }
+    let llm: Record<string, unknown>;
+    try {
+      llm = this.llmPayload(provider);
+    } catch (error) {
+      return (this.lastSync = {
+        ok: false,
+        detail: (error as Error).message,
+        provider,
+        model: "",
+        at,
+      });
     }
     try {
       const origin = new URL(this.config.openhandsUrl).origin;
@@ -48,47 +110,59 @@ export class OpenHandsService {
         headers,
         signal: AbortSignal.timeout(8_000),
       });
-      if (!settingsResponse.ok) return { ok: false, detail: `HTTP ${settingsResponse.status}` };
+      if (!settingsResponse.ok) {
+        return (this.lastSync = {
+          ok: false,
+          detail: `OpenHands recusou settings: HTTP ${settingsResponse.status}`,
+          provider,
+          model: String(llm.model),
+          at,
+        });
+      }
       const settings = (await settingsResponse.json()) as {
         agent_settings?: Record<string, unknown>;
       };
       const existing = settings.agent_settings ?? {};
-      const llm = {
+      const merged = {
         ...(typeof existing.llm === "object" && existing.llm
           ? (existing.llm as Record<string, unknown>)
           : {}),
-        model: "deepseek/deepseek-chat",
-        api_key: this.config.llm.deepseek.apiKey,
-        base_url: "https://api.deepseek.com/v1",
-        auth_type: "api_key",
-        provider_connection_id: null,
-        subscription_vendor: null,
+        ...llm,
       };
       const response = await fetch(`${origin}/api/settings`, {
         method: "PATCH",
         headers,
-        body: JSON.stringify({ agent_settings_diff: { llm } }),
+        body: JSON.stringify({ agent_settings_diff: { llm: merged } }),
         signal: AbortSignal.timeout(8_000),
       });
-      return {
+      return (this.lastSync = {
         ok: response.ok,
-        detail: response.ok ? "LLM do OpenHands configurado com DeepSeek." : `HTTP ${response.status}`,
-      };
+        detail: response.ok
+          ? `OpenHands sincronizado com ${provider}/${this.llm(provider)?.cfg.model ?? String(llm.model)}.`
+          : `OpenHands recusou o LLM: HTTP ${response.status}`,
+        provider,
+        model: String(llm.model),
+        at,
+      });
     } catch (error) {
-      return { ok: false, detail: (error as Error).message };
+      return (this.lastSync = {
+        ok: false,
+        detail: (error as Error).message,
+        provider,
+        model: String(llm.model),
+        at,
+      });
     }
   }
 
-  async createConversation(prompt: string): Promise<OpenHandsConversation> {
+  async createConversation(prompt: string, provider: string = this.provider): Promise<OpenHandsConversation> {
     if (!this.config.openhandsUrl) {
       throw new OpenHandsError("OpenHands sem URL configurada.", "NOT_CONFIGURED", 409);
     }
     if (!this.config.openhandsApiKey) {
       throw new OpenHandsError("OpenHands sem chave de sessão configurada.", "NO_KEY", 409);
     }
-    if (!this.config.llm.deepseek.apiKey) {
-      throw new OpenHandsError("DeepSeek sem chave para o agente do OpenHands.", "NO_LLM_KEY", 409);
-    }
+    const llm = this.llmPayload(provider);
     const base = new URL(this.config.openhandsUrl);
     const origin = base.origin;
     const headers = {
@@ -119,12 +193,7 @@ export class OpenHandsService {
         ...(typeof settings.agent_settings.llm === "object" && settings.agent_settings.llm
           ? (settings.agent_settings.llm as Record<string, unknown>)
           : {}),
-        model: "deepseek/deepseek-chat",
-        api_key: this.config.llm.deepseek.apiKey,
-        base_url: "https://api.deepseek.com/v1",
-        auth_type: "api_key",
-        provider_connection_id: null,
-        subscription_vendor: null,
+        ...llm,
       },
     };
     const response = await fetch(`${origin}/api/conversations`, {

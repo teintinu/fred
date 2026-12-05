@@ -344,3 +344,23 @@ iframe ficar em branco no onboarding.
 
 16.3 Sem serviço encontrado, o runtime local e as regras locais continuam. O
 deploy não falha por ausência desses serviços.
+
+
+17. LOGIN GITHUB E SINCRONISMO DE LLM
+
+17.1 Crie um OAuth App no GitHub com homepage https://fred.teintinu.com e
+callback https://fred.teintinu.com/auth/github/callback.
+
+17.2 No configurador, seção Git e issues, informe GITHUB_OAUTH_CLIENT_ID,
+GITHUB_OAUTH_CLIENT_SECRET e GITHUB_OAUTH_CALLBACK_URL. O botão Entrar com
+GitHub aparece na tela de acesso.
+
+17.3 A autorização pede read:user, user:email, repo, project e read:org. Sem
+repo, project e read:org o Fred recusa o login.
+
+17.4 O token do login fica cifrado no SQLite e alimenta commit, push, issues,
+milestones e projects. O código de acesso continua como fallback.
+
+17.5 O LLM do OpenHands é sincronizado com o provedor ativo do Fred. A
+sincronização ocorre ao salvar configuração, ao mudar a programação horária, na
+inicialização e em POST /api/openhands/configure.

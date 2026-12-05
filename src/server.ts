@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { join, normalize as normalizePath } from "node:path";
 import { existsSync, statSync } from "node:fs";
 import type { AppConfig } from "./config";
@@ -139,6 +140,35 @@ function clearCookie(): string {
   return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 
+const GITHUB_OAUTH_STATE_COOKIE = "fred_oauth_state";
+
+function githubOAuthConfigured(config: AppConfig): boolean {
+  return Boolean(config.githubOAuth.clientId && config.githubOAuth.clientSecret);
+}
+
+function githubCallbackUrl(config: AppConfig, request: Request): string {
+  return (
+    config.githubOAuth.callbackUrl ||
+    `${new URL(request.url).origin}/auth/github/callback`
+  );
+}
+
+function oauthStateCookie(state: string, config: AppConfig, request: Request): string {
+  const secure = isHttps(request, config) ? "; Secure" : "";
+  return `${GITHUB_OAUTH_STATE_COOKIE}=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`;
+}
+
+function clearOAuthStateCookie(): string {
+  return `${GITHUB_OAUTH_STATE_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+function loginError(request: Request, code: string, detail = ""): Response {
+  const target = new URL("/login", request.url);
+  target.searchParams.set("error", code);
+  if (detail) target.searchParams.set("detail", detail.slice(0, 180));
+  return Response.redirect(target, 302);
+}
+
 function isAuthenticated(request: Request, config: AppConfig): boolean {
   const token = parseCookies(request.headers.get("cookie"))[SESSION_COOKIE];
   return verifySessionToken(config.sessionSecret, token);
@@ -198,7 +228,11 @@ function applyConfiguration(ctx: AppContext): void {
   ctx.config = ctx.settings.apply();
   ctx.catalog = buildCatalog(ctx.config);
   ctx.laya.configure(ctx.config);
-  ctx.openhands.configure(ctx.config);
+  const openHandsProvider = activeProviders(ctx).llm;
+  ctx.openhands.configure(ctx.config, openHandsProvider);
+  if (ctx.config.openhandsUrl && ctx.config.openhandsApiKey) {
+    void ctx.openhands.configureLlm(openHandsProvider);
+  }
   if (ctx.config.openhandsUrl && !ctx.store.getSetting("provider.runtime")) {
     ctx.store.setSetting("provider.runtime", "openhands");
   }
@@ -570,6 +604,147 @@ export function createApp(ctx: AppContext) {
       );
     }
 
+
+    if (pathname === "/api/auth" && method === "GET") {
+      const scopes = ctx.config.githubOAuth.scopes.split(/\s+/).filter(Boolean);
+      return json(
+        {
+          accessCode: true,
+          github: {
+            enabled: githubOAuthConfigured(ctx.config),
+            loginUrl: "/auth/github",
+            callbackUrl: githubCallbackUrl(ctx.config, request),
+            scopes,
+            requiredScopes: ["repo", "project", "read:org"],
+          },
+        },
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/auth/github" && method === "GET") {
+      if (!githubOAuthConfigured(ctx.config)) {
+        return loginError(request, "github_not_configured");
+      }
+      const state = randomBytes(24).toString("base64url");
+      const callback = githubCallbackUrl(ctx.config, request);
+      const scopes = ctx.config.githubOAuth.scopes.trim() || "read:user user:email repo project read:org";
+      const authorize = new URL("https://github.com/login/oauth/authorize");
+      authorize.searchParams.set("client_id", ctx.config.githubOAuth.clientId);
+      authorize.searchParams.set("redirect_uri", callback);
+      authorize.searchParams.set("scope", scopes);
+      authorize.searchParams.set("state", state);
+      authorize.searchParams.set("allow_signup", "false");
+      return new Response(null, {
+        status: 302,
+        headers: {
+          location: authorize.toString(),
+          "set-cookie": oauthStateCookie(state, ctx.config, request),
+        },
+      });
+    }
+
+    if (pathname === "/auth/github/callback" && method === "GET") {
+      const state = url.searchParams.get("state") ?? "";
+      const code = url.searchParams.get("code") ?? "";
+      const denied = url.searchParams.get("error");
+      const expectedState = parseCookies(request.headers.get("cookie"))[GITHUB_OAUTH_STATE_COOKIE] ?? "";
+      if (!expectedState || state !== expectedState) {
+        const response = loginError(request, "github_state");
+        response.headers.append("set-cookie", clearOAuthStateCookie());
+        return response;
+      }
+      if (denied || !code) {
+        const response = loginError(request, "github_denied");
+        response.headers.append("set-cookie", clearOAuthStateCookie());
+        return response;
+      }
+      if (!githubOAuthConfigured(ctx.config)) {
+        return loginError(request, "github_not_configured");
+      }
+      try {
+        const callback = githubCallbackUrl(ctx.config, request);
+        const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
+          method: "POST",
+          headers: { accept: "application/json", "content-type": "application/json" },
+          body: JSON.stringify({
+            client_id: ctx.config.githubOAuth.clientId,
+            client_secret: ctx.config.githubOAuth.clientSecret,
+            code,
+            redirect_uri: callback,
+          }),
+          signal: AbortSignal.timeout(12_000),
+        });
+        const tokenPayload = (await tokenResponse.json()) as {
+          access_token?: string;
+          scope?: string;
+          error?: string;
+          error_description?: string;
+        };
+        if (!tokenResponse.ok || !tokenPayload.access_token) {
+          const response = loginError(
+            request,
+            "github_exchange",
+            tokenPayload.error_description || tokenPayload.error || `HTTP ${tokenResponse.status}`,
+          );
+          response.headers.append("set-cookie", clearOAuthStateCookie());
+          return response;
+        }
+        const granted = (tokenPayload.scope ?? "")
+          .split(/[,\s]+/)
+          .map((scope) => scope.trim())
+          .filter(Boolean);
+        const missing = ["repo", "project", "read:org"].filter((scope) => !granted.includes(scope));
+        if (missing.length > 0) {
+          const response = loginError(request, "github_scope", missing.join(" "));
+          response.headers.append("set-cookie", clearOAuthStateCookie());
+          return response;
+        }
+        const userResponse = await fetch(
+          `${ctx.config.scm.github.apiUrl.replace(/\/$/, "")}/user`,
+          {
+            headers: {
+              authorization: `Bearer ${tokenPayload.access_token}`,
+              accept: "application/vnd.github+json",
+              "user-agent": "fred-app",
+            },
+            signal: AbortSignal.timeout(10_000),
+          },
+        );
+        if (!userResponse.ok) {
+          const response = loginError(request, "github_user", `HTTP ${userResponse.status}`);
+          response.headers.append("set-cookie", clearOAuthStateCookie());
+          return response;
+        }
+        const user = (await userResponse.json()) as { login?: string; name?: string };
+        const login = (user.login ?? "").trim();
+        if (!login) {
+          const response = loginError(request, "github_user", "Login ausente.");
+          response.headers.append("set-cookie", clearOAuthStateCookie());
+          return response;
+        }
+        ctx.settings.save({ GITHUB_TOKEN: tokenPayload.access_token });
+        ctx.store.setSetting("github.login", login);
+        ctx.store.setSetting("github.scopes", granted.join(","));
+        ctx.store.setSetting("github.oauth", "connected");
+        applyConfiguration(ctx);
+        ctx.store.addEvent(
+          "auth",
+          "PO entrou com GitHub",
+          `${login}; escopos: ${granted.join(", ")}.`,
+        );
+        const response = Response.redirect(new URL("/", request.url), 302);
+        response.headers.append("set-cookie", sessionCookie(ctx.config, request));
+        response.headers.append("set-cookie", clearOAuthStateCookie());
+        return response;
+      } catch (error) {
+        const response = loginError(request, "github_failure", (error as Error).message);
+        response.headers.append("set-cookie", clearOAuthStateCookie());
+        return response;
+      }
+    }
+
     if (pathname === "/api/session" && method === "POST") {
       const ip = clientIp(request, server);
       if (ctx.throttle.blocked(ip)) {
@@ -635,6 +810,11 @@ export function createApp(ctx: AppContext) {
       return json(
         {
           serverTime: new Date().toISOString(),
+          auth: {
+            githubLogin: ctx.store.getSetting("github.login") ?? "",
+            githubScopes: (ctx.store.getSetting("github.scopes") ?? "").split(",").filter(Boolean),
+            githubOAuthConfigured: githubOAuthConfigured(ctx.config),
+          },
           config: {
             version: ctx.config.version,
             env: ctx.config.env,
@@ -652,6 +832,7 @@ export function createApp(ctx: AppContext) {
           activeWorkspace: ctx.workspaces.active(),
           llmSchedule: llmScheduleState(ctx),
           conversation: ctx.store.listConversationMessages(),
+          openhandsSync: ctx.openhands.lastSync,
           brainstorms: ctx.store.listBrainstormSessions().map((session) => ({
             ...session,
             noteCount: ctx.store.listBrainstormNotes(session.id).length,
@@ -943,7 +1124,7 @@ export function createApp(ctx: AppContext) {
     }
 
     if (pathname === "/api/openhands/configure" && method === "POST") {
-      const result = await ctx.openhands.configureLlm();
+      const result = await ctx.openhands.configureLlm(activeProviders(ctx).llm);
       return json(result, result.ok ? 200 : 502, headers);
     }
 
@@ -957,7 +1138,10 @@ export function createApp(ctx: AppContext) {
       const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
       if (!prompt) return json({ code: "EMPTY", error: "Descreva a tarefa." }, 400, headers);
       try {
-        const conversation = await ctx.openhands.createConversation(prompt.slice(0, 8_000));
+        const conversation = await ctx.openhands.createConversation(
+          prompt.slice(0, 8_000),
+          activeProviders(ctx).llm,
+        );
         return json({ conversation }, 201, headers);
       } catch (error) {
         if (error instanceof OpenHandsError) {
@@ -1389,7 +1573,10 @@ export function createApp(ctx: AppContext) {
       );
       if (openHandsMatch?.[1]?.trim()) {
         try {
-          const conversation = await ctx.openhands.createConversation(openHandsMatch[1].trim());
+          const conversation = await ctx.openhands.createConversation(
+            openHandsMatch[1].trim(),
+            activeProviders(ctx).llm,
+          );
           return json(
             {
               intent: "openhands.task",
@@ -1636,7 +1823,7 @@ export function startServer(baseConfig: AppConfig): {
 
   if (config.openhandsUrl) {
     store.setSetting("provider.runtime", "openhands");
-    void openhands.configureLlm();
+    void openhands.configureLlm(activeProviders(ctx).llm);
   }
   if (config.env === "production") {
     void discoverOpenHands(ctx);

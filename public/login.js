@@ -36,3 +36,49 @@ async function login(event) {
 }
 
 form.addEventListener("submit", login);
+
+
+const githubButton = document.getElementById("github-login");
+const githubNote = document.getElementById("github-note");
+const githubError = document.getElementById("github-error");
+
+const OAUTH_ERRORS = {
+  github_not_configured: "Login GitHub ainda não configurado. Use o código de acesso e cadastre o OAuth App no configurador.",
+  github_denied: "Autorização cancelada no GitHub. Tente novamente e permita os escopos solicitados.",
+  github_state: "A sessão de autorização expirou. Tente entrar com GitHub novamente.",
+  github_scope: "Autorização incompleta. O Fred precisa de repo, project e read:org.",
+  github_exchange: "O GitHub não devolveu um token. Confira client ID, client secret e callback do OAuth App.",
+  github_user: "Não consegui ler o usuário do GitHub.",
+  github_failure: "Falha ao concluir o login GitHub.",
+};
+
+async function setupGithubLogin() {
+  const params = new URLSearchParams(window.location.search);
+  const errorCode = params.get("error");
+  if (errorCode) {
+    const detail = params.get("detail");
+    githubError.textContent = `${OAUTH_ERRORS[errorCode] ?? "Falha no login GitHub."}${detail ? ` (${detail})` : ""}`;
+  }
+  try {
+    const response = await fetch("/api/auth");
+    const body = await response.json();
+    if (body?.github?.enabled) {
+      githubButton.hidden = false;
+      githubNote.hidden = false;
+      const scopes = Array.isArray(body.github.requiredScopes)
+        ? body.github.requiredScopes.join(", ")
+        : "repo, project, read:org";
+      githubNote.textContent = `O GitHub pedirá autorização para ${scopes}. O token fica cifrado no servidor do Fred.`;
+    } else {
+      githubButton.hidden = true;
+      githubNote.hidden = false;
+      githubNote.textContent = "Login GitHub ainda não configurado. Entre com o código e cadastre o OAuth App em Git e issues.";
+    }
+  } catch {
+    githubButton.hidden = true;
+    githubNote.hidden = false;
+    githubNote.textContent = "Não consegui consultar o login GitHub. Use o código de acesso.";
+  }
+}
+
+setupGithubLogin();

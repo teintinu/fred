@@ -21,7 +21,11 @@
         </div>
       </div>
       <h1>Acesso do dono</h1>
-      <p>O Fred é privado. Informe o código de acesso configurado no ambiente para abrir a sala de controle.</p>
+      <p>O Fred é privado. Entre com GitHub para autorizar commit/push, issues, milestones e projects, ou use o código de acesso.</p>
+      <a id="github-login" class="btn accent wide login-github" href="/auth/github" hidden>Entrar com GitHub</a>
+      <p id="github-note" class="hint" hidden>O GitHub pedirá autorização para repo, project e read:org.</p>
+      <div id="github-error" class="login-error" role="alert"></div>
+      <div class="login-separator"><span>ou use o código de acesso</span></div>
       <form id="login-form" autocomplete="off">
         <label class="hint" for="code">Código de acesso</label>
         <input id="code" name="code" type="password" inputmode="text" autocomplete="current-password" spellcheck="false" required autofocus />
