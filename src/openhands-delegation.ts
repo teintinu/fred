@@ -10,13 +10,13 @@ export function shouldDelegateToOpenHands(input: {
     .toLowerCase();
   const eligibleIntent = ["planning.workspace", "llm.fallback"].includes(input.outcomeIntent ?? "");
   if (!eligibleIntent) return false;
-  if (input.linked && /\b(continue|continuar|prossiga|siga|execute|faca|faça|implemente|corrija|ajuste|refatore)\b/.test(lower)) {
+  if (input.linked && /\b(continue|continuar|prossiga|siga|execute|faca|faça|implemente|corrija|ajuste|refatore)/.test(lower)) {
     return true;
   }
-  if (input.kind === "task" && /\b(implement|corrig|ajust|refator|refactor|conserte|crie|faca|faça|execute|resolva|adicione|remova|divida|extraia|teste|revise|mude|altera|reorganiz)\b/.test(lower)) {
+  if (input.kind === "task" && /\b(implement|corrig|ajust|refator|refactor|conserte|crie|faca|faça|execute|resolva|adicione|remova|divida|extraia|teste|revise|mude|altera|reorganiz)/.test(lower)) {
     return true;
   }
-  return /\b(refator|refactor|implement|corrig|conserte|ajuste|resolva|execute|crie|faca|faça|adicione|remova|divida|extraia|reorganiz|arrume|analis|diagnostic|audit)\b/.test(lower);
+  return /\b(refator|refactor|implement|corrig|conserte|ajuste|resolva|execute|crie|faca|faça|adicione|remova|divida|extraia|reorganiz|arrume|analis|diagnostic|audit)/.test(lower);
 }
 
 
