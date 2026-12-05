@@ -126,7 +126,11 @@ com um comando operacional. O botão Brainstorm foi removido. O ícone da aba
 Conversa abre o popover de status, GitHub, OpenHands, ticket e PR.
 
 2.28 Enquanto trabalha, o Fred mostra um balão Pensando com linhas de andamento
-animadas até substituir pela resposta final. Tarefa
+animadas até substituir pela resposta final.
+
+2.29 O campo da conversa aceita colar arquivos. O arquivo é enviado ao servidor,
+aparece como chip e segue junto da próxima mensagem para o LLM; texto colado
+continua texto. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

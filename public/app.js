@@ -1092,7 +1092,10 @@ async function executeActions(actions = []) {
 }
 
 async function handleCommand(text) {
-  const clean = String(text ?? "").trim();
+  let clean = String(text ?? "").trim();
+  if (!clean && state.selectedAttachments.size > 0) {
+    clean = "Analise o(s) arquivo(s) anexado(s) e responda considerando o conteúdo.";
+  }
   if (!clean) return;
   const conversationId = await ensureConversation();
   if (conversationId) await setConversationStatus("working");
@@ -2285,24 +2288,38 @@ function toggleAttachment(id) {
   renderAttachmentChips();
 }
 
-async function uploadAttachments(files) {
+async function uploadAttachments(files, options = {}) {
   const list = Array.from(files ?? []);
-  if (!list.length) return;
+  if (!list.length) return [];
+  const select = options.select !== false;
+  const phase = options.phase || state.uploadPhase || "brainstorm";
+  const uploaded = [];
   state.uploading = true;
-  toast(`Enviando ${list.length} arquivo(s) para ${state.uploadPhase}...`);
+  toast(`Enviando ${list.length} arquivo(s)...`);
   try {
     for (const file of list) {
       const form = new FormData();
       form.append("file", file);
-      form.append("phase", state.uploadPhase);
+      form.append("phase", phase);
       const response = await fetch("/api/attachments", { method: "POST", body: form });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error ?? `HTTP ${response.status}`);
+      if (payload.attachment?.id) uploaded.push(payload.attachment);
     }
     await refreshState();
-    toast("Anexos prontos para o próximo comando.");
+    if (select) {
+      for (const attachment of uploaded) state.selectedAttachments.add(attachment.id);
+      renderAttachmentChips();
+    }
+    toast(
+      uploaded.length === 1
+        ? "Arquivo anexado. Ele será enviado ao LLM com a próxima mensagem."
+        : `${uploaded.length} arquivos anexados. Eles serão enviados ao LLM com a próxima mensagem.`,
+    );
+    return uploaded;
   } catch (error) {
     toast(`Falha no upload: ${error.message}`);
+    return uploaded;
   } finally {
     state.uploading = false;
     if (state.canvas === "attachments") renderAttachmentsCanvas();
@@ -3501,6 +3518,21 @@ function setupEventListeners() {
   $("#open-settings").addEventListener("click", () => openCanvas("settings"));
   $("#attach-voice").addEventListener("click", () => openCanvas("attachments"));
   $("#attach-button").addEventListener("click", () => openCanvas("attachments"));
+  $("#prompt")?.addEventListener("paste", async (event) => {
+    const data = event.clipboardData;
+    if (!data) return;
+    const files = [
+      ...Array.from(data.files ?? []),
+      ...Array.from(data.items ?? [])
+        .filter((item) => item.kind === "file")
+        .map((item) => item.getAsFile())
+        .filter((file) => file !== null),
+    ];
+    const unique = [...new Map(files.map((file) => [`${file.name}:${file.size}:${file.type}`, file])).values()];
+    if (unique.length === 0) return;
+    event.preventDefault();
+    await uploadAttachments(unique, { select: true, phase: "brainstorm" });
+  });
   $("#openhands-create")?.addEventListener("click", async () => {
     const input = $("#openhands-task");
     const prompt = input?.value.trim() ?? "";

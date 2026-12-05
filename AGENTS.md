@@ -146,7 +146,9 @@ a) Documentos, imagens e vídeos podem ser enviados no brainstorm e na
    prototipação.
 b) Texto é extraído; imagem entra no contexto quando o modelo tem visão; vídeo
    fica disponível para prévia e citação.
-c) O limite padrão é 25 MB por arquivo, configurável no configurador.
+c) O limite padrão é 25 MB por arquivo, configurável no configurador. Colar
+   arquivos no campo da conversa envia o arquivo, mostra um chip e o inclui na
+   próxima mensagem ao LLM; colar texto continua sendo texto.
 d) Anexo não é segredo. Nunca envie credencial em anexo.
 e) O canvas de protótipo pode gerar um protótipo a partir dos anexos. Sem LLM,
    o fallback local é obrigatório; HTML gerado é sanitizado e servido em sandbox.

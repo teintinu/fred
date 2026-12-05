@@ -31,6 +31,10 @@ c) "anotar revisar a tela de aprovação no workspace Fred".
 2.4 O botão Brainstorm foi removido da barra lateral. A conversa atual já é o
 brainstorm.
 
+2.5 Colar arquivos no campo da conversa envia o arquivo para o servidor,
+mostra um chip e o inclui na próxima mensagem enviada ao LLM. Colar apenas texto
+continua sendo texto normal.
+
 3. PERSISTÊNCIA
 
 3.1 A primeira anotação cria uma sessão ativa no SQLite. As seguintes entram na

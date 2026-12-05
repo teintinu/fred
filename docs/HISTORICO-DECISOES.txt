@@ -629,3 +629,13 @@ de andamento aparecendo em sequência e cursor.
 final e não é persistido no histórico.
 
 43.3 O ícone da aba Conversa pulsa enquanto a conversa está working.
+
+
+44. 2026-12-05 18:25, COLAR ARQUIVOS NA CONVERSA
+
+44.1 O campo da conversa passou a aceitar paste de arquivos.
+
+44.2 O arquivo é enviado ao servidor, vira chip e entra na próxima mensagem como
+attachmentId. Texto colado continua texto normal.
+
+44.3 Uma mensagem só com arquivo usa o pedido padrão de análise do anexo.
