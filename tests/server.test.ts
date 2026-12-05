@@ -246,16 +246,27 @@ describe("servidor HTTP", () => {
     });
     expect(response.status).toBe(201);
     const payload = (await response.json()) as {
-      conversation: { id: number; title: string };
-      messages: Array<{ role: string; mode: string; content: string }>;
+      conversation: { id: number; title: string; agentRole: string };
+      messages: Array<{ role: string; agentRole: string; mode: string; content: string }>;
       consolidation: { final: string } | null;
     };
     expect(payload.conversation.title).toContain("quero isso");
+    expect(payload.conversation.agentRole).toBe("pm");
+    expect(payload.messages.find((message) => message.role === "assistant")?.agentRole).toBe("pm");
     expect(payload.consolidation?.final).toBe("quero aquilo");
     expect(payload.messages.some((message) => message.role === "user" && message.mode === "voice")).toBe(
       true,
     );
     expect(payload.messages.some((message) => message.role === "decision")).toBe(true);
+  });
+
+  test("catálogo de papéis identifica PM, DBA e especialistas", async () => {
+    const response = await fetch(`${base}/api/roles`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { roles: Array<{ id: string; prefix: string; mission: string }> };
+    expect(payload.roles.some((role) => role.prefix === "PM")).toBe(true);
+    expect(payload.roles.some((role) => role.prefix === "DBA")).toBe(true);
+    expect(payload.roles.every((role) => role.mission.length > 10)).toBe(true);
   });
 
   test("conversas por workspace indicam trabalho e são removidas ao resolver", async () => {

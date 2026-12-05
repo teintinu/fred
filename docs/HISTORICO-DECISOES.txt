@@ -560,3 +560,18 @@ as pendências e fazer merge de review também resolvem a conversa atual.
 
 38.4 O botão Trocar workspace foi removido da barra lateral. A ativação de cada
 workspace fica na tela Workspaces, com um botão Ativar workspace por cartão.
+
+
+39. 2026-12-05 15:10, PAPÉIS DOS AGENTES
+
+39.1 O avatar FR foi substituído pelo papel que conduz a conversa, começando por
+PM, com DBA, UX, UI, PD, SecOps, SRE, DE, DS e DA.
+
+39.2 Cada papel tem prefixo, nome, missão, cor e tooltip. A mensagem guarda o
+papel em agent_role.
+
+39.3 O papel é detectado pelo texto do PO; sem indicação, a conversa mantém o
+papel anterior. O padrão é PM.
+
+39.4 Mensagens do PO ficam à direita e as do agente à esquerda, com balões
+diferentes.

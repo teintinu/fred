@@ -17,7 +17,8 @@ e) O documento específico da área tocada: 01 para negócio, 04 para interface,
    05 para esteira SCRUM, 06 para integrações, 07 para PWA, 08 para operação,
    10 para arquitetura de UX e UI, 11 para workspaces e submódulos, 12 para
    brainstorm e anotação rápida, 13 para pendências e review de PR, 14 para
-   configuração assistida e 15 para conversas por workspace.
+   configuração assistida, 15 para conversas por workspace e 16 para papéis
+   dos agentes.
 
 1.2 A pasta rascunhos/ é material legado congelado.
 
@@ -316,6 +317,17 @@ d) Resolver remove a conversa e as mensagens automaticamente. Concluir todas as
 e) Cada conversa tem conversation_id próprio; voz e texto usam o mesmo
    histórico.
 
+3.29 Papéis dos agentes.
+
+a) PM é o papel padrão. DBA, UX, UI, PD, SecOps, SRE, DE, DS e DA são papéis
+   especialistas.
+b) O texto do PO define o papel; sem indicação, a conversa mantém o papel
+   anterior.
+c) Cada mensagem do agente guarda o papel e mostra prefixo, avatar colorido e
+   tooltip com nome e missão.
+d) Mensagens do agente ficam à esquerda; mensagens do PO ficam à direita.
+e) GET /api/roles devolve o catálogo sem segredo.
+
 3.27 Publicar.
 
 a) Publicar ou publique significa executar git add, git commit, git push e o
@@ -374,6 +386,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   | + 13-pendencias-e-review.txt   Pendências, review de PR e merge
   | + 14-configuracao-assistida.txt Configuração por LLM e JSON dinâmico
   | + 15-conversas-por-workspace.txt Conversas, status e remoção
+  | + 16-papeis-dos-agentes.txt Papéis, avatares e tooltips
   + rascunhos/                     Material legado, leitura só sob pedido
   + src/
   | + config.ts                    Leitura de ambiente e defaults
@@ -434,7 +447,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 /api/review/start, /api/review/:id, /api/review/:id/approve,
 /api/review/:id/explain, /api/review/:id/note, /api/review/:id/ask,
 /api/review/:id/merge, /api/config/json, /api/config-assistant,
-/api/laya/proxy, /api/conversations, /api/conversations/:id,
+/api/laya/proxy, /api/roles, /api/conversations, /api/conversations/:id,
 /api/conversations/:id/status, /api/conversations/:id/resolve,
 /api/tasks,
 /api/tasks/:id/status, /api/tasks/:id (DELETE).
@@ -451,7 +464,8 @@ lista de ações. O cliente nunca inventa ação; ele executa a lista.
 events, versions, attachments, generated_prototypes, workspaces e
 workspace_repos, brainstorm_sessions, brainstorm_notes, conversations,
 conversation_messages, pending_sessions, review_sessions, review_files e
-review_notes.
+review_notes. conversations tem agent_role; conversation_messages tem
+conversation_id e agent_role.
 Anexos ficam em
 DATA_DIR/uploads, protótipos em DATA_DIR/generated e clones em
 DATA_DIR/workspaces.

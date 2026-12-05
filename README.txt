@@ -107,7 +107,11 @@ oferece um proxy restrito, sem exigir acesso ao endereço interno.
 
 2.23 Cada workspace tem suas próprias conversas, com título automático, ponto de
 trabalho e remoção automática ao resolver. A ativação de workspace fica dentro
-da tela Workspaces, em um botão por workspace. Tarefa
+da tela Workspaces, em um botão por workspace.
+
+2.24 Cada resposta mostra o papel do agente, como PM, DBA, UX, UI, PD, SecOps,
+SRE, DE, DS ou DA, com avatar e tooltip da missão. Mensagens do PO ficam à
+direita e as do agente à esquerda. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

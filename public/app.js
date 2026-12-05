@@ -74,6 +74,8 @@ const state = {
   review: null,
   conversations: [],
   currentConversationId: null,
+  roles: [],
+  rolesById: {},
   workspaces: [],
   activeWorkspace: null,
   topics: [],
@@ -938,28 +940,52 @@ function animateOrb(time) {
 
 /* -------------------------------- comandos ------------------------------- */
 
-function addMessage(role, content, meta = "") {
-  state.messages.push({ role, content, meta, at: Date.now() });
+function addMessage(role, content, meta = "", agentRole = "") {
+  state.messages.push({
+    role,
+    content,
+    meta,
+    agentRole: role === "assistant" ? agentRole || "pm" : "",
+    at: Date.now(),
+  });
   state.messages = state.messages.slice(-40);
   safeStorageSet("fred.messages", JSON.stringify(state.messages));
   renderMessages();
+}
+
+function roleInfo(id) {
+  return (
+    state.rolesById?.[id] ?? {
+      id,
+      prefix: (id || "PM").toUpperCase(),
+      name: id || "PM",
+      mission: "Papel do agente nesta conversa.",
+    }
+  );
 }
 
 function renderMessages() {
   const container = $("#messages");
   if (!container) return;
   container.innerHTML = state.messages
-    .map(
-      (message) => `
-        <article class="message ${message.role}">
-          <div class="message-avatar">${message.role === "assistant" ? "FR" : "PO"}</div>
+    .map((message) => {
+      const isUser = message.role === "user";
+      const role = isUser ? { id: "po", prefix: "PO", name: "Product Owner", mission: "Você, o PO: decide prioridades, aprova e direciona o produto." } : roleInfo(message.agentRole || "pm");
+      const meta = [
+        isUser ? "" : role.name,
+        message.meta,
+      ].filter(Boolean).join(" · ");
+      const tip = `${role.prefix} — ${role.name}: ${role.mission}`;
+      return `
+        <article class="message ${isUser ? "user" : "assistant"} role-${role.id}">
+          <div class="message-avatar role-${role.id}" title="${escapeHtml(tip)}" data-tip="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">${escapeHtml(role.prefix)}</div>
           <div class="message-body">
             <p>${escapeHtml(message.content)}</p>
-            ${message.meta ? `<div class="message-meta">${escapeHtml(message.meta)}</div>` : ""}
+            ${meta ? `<div class="message-meta">${escapeHtml(meta)}</div>` : ""}
           </div>
         </article>
-      `,
-    )
+      `;
+    })
     .join("");
   container.scrollTop = container.scrollHeight;
 }
@@ -1005,6 +1031,7 @@ async function handleCommandInternal(text) {
   const mode = state.mode;
   if (await handleWorkflowCommand(clean)) return;
   closeCanvasIf("help");
+  const agentRole = detectRoleForText(clean, currentConversationRole());
   const attachmentIds = [...state.selectedAttachments];
   const abort = new AbortController();
   state.commandAbort = abort;
@@ -1029,12 +1056,13 @@ async function handleCommandInternal(text) {
         "assistant",
         result.reply,
         result.source === "llm" ? "via LLM" : result.intent,
+        agentRole,
       );
     } else {
       setTranscript(clean, result.reply);
       speak(result.speech || result.reply);
     }
-    await recordConversation(clean, result.reply, result.intent, mode);
+    await recordConversation(clean, result.reply, result.intent, mode, agentRole);
     await executeActions(result.actions);
     if (result.actions?.some((action) => action.type === "refresh_state")) {
       await refreshState();
@@ -1047,7 +1075,7 @@ async function handleCommandInternal(text) {
     state.commandAbort = null;
     if (error.name === "AbortError") return;
     const message = `Não consegui executar: ${error.message}`;
-    if (state.mode === "text") addMessage("assistant", message, "erro");
+    if (state.mode === "text") addMessage("assistant", message, "erro", agentRole);
     else {
       setTranscript(clean, message);
       speak(message);
@@ -3551,9 +3579,47 @@ function restoreMessages() {
   }
 }
 
+async function loadRoles() {
+  try {
+    const payload = await api("/api/roles");
+    state.roles = payload.roles ?? [];
+    state.rolesById = Object.fromEntries(state.roles.map((role) => [role.id, role]));
+  } catch {
+    state.roles = [];
+    state.rolesById = {};
+  }
+}
+
+const ROLE_RULES = [
+  [/\b(product manager|gerente de produto|product owner|\bpm\b)/, "pm"],
+  [/\b(dba|banco de dados|database|sql|migra[cç][aã]o|schema|modelagem de dados)\b/, "dba"],
+  [/\b(ux|experi[eê]ncia do usu[aá]rio|jornada|usabilidade|pesquisa com usu[aá]rio)\b/, "ux"],
+  [/\b(ui|interface visual|tela|tipografia|design system|sistema de design)\b/, "ui"],
+  [/\b(product design|design de produto|\bpd\b)\b/, "pd"],
+  [/\b(secops|seguran[cç]a|security|owasp|vulnerabilidade|amea[cç]a|credencial)\b/, "secops"],
+  [/\b(sre|confiabilidade|disponibilidade|monitora[cç][aã]o|kubernetes|infraestrutura|deploy|produ[cç][aã]o)\b/, "sre"],
+  [/\b(data engineer|engenharia de dados|pipeline|etl|airflow|spark|big data)\b/, "de"],
+  [/\b(data scientist|ci[eê]ncia de dados|machine learning|modelo preditivo|estat[ií]stica|\bds\b)\b/, "ds"],
+  [/\b(data analyst|analista de dados|m[eé]trica|dashboard|relat[oó]rio|analytics|\bda\b)\b/, "da"],
+];
+
+function detectRoleForText(text, fallback = "pm") {
+  const lower = String(text ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  for (const [pattern, id] of ROLE_RULES) if (pattern.test(lower)) return id;
+  return fallback;
+}
+
+function currentConversationRole() {
+  return state.conversations.find((conversation) => conversation.id === state.currentConversationId)?.agentRole || "pm";
+}
+
 function conversationToMessages(list) {
   return (list ?? []).slice(-40).map((message) => ({
     role: message.role === "user" ? "user" : "assistant",
+    agentRole: message.agentRole || (message.role === "user" ? "" : "pm"),
     content: message.content,
     meta:
       message.role === "decision"
@@ -3705,6 +3771,7 @@ function renderConversationList() {
           (conversation) => `
             <li class="${conversation.id === state.currentConversationId ? "active" : ""}" data-conversation="${conversation.id}" role="button" tabindex="0">
               <span class="conversation-status ${conversation.status === "working" ? "working" : ""}" aria-label="${conversation.status === "working" ? "trabalhando" : "ociosa"}"></span>
+              <span class="conversation-role role-${escapeHtml(conversation.agentRole || "pm")}">${escapeHtml(roleInfo(conversation.agentRole || "pm").prefix)}</span>
               <span class="conversation-title">${escapeHtml(conversation.title)}</span>
             </li>
           `,
@@ -3713,7 +3780,10 @@ function renderConversationList() {
     : `<li class="source-tag">Nenhuma conversa ainda.</li>`;
   const current = conversations.find((conversation) => conversation.id === state.currentConversationId);
   const title = $("#thread-title");
-  if (title) title.textContent = current?.title ?? "Conversa com o agente";
+  if (title) {
+    const role = roleInfo(current?.agentRole || "pm");
+    title.textContent = current ? `${role.prefix} · ${current.title}` : "Conversa com o agente";
+  }
   const resolve = $("#resolve-conversation");
   if (resolve) resolve.disabled = !current;
   $$("[data-conversation]", list).forEach((item) => {
@@ -3728,12 +3798,12 @@ function renderConversationList() {
   });
 }
 
-async function recordConversation(user, assistant, intent, mode) {
+async function recordConversation(user, assistant, intent, mode, agentRole = "pm") {
   try {
     const conversationId = await ensureConversation();
     const result = await api("/api/conversation", {
       method: "POST",
-      body: JSON.stringify({ conversationId, user, assistant, intent, mode }),
+      body: JSON.stringify({ conversationId, user, assistant, intent, mode, agentRole }),
     });
     state.currentConversationId = result.conversation?.id ?? conversationId;
     state.conversations = result.conversations ?? state.conversations;
@@ -3762,6 +3832,7 @@ async function boot() {
   await registerServiceWorker();
 
   try {
+    await loadRoles();
     await refreshState();
     await loadConversations();
     maybeShowWorkspaceEntry();
@@ -3780,6 +3851,7 @@ async function boot() {
       "assistant",
       "Sou o Fred. Fale ou escreva: posso mostrar o diff, abrir o kanban, desenhar gráficos, priorizar uma feature e preparar a promoção de versão.",
       "pronto",
+      "pm",
     );
   }
 

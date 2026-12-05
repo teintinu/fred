@@ -26,6 +26,7 @@ import { LayaService } from "./laya";
 import { OpenHandsService, OpenHandsError } from "./openhands";
 import { consolidateUtterance } from "./conversation";
 import { configSummary, guideFor, keyForProvider, parseConfigIntent } from "./config-assistant";
+import { AGENT_ROLES, detectAgentRole } from "./roles";
 import { listMetrics, loadDiff } from "./workspace";
 import {
   buildCatalog,
@@ -1492,6 +1493,10 @@ export function createApp(ctx: AppContext) {
     }
 
 
+    if (pathname === "/api/roles" && method === "GET") {
+      return json({ roles: AGENT_ROLES }, 200, headers);
+    }
+
     if (pathname === "/api/config/json" && method === "GET") {
       return json(dynamicConfig(ctx), 200, headers);
     }
@@ -1685,6 +1690,10 @@ export function createApp(ctx: AppContext) {
             body.status === "idle" || body.status === "working" || body.status === "resolved"
               ? body.status
               : undefined,
+          agentRole:
+            typeof body.agentRole === "string" && AGENT_ROLES.some((role) => role.id === body.agentRole)
+              ? body.agentRole
+              : undefined,
         },
       );
       if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
@@ -1764,6 +1773,10 @@ export function createApp(ctx: AppContext) {
       if (conversation && conversation.workspaceId !== workspace.id) conversation = null;
       if (!conversation) conversation = ctx.store.latestConversation(workspace.id);
       if (!conversation) conversation = ctx.store.createConversation(workspace.id);
+      const requestedRole = typeof body.agentRole === "string" && AGENT_ROLES.some((role) => role.id === body.agentRole)
+        ? body.agentRole
+        : "";
+      const agentRole = requestedRole || detectAgentRole(user, conversation.agentRole);
       const before = ctx.store.listConversationMessages(1, conversation.id).length;
       ctx.store.addConversationMessage({
         conversationId: conversation.id,
@@ -1775,6 +1788,7 @@ export function createApp(ctx: AppContext) {
       ctx.store.addConversationMessage({
         conversationId: conversation.id,
         role: "assistant",
+        agentRole,
         content: assistant,
         mode,
         intent,
@@ -1784,6 +1798,7 @@ export function createApp(ctx: AppContext) {
         ctx.store.addConversationMessage({
           conversationId: conversation.id,
           role: "decision",
+          agentRole,
           content: `Decisão consolidada: ${consolidation.final}`,
           mode,
           intent: "consolidacao",
@@ -1797,8 +1812,8 @@ export function createApp(ctx: AppContext) {
       if (before === 0 || conversation.title === "Nova conversa") {
         const title = user.replace(/\s+/g, " ").trim().slice(0, 62);
         ctx.store.updateConversation(conversation.id, { title });
-        conversation = ctx.store.getConversation(conversation.id)!;
       }
+      conversation = ctx.store.updateConversation(conversation.id, { agentRole })!;
       broadcastLive(["conversations", "conversation"], {
         workspaceId: workspace.id,
         conversationId: conversation.id,

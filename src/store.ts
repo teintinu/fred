@@ -120,6 +120,7 @@ export interface ConversationRecord {
   workspaceId: number;
   title: string;
   status: "idle" | "working" | "resolved";
+  agentRole: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -128,6 +129,7 @@ export interface ConversationMessageRecord {
   id: number;
   conversationId: number;
   role: ConversationRole;
+  agentRole: string;
   content: string;
   mode: string;
   intent: string;
@@ -309,6 +311,7 @@ export class Store {
         workspace_id INTEGER NOT NULL,
         title TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'idle',
+        agent_role TEXT NOT NULL DEFAULT 'pm',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -316,6 +319,7 @@ export class Store {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         conversation_id INTEGER NOT NULL DEFAULT 0,
         role TEXT NOT NULL,
+        agent_role TEXT NOT NULL DEFAULT '',
         content TEXT NOT NULL,
         mode TEXT NOT NULL DEFAULT 'text',
         intent TEXT NOT NULL DEFAULT '',
@@ -373,6 +377,16 @@ export class Store {
       .map((column) => column.name);
     if (!messageColumns.includes("conversation_id")) {
       this.db.exec("ALTER TABLE conversation_messages ADD COLUMN conversation_id INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!messageColumns.includes("agent_role")) {
+      this.db.exec("ALTER TABLE conversation_messages ADD COLUMN agent_role TEXT NOT NULL DEFAULT '';");
+    }
+    const conversationColumns = this.db
+      .query<{ name: string }, []>("PRAGMA table_info(conversations)")
+      .all()
+      .map((column) => column.name);
+    if (!conversationColumns.includes("agent_role")) {
+      this.db.exec("ALTER TABLE conversations ADD COLUMN agent_role TEXT NOT NULL DEFAULT 'pm';");
     }
   }
 
@@ -851,8 +865,8 @@ export class Store {
     const now = new Date().toISOString();
     const result = this.db
       .query(
-        `INSERT INTO conversations (workspace_id, title, status, created_at, updated_at)
-         VALUES (?, ?, 'idle', ?, ?)`,
+        `INSERT INTO conversations (workspace_id, title, status, agent_role, created_at, updated_at)
+         VALUES (?, ?, 'idle', 'pm', ?, ?)`,
       )
       .run(workspaceId, title.slice(0, 120), now, now);
     return this.getConversation(Number(result.lastInsertRowid))!;
@@ -862,7 +876,7 @@ export class Store {
     return (
       this.db
         .query<ConversationRecord, [number]>(
-          `SELECT id, workspace_id AS workspaceId, title, status,
+          `SELECT id, workspace_id AS workspaceId, title, status, agent_role AS agentRole,
                   created_at AS createdAt, updated_at AS updatedAt
            FROM conversations WHERE id = ?`,
         )
@@ -873,7 +887,7 @@ export class Store {
   listConversations(workspaceId: number): ConversationRecord[] {
     return this.db
       .query<ConversationRecord, [number]>(
-        `SELECT id, workspace_id AS workspaceId, title, status,
+        `SELECT id, workspace_id AS workspaceId, title, status, agent_role AS agentRole,
                 created_at AS createdAt, updated_at AS updatedAt
          FROM conversations WHERE workspace_id = ? AND status != 'resolved'
          ORDER BY updated_at DESC, id DESC`,
@@ -885,7 +899,7 @@ export class Store {
     return (
       this.db
         .query<ConversationRecord, [number]>(
-          `SELECT id, workspace_id AS workspaceId, title, status,
+          `SELECT id, workspace_id AS workspaceId, title, status, agent_role AS agentRole,
                   created_at AS createdAt, updated_at AS updatedAt
            FROM conversations WHERE workspace_id = ? AND status != 'resolved'
            ORDER BY updated_at DESC, id DESC LIMIT 1`,
@@ -896,15 +910,16 @@ export class Store {
 
   updateConversation(
     id: number,
-    input: { title?: string; status?: "idle" | "working" | "resolved" },
+    input: { title?: string; status?: "idle" | "working" | "resolved"; agentRole?: string },
   ): ConversationRecord | null {
     const conversation = this.getConversation(id);
     if (!conversation) return null;
     this.db
-      .query("UPDATE conversations SET title = ?, status = ?, updated_at = ? WHERE id = ?")
+      .query("UPDATE conversations SET title = ?, status = ?, agent_role = ?, updated_at = ? WHERE id = ?")
       .run(
         input.title ?? conversation.title,
         input.status ?? conversation.status,
+        input.agentRole ?? conversation.agentRole,
         new Date().toISOString(),
         id,
       );
@@ -920,27 +935,32 @@ export class Store {
   addConversationMessage(input: {
     conversationId?: number;
     role: ConversationRole;
+    agentRole?: string;
     content: string;
     mode: string;
     intent?: string;
   }): ConversationMessageRecord {
     const now = new Date().toISOString();
     const conversationId = input.conversationId ?? 0;
+    const agentRole = input.agentRole ?? "";
     const result = this.db
       .query(
-        `INSERT INTO conversation_messages (conversation_id, role, content, mode, intent, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO conversation_messages (conversation_id, role, agent_role, content, mode, intent, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(conversationId, input.role, input.content, input.mode, input.intent ?? "", now);
+      .run(conversationId, input.role, agentRole, input.content, input.mode, input.intent ?? "", now);
     if (conversationId) {
       this.db
-        .query("UPDATE conversations SET updated_at = ?, status = 'idle' WHERE id = ?")
-        .run(now, conversationId);
+        .query(
+          "UPDATE conversations SET updated_at = ?, status = 'idle', agent_role = CASE WHEN ? != '' THEN ? ELSE agent_role END WHERE id = ?",
+        )
+        .run(now, agentRole, agentRole, conversationId);
     }
     return {
       id: Number(result.lastInsertRowid),
       conversationId,
       role: input.role,
+      agentRole,
       content: input.content,
       mode: input.mode,
       intent: input.intent ?? "",
@@ -953,13 +973,13 @@ export class Store {
       conversationId === undefined
         ? this.db
             .query<ConversationMessageRecord, [number]>(
-              `SELECT id, conversation_id AS conversationId, role, content, mode, intent, created_at AS createdAt
+              `SELECT id, conversation_id AS conversationId, role, agent_role AS agentRole, content, mode, intent, created_at AS createdAt
                FROM conversation_messages ORDER BY id DESC LIMIT ?`,
             )
             .all(limit)
         : this.db
             .query<ConversationMessageRecord, [number, number]>(
-              `SELECT id, conversation_id AS conversationId, role, content, mode, intent, created_at AS createdAt
+              `SELECT id, conversation_id AS conversationId, role, agent_role AS agentRole, content, mode, intent, created_at AS createdAt
                FROM conversation_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?`,
             )
             .all(conversationId, limit);
