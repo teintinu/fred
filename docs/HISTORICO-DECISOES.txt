@@ -671,3 +671,16 @@ pelo Laya como protótipo, abrindo o canvas errado.
 
 47.3 O Laya só pode escolher uma ação quando a mensagem começa com comando
 explícito. Frases conversacionais seguem para o chat normal.
+
+
+48. 2026-12-05 19:35, PM LÊ O WORKSPACE ANTES DE PERGUNTAR
+
+48.1 O comando de conversa passou a carregar workspace, docs, skills, estrutura
+do código e histórico recente no contexto do LLM.
+
+48.2 O prompt do PM proíbe pedir checkout, anexos, arquivos ou documentos que já
+estejam no contexto; pede áreas nomeadas, decisões e no máximo uma pergunta de
+alto valor.
+
+48.3 Foram criadas skills locais em .agents/skills para descoberta de produto,
+refatoração, arquitetura limpa, código limpo e revisão.

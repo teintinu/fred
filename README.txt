@@ -141,7 +141,11 @@ rascunho; enviar remove.
 
 2.32 Uma frase conversacional não vira comando de canvas por classificação do
 Laya. Só uma mensagem que comece com comando explícito pode abrir diff, kanban,
-protótipos, ajustes ou workspace. Tarefa
+protótipos, ajustes ou workspace.
+
+2.33 Em brainstorm, refactor ou análise, o Fred lê o workspace, a documentação,
+as skills, a estrutura do código e o histórico da conversa antes de responder.
+Ele não pede checkout, anexos ou arquivos que já estão no repositório. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

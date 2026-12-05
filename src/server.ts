@@ -28,6 +28,7 @@ import { consolidateUtterance } from "./conversation";
 import { configSummary, guideFor, keyForProvider, parseConfigIntent } from "./config-assistant";
 import { AGENT_ROLES, detectAgentRole } from "./roles";
 import { detectConversationKind, isCommandLike } from "./conversation-kind";
+import { buildWorkspaceContext, needsWorkspaceContext } from "./workspace-context";
 import { listMetrics, loadDiff } from "./workspace";
 import {
   buildCatalog,
@@ -2467,6 +2468,9 @@ export function createApp(ctx: AppContext) {
             .filter((id) => Number.isInteger(id) && id > 0)
         : [];
       const attachmentContext = ctx.attachments.buildContext(attachmentIds);
+      const conversationId = typeof body.conversationId === "number" ? body.conversationId : 0;
+      const conversation = conversationId ? ctx.store.getConversation(conversationId) : null;
+      const history = conversation ? ctx.store.listConversationMessages(30, conversation.id) : [];
       const active = activeProviders(ctx);
       let llm = findProvider(ctx.catalog.llm, active.llm);
       if (attachmentContext.images.length > 0 && !llm?.descriptor.vision) {
@@ -2476,10 +2480,14 @@ export function createApp(ctx: AppContext) {
           ) ?? llm;
       }
       const activeWorkspace = ctx.workspaces.active();
+      const workspaceRoot = ctx.workspaces.activeRoot();
+      const workspaceContext = needsWorkspaceContext(text, conversation?.kind)
+        ? buildWorkspaceContext(workspaceRoot, history.map((message) => ({ role: message.role, content: message.content })))
+        : undefined;
       const commandDeps = {
         store: ctx.store,
         llm: llm?.descriptor.available ? llm : findProvider(ctx.catalog.llm, "offline"),
-        workspaceRoot: ctx.workspaces.activeRoot(),
+        workspaceRoot,
         workspace: activeWorkspace
           ? {
               name: activeWorkspace.name,
@@ -2488,6 +2496,9 @@ export function createApp(ctx: AppContext) {
             }
           : undefined,
         attachments: attachmentContext,
+        conversation: conversation ? { title: conversation.title, kind: conversation.kind } : undefined,
+        history: history.map((message) => ({ role: message.role, content: message.content })),
+        workspaceContext,
       };
       const annotationOutcome = await handleAnnotation(ctx, text);
       if (annotationOutcome) return json(annotationOutcome, 200, headers);

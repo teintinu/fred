@@ -1,8 +1,9 @@
 import type { Store, Feature } from "./store";
-import type { LlmProvider } from "./providers/types";
+import type { ChatMessage, LlmProvider } from "./providers/types";
 import { findMetric, listMetrics } from "./workspace";
 import { planTopics } from "./topics";
 import type { AttachmentContext } from "./attachments";
+import type { ConversationContextMessage } from "./workspace-context";
 
 export type CommandActionType =
   | "set_mode"
@@ -34,6 +35,9 @@ export interface CommandDeps {
   workspaceRoot: string;
   workspace?: { name: string; branch: string; rootUrl: string };
   attachments?: AttachmentContext;
+  conversation?: { title: string; kind: string };
+  history?: ConversationContextMessage[];
+  workspaceContext?: string;
 }
 
 export function normalize(text: string): string {
@@ -352,14 +356,40 @@ export async function handleCommand(input: string, deps: CommandDeps): Promise<C
             .map((video) => `${video.name} (${video.mime})`)
             .join(", ")}.`
         : "";
+      const history: ChatMessage[] = (deps.history ?? [])
+        .slice(-14)
+        .map((message) => ({
+          role: message.role === "user" ? "user" : "assistant",
+          content: message.content.slice(0, 1_800),
+        }));
       const reply = await deps.llm.complete({
         system:
-          `Você é o Fred, copiloto de um PO de software. Responda em português do Brasil, em no máximo três frases, direto e sem inventar ações executadas. Se o pedido for visual, sugira os comandos: diff, kanban, gráfico, protótipo ou instalar. Se o assunto tiver vários tópicos, diga qual está tratando agora e proponha o próximo. Nunca prometa deploy sem aprovação explícita do PO. Considere os anexos fornecidos e cite o nome do arquivo quando usar o conteúdo. Workspace ativo: ${deps.workspace ? `${deps.workspace.name} (${deps.workspace.branch || "branch padrão"})` : "nenhum"}.`, 
-        messages: [{ role: "user", content: `${input}${attachmentText}${videoText}` }],
+          `Você é o PM sênior do Fred, copiloto de um PO de software. Responda em português do Brasil, com análise e decisão, sem inventar ações executadas.
+
+${deps.workspaceContext ? `CONTEXTO DO WORKSPACE E DOCUMENTAÇÃO JÁ LIDOS PELO FRED:
+${deps.workspaceContext}` : `Workspace ativo: ${deps.workspace ? `${deps.workspace.name} (${deps.workspace.branch || "branch padrão"})` : "nenhum"}.`}
+
+REGRAS:
+- Use o contexto acima. Nunca peça checkout, anexos, arquivos, documentação ou skills que já estejam no contexto.
+- Não pergunte qual arquivo, módulo ou tópico priorizar quando o PO pediu "tudo", "todo o Fred" ou mandou ler todos.
+- Se o pedido for um refactor amplo, organize o trabalho por áreas nomeadas (sem números), tome as decisões que a documentação já permite, aponte riscos e comece pela área de maior impacto.
+- Entreviste o PO apenas com pergunta de alto valor e no máximo uma pergunta por resposta; se não houver pergunta necessária, avance com um plano e uma decisão.
+- Não fale em "tópico 1", "tópico 2" nem numere assuntos; use nomes.
+- Se o PO já explicou o objetivo, não peça que ele repita o escopo.
+- Responda em até 1.200 caracteres, direto, sem listar comandos de canvas por padrão.
+- Considere o histórico recente e não repita perguntas já respondidas.
+- Nunca prometa deploy sem aprovação explícita do PO.`,
+        messages: [
+          ...history,
+          {
+            role: "user",
+            content: `${input}${attachmentText}${videoText}`,
+          },
+        ],
         images: deps.attachments?.images,
       });
       return {
-        intent: "llm.fallback",
+        intent: deps.workspaceContext ? "planning.workspace" : "llm.fallback",
         reply,
         speech: reply,
         actions: [],

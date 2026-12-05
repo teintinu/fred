@@ -330,6 +330,18 @@ g) O texto digitado e os anexos selecionados são salvos em localStorage por
    workspace e conversa; refresh, troca de conversa ou de workspace restauram o
    rascunho. Enviar a mensagem remove o rascunho.
 
+3.31 Análise do workspace pelo PM.
+
+a) Em brainstorm, refactor, arquitetura, documentação, skills, bug ou análise,
+   o Fred lê o workspace ativo antes de responder: git, arquivos, docs, skills,
+   símbolos do código e histórico recente da conversa.
+b) O contexto é limitado e não inclui segredos; documentação, skills e estrutura
+   bastam para decidir sem pedir checkout, anexos ou arquivos ao PO.
+c) O PM organiza por áreas nomeadas, não por números; decide o que a
+   documentação permite e faz no máximo uma pergunta de alto valor.
+d) Skills locais seguem .agents/skills/nome/SKILL.md. O Fred inclui as skills
+   encontradas no contexto.
+
 3.30 Ciclo de vida da conversa.
 
 a) status idle, working, ticket e PR; resolvida é removida.

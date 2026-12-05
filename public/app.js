@@ -1184,7 +1184,12 @@ async function handleCommandInternal(text) {
   try {
     const result = await api("/api/command", {
       method: "POST",
-      body: JSON.stringify({ text: clean, attachmentIds, mode }),
+      body: JSON.stringify({
+        text: clean,
+        attachmentIds,
+        mode,
+        conversationId: state.currentConversationId,
+      }),
       signal: abort.signal,
     });
     state.commandAbort = null;
