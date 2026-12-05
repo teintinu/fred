@@ -16,7 +16,7 @@ import { AttachmentService } from "./attachments";
 import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
 import type { TaskStatus } from "./store";
-import { LLM_PRICES, parseSchedule, resolveSchedule, suggestSchedule } from "./llm-schedule";
+import { LLM_PRICES, parseSchedule, researchPrices, resolveSchedule, suggestSchedule } from "./llm-schedule";
 import { cascadeCatalog, synthesize, transcribe, voiceRuntimeConfig, VoiceProviderError } from "./voice";
 import { trimWavSilence } from "./audio";
 import { handleCommand } from "./router";
@@ -163,7 +163,13 @@ function activeProviders(ctx: AppContext): ActiveProviders {
   return active;
 }
 
-function llmScheduleState(ctx: AppContext): Record<string, unknown> {
+function llmScheduleState(
+  ctx: AppContext,
+  prices = LLM_PRICES,
+  priceSource = "reference",
+  priceNote = "Tabela local de referência. Confira o link oficial de cada provedor.",
+  fetchedAt = new Date().toISOString(),
+): Record<string, unknown> {
   const schedule = parseSchedule(ctx.config.llmScheduleJson);
   const available = ctx.catalog.llm
     .filter((provider) => provider.descriptor.available)
@@ -175,8 +181,11 @@ function llmScheduleState(ctx: AppContext): Record<string, unknown> {
     current,
     available,
     active: activeProviders(ctx).llm,
-    prices: LLM_PRICES,
-    suggestion: suggestSchedule(available),
+    prices,
+    priceSource,
+    priceNote,
+    fetchedAt,
+    suggestion: suggestSchedule(available, prices),
   };
 }
 
@@ -543,6 +552,14 @@ export function createApp(ctx: AppContext) {
       return json({ task, tasks: ctx.store.listTasks() }, 201, headers);
     }
 
+    const taskDeleteMatch = pathname.match(/^\/api\/tasks\/(\d+)$/);
+    if (taskDeleteMatch && method === "DELETE") {
+      const removed = ctx.store.deleteTask(Number.parseInt(taskDeleteMatch[1]!, 10));
+      if (!removed) return json({ code: "NOT_FOUND", error: "Tarefa não encontrada." }, 404, headers);
+      ctx.store.addEvent("kanban", "Tarefa removida", "Removida pelo painel.");
+      return json({ removed, tasks: ctx.store.listTasks() }, 200, headers);
+    }
+
     const taskStatusMatch = pathname.match(/^\/api\/tasks\/(\d+)\/status$/);
     if (taskStatusMatch && method === "POST") {
       let body: Record<string, unknown>;
@@ -567,13 +584,26 @@ export function createApp(ctx: AppContext) {
       return json({ task, tasks: ctx.store.listTasks() }, 200, headers);
     }
 
+    if (pathname === "/api/llm-schedule/prices" && method === "GET") {
+      const research = await researchPrices();
+      return json(
+        llmScheduleState(ctx, research.prices, research.source, research.note, research.fetchedAt),
+        200,
+        headers,
+      );
+    }
+
     if (pathname === "/api/llm-schedule" && method === "GET") {
       return json(llmScheduleState(ctx), 200, headers);
     }
 
     if (pathname === "/api/llm-schedule/suggest" && (method === "GET" || method === "POST")) {
-      const state = llmScheduleState(ctx);
-      return json({ ...state, suggestion: suggestSchedule(state.available as string[]) }, 200, headers);
+      const research = await researchPrices();
+      return json(
+        llmScheduleState(ctx, research.prices, research.source, research.note, research.fetchedAt),
+        200,
+        headers,
+      );
     }
 
     if (pathname === "/api/llm-schedule" && method === "PUT") {

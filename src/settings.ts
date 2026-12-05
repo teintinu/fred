@@ -164,6 +164,7 @@ export const SETTINGS_FIELDS: SettingField[] = [
     secret: true,
     placeholder: '{"deepseek":{"apiKey":"...","baseUrl":"...","model":"..."}}',
     help: "Opcional. Substitui os campos por fornecedor. O conteúdo é cifrado e nunca vai para o LLM.",
+    tokenHint: "JSON de chaves por provedor. Use os links dos campos individuais de cada token; este campo é opcional e não é enviado ao LLM.",
   },
   { key: "OPENAI_STT_MODEL", label: "Modelo STT OpenAI", section: "voz-provedores", type: "text" },
   { key: "OPENAI_TTS_MODEL", label: "Modelo TTS OpenAI", section: "voz-provedores", type: "text" },

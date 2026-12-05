@@ -1420,6 +1420,10 @@ function renderKanbanCanvas() {
   } else {
     canvasBody.innerHTML = `
       ${tabs}
+      <div class="task-create">
+        <input id="new-task-title" placeholder="Nova tarefa real do time..." aria-label="Título da nova tarefa" />
+        <button class="btn ghost" type="button" id="create-task">Criar tarefa</button>
+      </div>
       <div class="board">
         ${TASK_COLUMNS.map(([status, label]) => {
           const columnTasks = tasks.filter((task) => task.status === status);
@@ -1436,6 +1440,7 @@ function renderKanbanCanvas() {
                       <div class="task-actions">
                         ${task.status !== "done" ? `<button class="btn ghost" type="button" data-task-status="${task.id}:done">Concluir</button>` : ""}
                         ${task.status !== "blocked" ? `<button class="btn ghost" type="button" data-task-status="${task.id}:blocked">Bloquear</button>` : ""}
+                        <button class="btn ghost" type="button" data-task-remove="${task.id}">Remover</button>
                       </div>
                     </article>
                   `,
@@ -1447,6 +1452,37 @@ function renderKanbanCanvas() {
       </div>
     `;
   }
+
+  $("#create-task")?.addEventListener("click", async () => {
+    const input = $("#new-task-title");
+    const title = input?.value.trim() ?? "";
+    if (!title) {
+      toast("Informe o título da tarefa.");
+      return;
+    }
+    try {
+      await api("/api/tasks", { method: "POST", body: JSON.stringify({ title, repo: state.activeWorkspace?.name ?? "" }) });
+      input.value = "";
+      await refreshState();
+      renderKanbanCanvas();
+      toast("Tarefa criada.");
+    } catch (error) {
+      toast(`Falha ao criar tarefa: ${error.message}`);
+    }
+  });
+
+  $$("[data-task-remove]", canvasBody).forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (!window.confirm("Remover esta tarefa?")) return;
+      try {
+        await api(`/api/tasks/${button.getAttribute("data-task-remove")}`, { method: "DELETE" });
+        await refreshState();
+        renderKanbanCanvas();
+      } catch (error) {
+        toast(`Falha ao remover: ${error.message}`);
+      }
+    });
+  });
 
   $$("[data-task-status]", canvasBody).forEach((button) => {
     button.addEventListener("click", async () => {
@@ -1823,7 +1859,7 @@ function configFieldHtml(field, view) {
     control = `<input id="${id}" data-setting="${field.key}" type="${type}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" autocomplete="off" spellcheck="false" />`;
   }
   const tokenHelp =
-    field.secret && field.tokenUrl
+    field.secret && (field.tokenUrl || field.tokenHint)
       ? `<button class="token-help" type="button" data-token-help data-label="${escapeHtml(field.label)}" data-hint="${escapeHtml(field.tokenHint ?? "Consulte a documentação do provedor.")}" data-url="${escapeHtml(field.tokenUrl)}" aria-label="Como obter ${escapeHtml(field.label)}">?</button>`
       : "";
   return `
@@ -1842,7 +1878,11 @@ function configFieldHtml(field, view) {
 async function renderLlmScheduleCanvas() {
   let data;
   try {
-    data = await api("/api/llm-schedule");
+    const [stateData, live] = await Promise.all([
+      api("/api/llm-schedule"),
+      api("/api/llm-schedule/prices").catch(() => null),
+    ]);
+    data = live ?? stateData;
   } catch (error) {
     canvasBody.innerHTML = `<p class="source-tag">falha ao carregar: ${escapeHtml(error.message)}</p>`;
     return;
@@ -1856,7 +1896,7 @@ async function renderLlmScheduleCanvas() {
     .map(
       (price) => `
         <tr>
-          <td><strong>${escapeHtml(price.label)}</strong><small>${available.has(price.id) ? "chave configurada" : "sem chave"}</small></td>
+          <td><strong>${escapeHtml(price.label)}</strong><small>${available.has(price.id) ? "chave configurada" : "sem chave"}${price.model ? ` · ${escapeHtml(price.model)}` : ""}</small></td>
           <td>${price.input.toFixed(2)}</td>
           <td>${price.output.toFixed(2)}</td>
           <td><a href="${escapeHtml(price.sourceUrl)}" target="_blank" rel="noreferrer noopener">conferir</a><small>${escapeHtml(price.offPeak ? price.offPeak.note : price.note)}</small></td>
@@ -1872,13 +1912,18 @@ async function renderLlmScheduleCanvas() {
       <p>Ativo agora: ${escapeHtml(data.active)}. Chaves disponíveis: ${[...available].join(", ") || "nenhuma"}.</p>
     </div>
     <section class="settings-section">
-      <h3>Preços de referência</h3>
-      <p>USD por 1M tokens. O assistente compara esta tabela local com as chaves disponíveis; não envia token nem configuração ao LLM. Confirme o preço no link antes de aprovar.</p>
+      <h3>Preços pesquisados</h3>
+      <p>USD por 1M tokens. Fonte: ${data.priceSource === "openrouter" ? "catálogo público do OpenRouter" : "tabela local de referência"} · ${escapeHtml((data.fetchedAt ?? "").slice(0, 16).replace("T", " "))}. O assistente não envia token nem configuração ao LLM. Confirme no link antes de aprovar.</p>
+      <p class="hint">${escapeHtml(data.priceNote ?? "")}</p>
       <table class="schedule-table">
         <thead><tr><th>Provedor</th><th>Entrada</th><th>Saída</th><th>Referência</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <p class="hint">DeepSeek tem janela off-peak de referência entre 13:30 e 21:30 em America/Sao_Paulo; o desconto de 50% é aplicado na sugestão.</p>
+      <p class="hint">${
+        (data.prices ?? []).some((price) => price.offPeak)
+          ? "DeepSeek tem janela off-peak de referência entre 13:30 e 21:30 em America/Sao_Paulo; o desconto de 50% é aplicado na sugestão local."
+          : "Os preços pesquisados não incluem desconto off-peak do provedor; a sugestão usa o valor do catálogo."
+      }</p>
     </section>
     <section class="settings-section">
       <h3>Programação sugerida</h3>

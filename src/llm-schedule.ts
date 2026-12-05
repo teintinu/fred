@@ -22,7 +22,15 @@ export interface LlmPrice {
   unit: string;
   sourceUrl: string;
   note: string;
+  model?: string;
   offPeak?: { from: string; to: string; discount: number; note: string };
+}
+
+export interface PriceResearch {
+  prices: LlmPrice[];
+  source: "openrouter" | "reference";
+  fetchedAt: string;
+  note: string;
 }
 
 export interface ScheduleResolution {
@@ -187,7 +195,7 @@ function hhmm(value: number): string {
   return `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
 }
 
-export function suggestSchedule(available: string[]): LlmSchedule {
+export function suggestSchedule(available: string[], prices: LlmPrice[] = LLM_PRICES): LlmSchedule {
   if (available.length === 0) {
     return {
       version: 1,
@@ -204,8 +212,8 @@ export function suggestSchedule(available: string[]): LlmSchedule {
       ],
     };
   }
-  const usable = LLM_PRICES.filter((price) => available.includes(price.id));
-  if (usable.length === 0) usable.push(LLM_PRICES[0]!);
+  const usable = prices.filter((price) => available.includes(price.id));
+  if (usable.length === 0) usable.push(prices[0] ?? LLM_PRICES[0]!);
   const slots: Array<{ from: number; to: number; provider: string; reason: string }> = [];
   for (let start = 0; start < 24 * 60; start += 30) {
     const end = Math.min(start + 30, 23 * 60 + 59);
@@ -249,4 +257,69 @@ export function suggestSchedule(available: string[]): LlmSchedule {
 
 export function scheduleText(schedule: LlmSchedule): string {
   return JSON.stringify(schedule, null, 2);
+}
+
+
+const OPENROUTER_MODELS: Record<string, string> = {
+  deepseek: "deepseek/deepseek-chat",
+  openai: "openai/gpt-4.1-mini",
+  gemini: "google/gemini-2.5-flash-lite",
+  grok: "x-ai/grok-4.3",
+};
+
+let priceCache: { result: PriceResearch; at: number } | null = null;
+
+export async function researchPrices(): Promise<PriceResearch> {
+  if (priceCache && Date.now() - priceCache.at < 5 * 60_000) return priceCache.result;
+  const fallback: PriceResearch = {
+    prices: LLM_PRICES,
+    source: "reference",
+    fetchedAt: new Date().toISOString(),
+    note: "Tabela local de referência. Confira o link oficial de cada provedor.",
+  };
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/models", {
+      headers: { accept: "application/json", "user-agent": "fred-schedule/1" },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = (await response.json()) as { data?: Array<Record<string, unknown>> };
+    const models = Array.isArray(payload.data) ? payload.data : [];
+    const prices: LlmPrice[] = [];
+    for (const base of LLM_PRICES) {
+      const wanted = OPENROUTER_MODELS[base.id];
+      const model = models.find((item) => item.id === wanted) as
+        | { id?: string; pricing?: { prompt?: string; completion?: string } }
+        | undefined;
+      const prompt = Number(model?.pricing?.prompt);
+      const completion = Number(model?.pricing?.completion);
+      if (!model || !Number.isFinite(prompt) || !Number.isFinite(completion)) {
+        prices.push(base);
+        continue;
+      }
+      prices.push({
+        ...base,
+        input: Number((prompt * 1_000_000).toFixed(4)),
+        output: Number((completion * 1_000_000).toFixed(4)),
+        model: model.id ?? wanted,
+        sourceUrl: "https://openrouter.ai/models",
+        note: `OpenRouter: ${model.id ?? wanted}. Preço do catálogo público, sem desconto off-peak.`,
+        offPeak: undefined,
+      });
+    }
+    const live = prices.some((price) => price.model);
+    const result: PriceResearch = live
+      ? {
+          prices,
+          source: "openrouter",
+          fetchedAt: new Date().toISOString(),
+          note: "Preços consultados no catálogo público do OpenRouter. Confirme no provedor antes de aprovar.",
+        }
+      : fallback;
+    priceCache = { result, at: Date.now() };
+    return result;
+  } catch {
+    priceCache = { result: fallback, at: Date.now() };
+    return fallback;
+  }
 }

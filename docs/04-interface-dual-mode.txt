@@ -364,8 +364,9 @@ sem submódulos. É um registro temporário.
 
 19.1 O comando replanejar uso de llms abre o canvas Uso de LLMs por horário.
 
-19.2 O canvas mostra a faixa atual, o provedor ativo, as chaves disponíveis, a
-tabela de preços de referência com links e o JSON da sugestão.
+19.2 O canvas mostra a faixa atual, o provedor ativo, as chaves disponíveis, os
+preços pesquisados no catálogo público do OpenRouter, a origem da consulta e o
+JSON da sugestão.
 
 19.3 O PO pode gerar outra sugestão, editar o JSON, aprovar e salvar ou
 desativar a programação.
@@ -382,5 +383,6 @@ do sistema para tarefa concluída ou bloqueada.
 20.3 No celular, a notificação usa a central do PWA instalado enquanto o Fred
 estiver em segundo plano.
 
-20.4 Os cartões de tarefa têm Concluir e Bloquear no kanban. A ação atualiza o
-status e dispara a notificação.
+20.4 Os cartões de tarefa têm Concluir, Bloquear e Remover. O formulário Nova
+tarefa cria uma tarefa real, sem seed. A ação atualiza o status e dispara a
+notificação.

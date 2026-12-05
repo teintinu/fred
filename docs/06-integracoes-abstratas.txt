@@ -461,8 +461,9 @@ repositório. Nenhum token é devolvido ao navegador.
 21.2 LLM_PROVIDER_KEYS_JSON aceita apiKey, baseUrl e model por provedor. O
 conteúdo é cifrado e sobrepõe os campos individuais.
 
-21.3 O assistente usa preços de referência com links oficiais. O servidor não
-faz scraping das páginas e não envia token ao provedor.
+21.3 O assistente consulta o catálogo público do OpenRouter em
+https://openrouter.ai/api/v1/models, com timeout de oito segundos. Se a consulta
+falhar, usa a tabela local. Não envia token do PO ao OpenRouter.
 
 21.4 A resolução por faixa só escolhe provedor disponível. Sem chave, o ativo
 continua valendo.

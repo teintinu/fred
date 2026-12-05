@@ -391,7 +391,7 @@ class OfflineLlm implements LlmProvider {
 
   async complete(input: { messages: ChatMessage[] }): Promise<string> {
     const last = input.messages.at(-1)?.content ?? "";
-    return `Não encontrei um comando direto para "${last.slice(0, 120)}". Diga "diff", "kanban", "gráfico de cobertura", "protótipo A", "instalar" ou "modo texto".`;
+    return `Não encontrei um comando direto para "${last.slice(0, 120)}". Diga "diff", "kanban", "gráfico de cobertura", "protótipos", "workspace", "instalar" ou "modo texto".`;
   }
 }
 

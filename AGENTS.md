@@ -163,8 +163,9 @@ a) A programação é um JSON versionado com timezone, defaultProvider e rules d
    faixa horária, provedor e motivo.
 b) O servidor resolve a faixa pela hora local antes de escolher o LLM. Se o
    provedor não tiver chave, mantém o ativo com fallback.
-c) O assistente replanejar uso de llms compara a tabela local de preços de
-   referência, gera uma sugestão e só grava depois da aprovação do PO.
+c) O assistente replanejar uso de llms pesquisa o catálogo público do
+   OpenRouter, cai para a tabela local se a consulta falhar, gera uma sugestão e
+   só grava depois da aprovação do PO.
 d) O assistente não envia token, chave ou configuração secreta ao LLM.
 
 3.13 Notificações de tarefa.
@@ -274,8 +275,8 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 /api/voice/stt, /api/voice/tts, /api/voice/session, /api/diff, /api/metrics,
 /api/command, /api/features/:id/priority, /api/versions, /api/deploy/promote,
 /api/events, /api/openhands/status, /api/llm-schedule,
-/api/llm-schedule/suggest, /api/notifications, /api/tasks,
-/api/tasks/:id/status.
+/api/llm-schedule/suggest, /api/llm-schedule/prices, /api/notifications,
+/api/tasks, /api/tasks/:id/status, /api/tasks/:id (DELETE).
 
 6.4 Toda resposta de erro usa JSON com code, error e, quando aplicável,
 recovery. Nunca devolva pilha de erro ao cliente.

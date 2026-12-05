@@ -386,8 +386,8 @@ editor JSON da sugestão.
 
 22.2 Aprovar e salvar é uma ação explícita. Gerar sugestão não grava nada.
 
-22.3 O texto deixa claro que o assistente compara uma tabela local e não envia
-tokens ao LLM.
+22.3 O texto deixa claro que o assistente pesquisa o OpenRouter, pode cair para
+a tabela local e não envia tokens do PO ao LLM.
 
 23. NOTIFICAÇÕES
 

@@ -87,7 +87,7 @@ const HELP_LINES = [
   "mostre um gráfico de cobertura de testes",
   "abra o kanban de features ou de tarefas",
   "coloque a feature nome no topo da fila",
-  "mostre o protótipo A, B ou C",
+  "abra os protótipos gerados",
   "promover versão v0.4.0-beta.1 para beta ou produção",
   "instalar o aplicativo",
   "criar workspace",

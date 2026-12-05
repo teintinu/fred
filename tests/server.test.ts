@@ -221,6 +221,22 @@ describe("servidor HTTP", () => {
     expect(updated.status).toBe(200);
     const payload = (await updated.json()) as { task: { status: string } };
     expect(payload.task.status).toBe("done");
+    const removed = await fetch(`${base}/api/tasks/${task.id}`, {
+      method: "DELETE",
+      headers: { cookie },
+    });
+    expect(removed.status).toBe(200);
+  });
+
+  test("JSON de provedores inválido é recusado sem gravar", async () => {
+    const response = await fetch(`${base}/api/config`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ values: { LLM_PROVIDER_KEYS_JSON: "{invalido" } }),
+    });
+    expect(response.status).toBe(400);
+    const payload = (await response.json()) as { code: string };
+    expect(payload.code).toBe("INVALID_CONFIG");
   });
 
   test("protótipo é gerado localmente, servido com sandbox e removido", async () => {

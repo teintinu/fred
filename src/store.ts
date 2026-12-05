@@ -337,6 +337,11 @@ export class Store {
     );
   }
 
+  deleteTask(id: number): boolean {
+    const result = this.db.query("DELETE FROM tasks WHERE id = ?").run(id);
+    return result.changes > 0;
+  }
+
   updateTaskStatus(id: number, status: TaskStatus): Task | null {
     this.db
       .query("UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?")

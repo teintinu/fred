@@ -607,9 +607,9 @@ defaultProvider e rules. Cada regra tem id, from, to, provider e reason.
 timezone. Se o provedor da faixa não tem chave, mantém o provedor ativo e usa o
 fallback.
 
-23.3 O assistente replanejar uso de llms abre um canvas, mostra a tabela de
-preços de referência, as chaves disponíveis e uma sugestão de faixas. A gravação
-só acontece no botão Aprovar e salvar.
+23.3 O assistente replanejar uso de llms abre um canvas, pesquisa o catálogo
+público do OpenRouter, mostra os preços, as chaves disponíveis e uma sugestão de
+faixas. A gravação só acontece no botão Aprovar e salvar.
 
 23.4 O assistente é local e determinístico. Ele não envia token, chave ou
 configuração secreta ao LLM ativo.
@@ -635,3 +635,6 @@ plano.
 a atividade e o kanban continuam registrando.
 
 24.5 O botão Ativar notificações fica no configurador, seção Aplicativo.
+
+24.6 O kanban de tarefas permite criar uma tarefa real, concluir, bloquear e
+remover. A criação manual não é seed e desaparece quando o PO remove.
