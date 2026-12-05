@@ -1,0 +1,26 @@
+ESPECIFICAÇÃO EM TEXTO PLANO
+
+PROBLEMA
+O PO precisa especificar um teste de conclusão de brainstorm, mas o brainstorm ainda não foi concluído, de modo que os pontos necessários para consolidar a especificação permanecem em aberto.
+
+OBJETIVO
+Especificar um teste de conclusão de brainstorm, registrando o objetivo e o critério de aceite.
+
+ESCOPO
+Registrar na especificação o objetivo e o critério de aceite do teste de conclusão de brainstorm.
+
+FORA DE ESCOPO
+Não há itens de fora de escopo definidos no texto.
+
+DECISOES
+A especificação deve registrar o objetivo e o critério de aceite.
+
+CRITERIOS DE ACEITE
+A especificação contém o objetivo registrado.
+A especificação contém o critério de aceite registrado.
+
+RISCOS
+Não há riscos definidos no texto.
+
+PONTOS EM ABERTO
+Consolidar a especificação quando o PO concluir o brainstorm.
