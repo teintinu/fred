@@ -1,0 +1,547 @@
+1. OBJETIVO
+
+1.1 Registrar, em ordem cronológica, as decisões que mudaram o Fred, com data,
+hora, o que existia antes, o que existe agora e o motivo.
+
+1.2 Este arquivo é o único lugar do projeto onde é permitido comparar versões,
+citar ideias descartadas e narrar mudança.
+
+1.3 Os demais documentos descrevem apenas o estado atual.
+
+2. 2026-12-05 06:55, AMERICA/SAO_PAULO, LEGADO CONGELADO
+
+2.1 Antes: a documentação do produto anterior vivia na raiz e em docs/adr, em
+Markdown, com conceitos de editor vocal, app nativo e Android Auto.
+
+2.2 Agora: todo o legado foi copiado para rascunhos/, com cabeçalho de aviso em
+cada arquivo. Nenhum agente lê essa pasta sem pedido explícito do PO.
+
+2.3 Motivo: evitar que a documentação antiga contaminasse a nova especificação e
+reduzir o contexto lido em cada sessão.
+
+2.4 Proveniência: fred-ws/fred, clone de github.com/teintinu/fred. O repositório
+de origem não foi alterado.
+
+3. 2026-12-05 06:56, ESPECIFICAÇÃO V6.0 ADOTADA
+
+3.1 Antes: descrição de produto fragmentada entre PRD, SPECS e PLAN, com foco em
+sala de controle multi-projeto.
+
+3.2 Agora: documentação consolidada em texto plano, nos níveis A, B e C, mais
+interface, esteira, integrações, PWA e operação.
+
+3.3 Motivo: a especificação V6.0 define voz primeiro, palco visual sob demanda,
+esteira SCRUM com portões e troca de fornecedor por configuração.
+
+3.4 Decisão de formato: proibido Markdown; numeração hierárquica; diagramas em
+ASCII.
+
+4. 2026-12-05 06:58, INTEGRAÇÕES ABSTRATAS
+
+4.1 Antes: referências diretas a fornecedores específicos espalhadas pela
+arquitetura e pela interface.
+
+4.2 Agora: capacidades voice, llm, runtime, scm e issues; cada fornecedor é um
+adapter com descriptor; seleção persistida em settings; fallback declarado.
+
+4.3 Motivo: permitir trocar Gemini por OpenAI, GitHub por GitLab e Linear por
+Jira sem tocar em caso de uso.
+
+4.4 Consequência: o catálogo público devolve apenas metadados e nunca chave.
+
+5. 2026-12-05 07:00, APLICAÇÃO PWA COM INSTALAÇÃO VISÍVEL
+
+5.1 Antes: produto web sem manifesto, sem service worker e sem instalação.
+
+5.2 Agora: PWA com manifesto, ícones 192, 512 e maskable, service worker,
+página offline, atalhos e botão Instalar app na barra superior, no painel de
+ajustes e no aviso inicial.
+
+5.3 Motivo: o PO opera no celular; instalar melhora acesso e reduz fricção.
+
+5.4 Consequência: HTML, CSS e JavaScript usam rede primeiro para não servir
+versão antiga após deploy.
+
+6. 2026-12-05 07:01, OPENHANDS COMO RUNTIME EXTERNO
+
+6.1 Antes: intenção de embutir o OpenHands no mesmo ambiente do Fred.
+
+6.2 Agora: OpenHands é runtime externo, configurado por FRED_OPENHANDS_URL e
+embutido por iframe na aba OpenHands do modo texto. Sem URL, o modo texto nativo
+continua.
+
+6.3 Motivo: o OpenHands precisa de Docker para criar sandboxes; rodar Docker
+dentro do pod exigiria privilégio e complexidade incompatíveis com esta fase.
+
+6.4 Consequência: a interface do Fred é a garantia; o motor pode ser trocado.
+
+7. 2026-12-05 07:02, ACESSO POR CÓDIGO DO DONO
+
+7.1 Antes: previsão de OIDC com Google e lista de e-mails permitidos.
+
+7.2 Agora: código único do dono, cookie assinado por HMAC, throttle de
+tentativas e validade de 30 dias.
+
+7.3 Motivo: remover dependência de cliente OIDC e segredo externo para a
+primeira publicação, mantendo acesso privado.
+
+7.4 Consequência: OIDC fica no backlog como evolução, não como bloqueio.
+
+8. 2026-12-05 07:03, VOZ PADRÃO NO DISPOSITIVO
+
+8.1 Antes: arquitetura previa Gemini Live, OpenAI Realtime e Grok Voice como
+caminho principal.
+
+8.2 Agora: o padrão é reconhecimento e síntese do dispositivo. Os provedores
+realtime têm descriptor, handshake e emissão de token no servidor, mas a
+condução de áudio bidirecional no cliente ainda é incremento pendente.
+
+8.3 Motivo: entregar voz funcional sem chave e sem custo, mantendo a troca de
+fornecedor pronta para quando houver credencial.
+
+8.4 Consequência: a interface declara o estado atual e o backlog registra a
+pendência.
+
+9. 2026-12-05 07:04, PUBLICAÇÃO EM FRED.TEINTINU.COM
+
+9.1 Antes: domínio sem registro DNS e sem carga no cluster.
+
+9.2 Agora: namespace fred no k3s de teintinu-net, Deployment com uma réplica no
+control plane, bundle em /srv/fred, SQLite em /srv/fred/data, Ingress com
+certificado Let's Encrypt e registros A nos dois nameservers.
+
+9.3 Motivo: cumprir o endereço pedido pelo PO e seguir o padrão operacional do
+teintinu-net.
+
+9.4 Consequência: o registro DNS foi inserido manualmente no primário porque o
+gerenciador teintinu-net não tem o Fred no inventário. O risco está documentado.
+
+10. 2026-12-05 07:05, DEPLOY MANUAL VERIFICÁVEL
+
+10.1 Antes: ideia de pipeline automática por merge.
+
+10.2 Agora: script manual que constrói, empacota, envia, aplica, reinicia e
+verifica. O script nunca executa Git.
+
+10.3 Motivo: manter o PO no controle e evitar publicação acidental.
+
+10.4 Consequência: alfa é o próprio domínio nesta fase; beta e produção são
+promoções registradas e manuais.
+
+11. 2026-12-05 07:06, ESTADO DEMONSTRATIVO COM DIFF REAL OPCIONAL
+
+11.1 Antes: documento previa integração completa com GitHub já no MVP.
+
+11.2 Agora: features, tarefas, eventos e métricas nascem de seed demonstrativo.
+O diff usa Git real quando FRED_WORKSPACE_ROOT aponta para repositório. Git e
+issues têm adapters e teste de conexão, mas ainda não alimentam o kanban.
+
+11.3 Motivo: entregar a experiência completa de interface e operação sem
+bloquear na configuração de credencial de terceiros.
+
+11.4 Consequência: a interface declara a origem do dado e o backlog registra a
+ligação real como pendência.
+
+12. 2026-12-05 07:07, PRIMEIRO DEPLOY E VERIFICAÇÃO
+
+12.1 Resultado observado: Pod em execução, Deployment disponível, certificado
+emitido por Let's Encrypt, health e readiness em 200, login em 200 com cookie
+Secure, /api/state sem sessão em 401.
+
+12.2 Versão publicada: v0.4.0-alpha.1.
+
+12.3 Nenhum segredo foi colocado no manifesto, na imagem ou no Git.
+
+
+13. 2026-12-05 07:22, CONFIABILIDADE DO ROLLOUT
+
+13.1 Antes: a primeira verificação de health e readiness depois do rollout podia
+receber um timeout transitório de dez segundos enquanto a conexão antiga era
+drenada.
+
+13.2 Agora: o Pod tem preStop de cinco segundos, terminationGracePeriodSeconds
+de vinte segundos, o servidor fecha o SQLite no SIGTERM, o SQLite usa
+busy_timeout de quatro segundos e o script de deploy tenta readiness por até
+noventa segundos.
+
+13.3 Motivo: manter o serviço disponível durante a troca de Pod e impedir que um
+timeout transitório marque um deploy bom como falho.
+
+13.4 Resultado observado: versão v0.4.0-alpha.4 publicada, health e readiness
+respondendo 200 e estáveis após o rollout.
+
+13.5 O adapter Gemini Live passou a usar o endpoint v1alpha de token efêmero,
+que é o caminho oficial para sessão de voz. Versão publicada: v0.4.0-alpha.5.
+
+
+14. 2026-12-05 07:31, VOZ EM CASCATA COMO PADRÃO
+
+14.1 Antes: o modo voz dependia do reconhecimento do navegador e não tinha um
+botão explícito de interrupção.
+
+14.2 Agora: cascata com STT, LLM e TTS separados; microfone aberto apenas
+enquanto o PO segura o botão; botão Parar interrompe áudio, pedido e gravação.
+
+14.3 Motivo: reduzir custo em sessões longas, evitar reenvio de áudio antigo e
+dar controle imediato ao PO.
+
+14.4 Consequência: o modo live fica experimental e a voz do navegador continua
+como fallback.
+
+15. 2026-12-05 07:31, CONFIGURADOR CIFRADO
+
+15.1 Antes: provedores e modelos vinham só de variáveis de ambiente; trocar
+exigia redeploy.
+
+15.2 Agora: configurador com schema declarativo, chaves cifradas com AES-256-GCM
+no SQLite, aplicação imediata, diagnóstico, teste de integração e prioridade
+DeepSeek.
+
+15.3 Motivo: o PO precisa trocar token e modelo sem depender de operador.
+
+15.4 Consequência: FRED_SECRETS_KEY passa a ser segredo de backup; sem ela, a
+configuração gravada não abre.
+
+16. 2026-12-05 07:31, ANEXOS E PROMPT LONGO
+
+16.1 Antes: comandos aceitavam apenas texto curto, sem arquivo e sem divisão de
+assunto.
+
+16.2 Agora: upload de documentos, imagens e vídeos no brainstorm e na
+prototipação; texto extraído, imagem enviada a modelo com visão; prompt acima de
+aproximadamente 800 caracteres vira plano de tópicos.
+
+16.3 Motivo: o brainstorm do PO chega em blocos longos e com material de apoio.
+Sem divisão e documentação contínua, informação se perde.
+
+16.4 Consequência: cada tópico deve terminar com a documentação consolidada
+atualizada no idioma da conversa.
+
+17. 2026-12-05 07:31, CHECKPOINT A CADA DEZ MINUTOS E PR EM DRAFT
+
+17.1 Antes: o trabalho ficava local e o PR era aberto apenas no fim.
+
+17.2 Agora: a cada aproximadamente dez minutos o agente faz commit, push e
+atualiza um PR em draft. Comentários de review no PR fazem parte da conversa.
+
+17.3 Motivo: manter trabalho revisável, recuperável e alinhado ao PO sem
+acumular mudanças.
+
+17.4 Consequência: o PO é o único que marca o PR como pronto e faz merge. O
+agente nunca aprova o próprio PR.
+
+18. 2026-12-05 07:31, ARQUITETURA DE UX E UI CONSOLIDADA
+
+18.1 Antes: a interface era descrita apenas no documento funcional.
+
+18.2 Agora: docs/10-arquitetura-ux-ui.txt consolida princípios, tokens,
+componentes, fluxos, acessibilidade e governança visual.
+
+18.3 Motivo: a interface é a garantia do produto e não pode depender de
+interpretação de cada agente.
+
+18.4 Consequência: mudança visual relevante exige consulta a esse documento e
+registro no histórico.
+
+
+19. 2026-12-05 07:31, LIMPEZA DE SILÊNCIO ANTES DO STT
+
+19.1 Antes: o áudio gravado ia inteiro para transcrição, com ar e pausas longas.
+
+19.2 Agora: o cliente remove silêncio de borda e encurta pausas internas antes
+de enviar ao STT; o servidor repete a limpeza quando recebe WAV.
+
+19.3 Motivo: reduzir custo, evitar transcrição de ar e entregar ao LLM um texto
+mais limpo.
+
+19.4 Consequência: a limpeza é melhor esforço; se a decodificação falhar, o
+áudio original segue normalmente.
+
+
+20. 2026-12-05 07:34, ALFA 6 COM CASCATA, CONFIGURADOR E ANEXOS
+
+20.1 A versão v0.4.0-alpha.6 foi publicada em fred.teintinu.com.
+
+20.2 O health respondeu 200, o readiness respondeu 200, o login respondeu 200 e
+o estado mostrou voz em cascata com STT e TTS de navegador.
+
+20.3 O Secret fred-env passou a carregar FRED_SECRETS_KEY, para que o
+configurador sobreviva a reinício e permaneça decifrável.
+
+20.4 O configurador mascarou a chave DeepSeek na API e o áudio passou a ser
+limpo de silêncio antes do STT.
+
+
+21. 2026-12-05 07:37, ALFA 7 E AJUSTE DO CONFIGURADOR
+
+21.1 O configurador ganhou ação de salvar no topo e o rodapé deixou de ser
+sticky, para não cobrir campos no meio da leitura.
+
+21.2 O aviso do PWA foi reposicionado para não cobrir o cabeçalho do canvas.
+
+21.3 Versão publicada: v0.4.0-alpha.7. Health e readiness em 200.
+
+
+22. 2026-12-05 07:38, ALFA 8 E QUEBRA DE LINHA NO CONFIGURADOR
+
+22.1 A linha de botões do diagnóstico passou a quebrar, para o botão de salvar
+não encostar na borda do canvas em telas estreitas.
+
+22.2 Versão publicada: v0.4.0-alpha.8. Health e readiness em 200.
+
+
+23. 2026-12-05 07:46, PROTÓTIPO A PARTIR DE ANEXOS
+
+23.1 Antes: a prototipação tinha A, B e C estáticos e anexos apenas como
+contexto de conversa.
+
+23.2 Agora: o canvas gera um protótipo HTML a partir do objetivo e dos anexos,
+com LLM e visão quando disponíveis e fallback local determinístico quando não.
+
+23.3 O HTML gerado é sanitizado e servido em iframe sandbox com CSP restritiva.
+
+23.4 Motivo: fechar o ciclo pedido pelo PO de transformar material de briefing
+em protótipo navegável.
+
+
+24. 2026-12-05 07:41, ALFA 9 COM PROTÓTIPO GERADO
+
+24.1 A versão v0.4.0-alpha.9 foi publicada em fred.teintinu.com.
+
+24.2 A geração de protótipo foi testada em produção: POST criou o protótipo,
+a API marcou source local por falta de chave, o conteúdo foi servido com CSP
+restritiva, o iframe abriu com sandbox e o canvas listou G1 e G2.
+
+24.3 O PO pode gerar, comparar e remover protótipos sem sair do palco visual.
+
+24.4 Health e readiness responderam 200 após o rollout.
+
+25. 2026-12-05 08:06, ZERO DADOS DE EXEMPLO, VOZ LIMPA E WORKSPACES
+
+25.1 O banco deixa de ter seed. Features, tarefas, eventos, versões, métricas,
+diff demonstrativo e protótipos A, B e C foram removidos. Toda tela sem dado
+mostra estado vazio e o próximo passo.
+
+25.2 O modo voz perdeu o botão Digitar, os comandos rápidos, os selos de modo,
+provedor e instalável, o subtítulo da marca e o botão Instalar da barra.
+
+25.3 A instalação do PWA fica apenas no configurador, seção Aplicativo. Não há
+aviso automático nem botão na barra.
+
+25.4 Cada token do configurador tem um botão de ajuda que abre um tooltip com
+dica de escopo e link para a página do provedor.
+
+25.5 Workspaces passam a ser criados pelo link Git do projeto raiz, com clone
+raso, branch opcional e submódulos adicionados dentro do clone. O workspace
+ativo alimenta o diff.
+
+25.6 O Fred é cadastrado como workspace de si mesmo durante o desenvolvimento,
+sem submódulos. O registro é temporário e será removido ao concluir o projeto.
+
+25.7 A imagem de runtime passa a ser fred-runtime:1.3-git, com git instalado,
+porque a imagem Bun pura não traz o binário.
+
+25.8 Motivo: eliminar dados falsos, deixar a tela de voz limpa e permitir que o
+PO conecte o projeto raiz e seus submódulos sem editar arquivo ou reiniciar.
+
+26. 2026-12-05 08:15, ALFA 10 A 13, DEEPSEEK E FRED WORKSPACE
+
+26.1 O banco de produção foi zerado depois de backup. Não há seed, features,
+tarefas, eventos antigos, protótipos de exemplo nem workspaces de teste.
+
+26.2 O DeepSeek foi configurado pelo configurador cifrado e ficou ativo para
+qualquer horário, com uma faixa 00:00 a 23:59. A chave não aparece em docs,
+commit, log ou interface.
+
+26.3 O Fred foi cadastrado como workspace de si mesmo, sem submódulos, com a
+raiz https://github.com/teintinu/fred.git e branch feat/v6-cockpit. É um
+registro temporário; o PO remove ao concluir o projeto.
+
+26.4 A imagem fred-runtime:1.3-git foi construída para linux/amd64 e importada
+no containerd. Sem git, a criação de workspace falharia.
+
+26.5 O assistente de LLMs por horário, o JSON cifrado de provedores e as
+notificações de tarefa foram publicados. O alpha.12 corrigiu as funções de
+notificação; o alpha.13 expõe a seção de LLMs no configurador.
+
+26.6 O deploy alpha.10 falhou por arquitetura arm64 em nó amd64. A correção foi
+reconstruir a imagem para linux/amd64.
+
+27. 2026-12-05 08:35, AUDITORIA DE ESPECIFICAÇÕES E ALFA 14
+
+27.1 O assistente de LLMs passou a pesquisar o catálogo público do OpenRouter
+(https://openrouter.ai/api/v1/models), com timeout de oito segundos, cache de
+cinco minutos e fallback para a tabela local. Os preços do catálogo não incluem
+desconto off-peak; a interface declara a fonte e a hora da consulta.
+
+27.2 O kanban ganhou criação manual de tarefa e remoção, além de Concluir e
+Bloquear. Tarefa manual é dado real do PO, não seed, e pode ser removida.
+
+27.3 Textos residuais de protótipo A, B e C foram removidos da ajuda do roteador
+e do fallback local.
+
+27.4 O script da imagem de runtime foi fixado em linux/amd64, porque os nós são
+amd64 e um build arm64 em máquina Apple falha com exec format error.
+
+27.5 A produção alpha.14 foi verificada com preços ao vivo do OpenRouter, SSE de
+tarefa bloqueada, criação e remoção de tarefa sem resíduo, workspace Fred
+sincronizado e diff Git.
+
+27.6 Permanecem declarados: notificação com o PWA totalmente fechado exige Web
+Push/VAPID; OpenHands é externo; ingestão GitHub e sync teintinu-net continuam
+backlog.
+
+
+28. 2026-12-05 08:55, MODO TEXTO PARA CONFIGURAÇÃO, LAYA E OPENHANDS AUTOMÁTICOS
+
+28.1 O botão de configurações passou a existir apenas no modo texto. O botão de
+alternância de modo ficou só com ícone. Comandos de voz que pedem ajustes,
+workspaces ou assistente de LLMs mudam para o modo texto antes de abrir o canvas.
+
+28.2 O modo voz opera um workspace ativo por vez e ganhou os comandos usar
+workspace nome, alternar workspace e qual workspace está ativo. O workspace
+ativo aparece sob o status.
+
+28.3 Laya foi integrado por HTTP em /v1/systemone como decisor opcional para
+workspace ambíguo e intenção simples. O Fred cai nas regras locais sem URL ou
+sem resposta; nenhum token de LLM é enviado ao Laya.
+
+28.4 O Fred tenta descobrir automaticamente um laya-serve em laya-serve:8000 e
+laya:8000 em produção.
+
+28.5 O OpenHands passa a ser selecionado automaticamente quando
+FRED_OPENHANDS_URL existe. Na inicialização, o Fred sonda openhands:3000,
+openhands-serve:3000 e openhands.teintinu.com; sem serviço, o runtime local
+continua.
+
+28.6 Não havia instância de Laya nem de OpenHands no cluster no momento do
+deploy. As integrações estão prontas para os serviços, mas o fallback local é o
+que responde enquanto eles não existirem.
+
+
+29. 2026-12-05 09:10, LAYA E OPENHANDS NA TEINTINU-NET
+
+29.1 O laya-serve foi publicado no namespace fred, imagem laya-serve:0.5.12,
+checkpoint multilingual, cache em /srv/fred/laya e Service em
+http://laya-serve:8000. O Fred gravou LAYA_URL e passou a usar o classificador;
+o comando de intenção ambígua retornou laya.canvas.diff.
+
+29.2 O OpenHands foi publicado no namespace openhands, imagem
+openhands-canvas:latest, estado em /srv/openhands/state, projetos em
+/srv/openhands/projects, Ingress em https://openhands.teintinu.com/canvas e
+certificado Let's Encrypt.
+
+29.3 A chave de sessão do OpenHands foi gravada no Secret openhands-env e no
+configurador cifrado do Fred. O runtime OpenHands ficou ativo.
+
+29.4 O Fred cria conversas no OpenHands por POST /api/openhands/conversation,
+com workspace /projects, initial_message, X-Session-API-Key e o modelo DeepSeek.
+O comando "mande para o OpenHands: ..." e o formulário da aba usam a rota.
+
+29.5 O iframe do OpenHands pode ficar em branco no onboarding; a barra oferece
+abrir em nova aba e recarregar. A criação de conversa por API não depende do
+iframe.
+
+
+30. 2026-12-05 09:30, CONVERSA PERSISTENTE E ANOTAÇÃO RÁPIDA
+
+30.1 A conversa de voz e texto passou a usar o mesmo histórico no SQLite. A fala
+de voz aparece no modo texto com o rótulo voz, e a sessão continua por texto.
+
+30.2 Correções do tipo "quero isso ou melhor quero aquilo" gravam uma decisão
+consolidada "quero aquilo"; a fala original permanece no histórico.
+
+30.3 Foi criado o modo de anotação rápida por voz. A anotação cria ou continua
+um brainstorm do workspace, com sessão ativa e notas persistidas.
+
+30.4 O canvas Brainstorm lista sessões, notas e ações Novo, Anotar e Concluir.
+
+
+31. 2026-12-05 09:35, LOGIN GITHUB E LLM DO OPENHANDS
+
+31.1 O Fred passou a aceitar login GitHub via OAuth App, com callback próprio e
+escopos read:user, user:email, repo, project e read:org. O token fica cifrado no
+SQLite e habilita commit, push, issues, milestones e projects.
+
+31.2 O código de acesso permanece como fallback; se repo, project ou read:org
+faltarem, o login GitHub é recusado com orientação para autorizar de novo.
+
+31.3 O LLM do OpenHands passou a ser sincronizado com o provedor ativo do Fred
+em vez de fixar DeepSeek. A sincronização ocorre ao salvar configuração, mudar a
+programação horária, iniciar e por POST /api/openhands/configure.
+
+
+32. 2026-12-05 09:42, BRAINSTORM E KANBAN POR WORKSPACE
+
+32.1 As tarefas do kanban passaram a guardar workspace_id e workspace_name. O
+estado, a criação, a mudança de status e a remoção usam o workspace ativo.
+
+32.2 O canvas Kanban exibe o workspace ativo e não mistura tarefas de projetos
+diferentes.
+
+32.3 O canvas Brainstorm e /api/brainstorms filtram as sessões pelo workspace
+ativo. A sessão continua vinculada ao workspace em que foi criada.
+
+
+33. 2026-12-05 09:48, DEFINIÇÃO DE PUBLICAR
+
+33.1 Publicar ou publique passou a significar git add, git commit, git push e
+deploy manual em https://fred.teintinu.com.
+
+33.2 Publicar não inclui merge, marcação do PR como pronto, force push ou
+promoção de beta.
+
+
+34. 2026-12-05 09:55, LOGIN SOMENTE POR GITHUB
+
+34.1 Quando o OAuth App está configurado, o Fred aceita apenas login GitHub. O
+código de acesso fica restrito ao primeiro acesso e à configuração do app.
+
+34.2 O endpoint /api/session recusa código com GITHUB_ONLY nesse estado, e a
+tela de login esconde o formulário de código.
+
+
+35. 2026-12-05 09:55, SINCRONIZAÇÃO EM TEMPO REAL
+
+35.1 O Fred passou a abrir um SSE autenticado em /api/live. Mutações de
+workspace, kanban, brainstorm, configuração e conversa são transmitidas para
+todas as sessões.
+
+35.2 O cliente aplica o evento com debounce, atualiza o sidebar e o canvas
+aberto. Duas sessões ou dispositivos veem a mesma troca de workspace e o mesmo
+quadro, como um documento compartilhado.
+
+35.3 A sincronização é de estado; edição colaborativa caractere a caractere fica
+fora desta versão.
+
+
+36. 2026-12-05 10:10, PENDÊNCIAS, REVIEW E ENTRADA POR WORKSPACE
+
+36.1 O Fred ganhou a fila de pendências por prioridade, com concluir, pular e
+revisar PR.
+
+36.2 O review de PR mostra uma mudança por vez, fala resumo humano sem código e
+permite aprovar, explicar, anotar, perguntar e merge. O merge só é liberado com
+todas as mudanças aprovadas; diff parcial bloqueia.
+
+36.3 A entrada mostra o seletor de workspace quando não há ativo ou quando uma
+sessão nova encontra mais de um. A troca funciona por toque, texto e voz, e o
+Fred mantém um workspace ativo por vez.
+
+
+37. 2026-12-05 10:30, CONFIGURAÇÃO ASSISTIDA
+
+37.1 O configurador deixou de ter uma tela por campo. Passou a ter Assistente,
+JSON dinâmico, Aplicativo e Sessão.
+
+37.2 O assistente usa o LLM ativo para explicar e um interpretador de intenções
+para mudar modo de voz, provedores e modelos. Nunca envia chaves ao LLM e
+orienta a obter a chave quando falta.
+
+37.3 O JSON dinâmico mascara segredos com ***, ignora *** ao salvar e permite
+__clear__.
+
+37.4 A pesquisa de custos por horário foi ligada ao assistente.
+
+37.5 O Laya ficou interno e oculto do JSON. O configurador testa pelo servidor
+do Fred e /api/laya/proxy aceita somente /health e /v1/systemone.

@@ -1,0 +1,229 @@
+1. OBJETIVO
+
+1.1 Definir os termos de negócio e de produto usados no Fred, para que PO,
+agentes e documentação usem o mesmo vocabulário.
+
+2. TERMOS DE PRODUTO
+
+2.1 PO. Product Owner. Pessoa dona do produto; decide escopo, prioridade,
+merge, promoção de versão e deploy em beta ou produção.
+
+2.2 Fred. Aplicação web instalável que serve de sala de controle do PO.
+
+2.3 Squad. Conjunto de agentes com papéis de trabalho que executam a entrega.
+
+2.4 Modo voz. Tela minimalista com orbe, microfone e comandos falados.
+
+2.5 Modo texto. Tela completa com conversa, projetos, atividade e OpenHands.
+
+2.6 Orbe. Elemento visual central do modo voz. Reage a escuta, pensamento e fala.
+
+2.7 Palco visual. Painel que abre sob demanda para mostrar diff, gráfico,
+kanban, protótipo, ajustes, instalação, versões ou ajuda.
+
+2.8 Comando rápido. Frase pronta exibida abaixo do microfone.
+
+2.9 PWA. Aplicativo web instalável, com manifesto, service worker e
+funcionamento offline do shell.
+
+2.10 Service worker. Programa que guarda o shell e responde a navegação offline.
+
+2.11 Shell. Conjunto mínimo de HTML, CSS, JavaScript e ícones que abre sem rede.
+
+2.12 Standalone. Modo de janela do aplicativo instalado, sem barra do navegador.
+
+2.13 Install prompt. Evento do navegador que permite abrir o instalador do PWA.
+
+3. TERMOS DA ESTEIRA
+
+3.1 Feature. Unidade de valor de negócio, visível no Kanban de Nível 1.
+
+3.2 Tarefa. Unidade de execução técnica de uma feature.
+
+3.3 Kanban de Nível 1. Portfólio de features, com prioridade vertical.
+
+3.4 Kanban de Nível 2. Quadro de tarefas técnicas da squad.
+
+3.5 Fila. Ordem oficial das features. Posição um recebe alocação máxima.
+
+3.6 Portão de aprovação. Transição de fase que só acontece com merge do PO.
+
+3.7 PR. Pedido de incorporação de mudanças. É o artefato de revisão e o gatilho
+de aprovação.
+
+3.8 Draft. Pedido de incorporação aberto para revisão, ainda não pronto para
+merge.
+
+3.9 Merge. Ato do PO de incorporar o pedido de incorporação.
+
+3.10 Worktree. Diretório de trabalho isolado ligado a uma branch, criado fora da
+árvore principal.
+
+3.11 Submodule. Repositório acoplado dentro de outro, baixado sob demanda.
+
+3.12 Skill. Conjunto de instruções reutilizáveis para um papel ou tecnologia.
+
+3.13 Milestone. Agrupamento de issues por marco de entrega.
+
+3.14 Issue. Registro de trabalho com critério de aceite e etiquetas.
+
+3.15 Blocked by. Dependência que impede o início de uma tarefa.
+
+3.16 Critério de aceite. Condição objetiva que prova que a entrega funcionou.
+
+3.17 Cenário de teste. Caso no formato Dado, Quando, Então.
+
+3.18 Definição de pronto. Lista de condições para considerar uma entrega
+concluída.
+
+4. TERMOS DE VERSÃO E PUBLICAÇÃO
+
+4.1 Tag semântica. Identificador vX.Y.Z, fonte única de versão de lançamento.
+
+4.2 Alfa. Ambiente de avaliação interna. Recebe tag alpha automaticamente a cada
+merge.
+
+4.3 Beta. Ambiente de avaliação ampliada. Promoção manual do PO.
+
+4.4 Produção. Ambiente dos usuários finais. Promoção manual do PO.
+
+4.5 Artefato imutável. Pacote gerado na tag e reutilizado sem recompilar.
+
+4.6 Feature flag. Chave que liga ou desliga funcionalidade sem novo deploy.
+
+4.7 Opt-in. Escolha do usuário por habilitar recurso experimental.
+
+4.8 Opt-out. Escolha do usuário por desabilitar recurso experimental.
+
+4.9 Segmentação. Entrega de versão ou recurso para grupo ou percentual de
+tráfego.
+
+5. TERMOS TÉCNICOS DO PRODUTO
+
+5.1 Port. Contrato de integração que o domínio conhece, sem fornecedor.
+
+5.2 Adapter. Implementação de um port para um fornecedor concreto.
+
+5.3 Descriptor. Metadados de um provedor: id, rótulo, capacidade,
+disponibilidade, motivo e documentação.
+
+5.4 Capability. Capacidade abstrata: voice, llm, runtime, scm ou issues.
+
+5.5 Runtime. Motor que executa o trabalho de agente.
+
+5.6 OpenHands. Runtime de agentes de código aberto usado pelo Fred.
+
+5.7 LLM. Modelo de linguagem usado para responder texto livre.
+
+5.8 STT. Reconhecimento de fala para texto.
+
+5.9 TTS. Síntese de texto para fala.
+
+5.10 Realtime. Sessão de voz bidirecional por websocket.
+
+5.11 Cascade. Pipeline de reconhecimento, processamento e síntese.
+
+5.12 Handshake. Troca inicial que prepara a sessão de voz.
+
+5.13 Token efêmero. Credencial de curta duração emitida pelo servidor para o
+navegador.
+
+5.14 SCM. Sistema de controle de código, como GitHub ou GitLab.
+
+5.15 Issue tracker. Rastreador de tarefas, como GitHub Issues, GitLab, Linear
+ou Jira.
+
+5.16 SQLite. Banco local embutido usado pelo Fred para estado.
+
+5.17 WAL. Modo de escrita do SQLite que permite leitura durante escrita.
+
+5.18 Seed. Carga inicial automática. O Fred não usa seed: o banco nasce vazio.
+
+5.19 Workspace. Clone raso de um repositório raiz Git, com submódulos
+opcionais, usado para diff e contexto.
+
+5.20 Submódulo. Repositório Git aninhado dentro do clone do workspace, em um
+caminho relativo.
+
+5.19 CSP. Política de segurança de conteúdo do navegador.
+
+5.20 HSTS. Cabeçalho que obriga HTTPS.
+
+5.21 Cookie HttpOnly. Cookie que não pode ser lido por JavaScript.
+
+5.22 HMAC. Assinatura que garante integridade de um token.
+
+5.23 Throttle. Limite de tentativas por período.
+
+5.24 Namespace. Divisão lógica de recursos no Kubernetes.
+
+5.25 Deployment. Recurso do Kubernetes que mantém Pods em execução.
+
+5.26 Pod. Menor unidade executável no Kubernetes.
+
+5.27 Ingress. Porta de entrada HTTP e HTTPS do cluster.
+
+5.28 Traefik. Controlador de entrada usado no cluster.
+
+5.29 cert-manager. Emissor automático de certificados.
+
+5.30 ClusterIssuer. Configuração global de emissor de certificado.
+
+5.31 hostPath. Volume que monta um diretório do nó no Pod.
+
+5.32 Secret. Recurso do Kubernetes para dados sensíveis.
+
+5.33 Rollout. Processo de substituição de Pods em uma nova versão.
+
+5.34 Readiness. Sonda que indica se o Pod pode receber tráfego.
+
+5.35 Liveness. Sonda que indica se o Pod deve ser reiniciado.
+
+6. TERMOS DE NEGÓCIO DO CLIENTE
+
+6.1 Este glossário é genérico. Cada projeto operado no Fred mantém o seu próprio
+glossário de domínio, por exemplo médico, jurídico, financeiro ou industrial.
+
+6.2 O glossário do projeto fica na documentação do projeto e é lido na fase de
+brainstorm.
+
+6.3 O Fred não substitui o vocabulário do cliente. Ele traduz a intenção do PO
+para a squad.
+
+7. SIGLAS
+
+7.1 PO: Product Owner.
+
+7.2 PR: Pull Request.
+
+7.3 QA: Quality Assurance.
+
+7.4 DBA: Database Administrator.
+
+7.5 UI: User Interface.
+
+7.6 UX: User Experience.
+
+7.7 SCM: Source Control Management.
+
+7.8 LLM: Large Language Model.
+
+7.9 STT: Speech to Text.
+
+7.10 TTS: Text to Speech.
+
+7.11 PWA: Progressive Web App.
+
+7.12 CSP: Content Security Policy.
+
+7.13 HSTS: HTTP Strict Transport Security.
+
+7.14 HMAC: Hash-based Message Authentication Code.
+
+7.15 API: Application Programming Interface.
+
+7.16 URL: Uniform Resource Locator.
+
+7.17 DNS: Domain Name System.
+
+7.18 TLS: Transport Layer Security.

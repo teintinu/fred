@@ -1,0 +1,2615 @@
+import { randomBytes } from "node:crypto";
+import { join, normalize as normalizePath } from "node:path";
+import { existsSync, statSync } from "node:fs";
+import type { AppConfig } from "./config";
+import { loadConfig } from "./config";
+import {
+  SESSION_COOKIE,
+  LoginThrottle,
+  accessCodeMatches,
+  createSessionToken,
+  parseCookies,
+  verifySessionToken,
+} from "./auth";
+import { Store } from "./store";
+import { SettingsService, SETTINGS_FIELDS } from "./settings";
+import { AttachmentService } from "./attachments";
+import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
+import { WorkspaceService, WorkspaceError } from "./workspaces";
+import type { TaskStatus } from "./store";
+import { GitHubReview, parsePrUrl, summarizeFile, ReviewError } from "./review";
+import { LLM_PRICES, parseSchedule, researchPrices, resolveSchedule, suggestSchedule } from "./llm-schedule";
+import { cascadeCatalog, synthesize, transcribe, voiceRuntimeConfig, VoiceProviderError } from "./voice";
+import { trimWavSilence } from "./audio";
+import { handleCommand, normalize as normalizeCommand, type CommandResult } from "./router";
+import { LayaService } from "./laya";
+import { OpenHandsService, OpenHandsError } from "./openhands";
+import { consolidateUtterance } from "./conversation";
+import { configSummary, guideFor, keyForProvider, parseConfigIntent } from "./config-assistant";
+import { listMetrics, loadDiff } from "./workspace";
+import {
+  buildCatalog,
+  catalogForClient,
+  findProvider,
+  resolveActive,
+} from "./providers/registry";
+import type {
+  ActiveProviders,
+  Capability,
+  ProviderCatalog,
+  VoiceProvider,
+} from "./providers/types";
+
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".txt": "text/plain; charset=utf-8",
+  ".woff2": "font/woff2",
+};
+
+const PROTECTED_PREFIXES = ["/api/"];
+
+export interface AppContext {
+  config: AppConfig;
+  baseConfig: AppConfig;
+  settings: SettingsService;
+  store: Store;
+  catalog: ProviderCatalog;
+  attachments: AttachmentService;
+  prototypes: PrototypeService;
+  workspaces: WorkspaceService;
+  laya: LayaService;
+  openhands: OpenHandsService;
+  throttle: LoginThrottle;
+}
+
+function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", ...headers },
+  });
+}
+
+function securityHeaders(config: AppConfig): Record<string, string> {
+  const frameSrc = ["'self'"];
+  if (config.openhandsUrl) {
+    try {
+      frameSrc.push(new URL(config.openhandsUrl).origin);
+    } catch {
+      // URL malformada é reportada na UI; não entra no CSP.
+    }
+  }
+  return {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "x-frame-options": "SAMEORIGIN",
+    "permissions-policy": "camera=(), microphone=(self), geolocation=(), payment=()",
+    "content-security-policy": [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "media-src 'self' blob:",
+      "connect-src 'self' https: wss:",
+      `frame-src ${frameSrc.join(" ")}`,
+      "font-src 'self' data:",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'self'",
+      "frame-ancestors 'self'",
+    ].join("; "),
+    ...(config.env === "production"
+      ? { "strict-transport-security": "max-age=31536000; includeSubDomains" }
+      : {}),
+  };
+}
+
+function clientIp(request: Request, server: { requestIP?: (req: Request) => { address: string } | null }): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0]!.trim();
+  try {
+    return server.requestIP?.(request)?.address ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+function isHttps(request: Request, config: AppConfig): boolean {
+  const proto = request.headers.get("x-forwarded-proto");
+  if (proto) return proto.split(",")[0]!.trim() === "https";
+  try {
+    return new URL(request.url).protocol === "https:";
+  } catch {
+    return config.env === "production";
+  }
+}
+
+function sessionCookie(config: AppConfig, request: Request): string {
+  const token = createSessionToken(config.sessionSecret, config.sessionTtlDays);
+  const secure = isHttps(request, config) ? "; Secure" : "";
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${
+    config.sessionTtlDays * 86_400
+  }${secure}`;
+}
+
+function clearCookie(): string {
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+const GITHUB_OAUTH_STATE_COOKIE = "fred_oauth_state";
+
+function githubOAuthConfigured(config: AppConfig): boolean {
+  return Boolean(config.githubOAuth.clientId && config.githubOAuth.clientSecret);
+}
+
+function githubCallbackUrl(config: AppConfig, request: Request): string {
+  if (config.githubOAuth.callbackUrl) return config.githubOAuth.callbackUrl;
+  const target = new URL(request.url);
+  const proto = isHttps(request, config) ? "https" : target.protocol.replace(":", "");
+  return `${proto}://${target.host}/auth/github/callback`;
+}
+
+function oauthStateCookie(state: string, config: AppConfig, request: Request): string {
+  const secure = isHttps(request, config) ? "; Secure" : "";
+  return `${GITHUB_OAUTH_STATE_COOKIE}=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`;
+}
+
+function clearOAuthStateCookie(): string {
+  return `${GITHUB_OAUTH_STATE_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+function loginError(request: Request, code: string, detail = ""): Response {
+  const params = new URLSearchParams({ error: code });
+  if (detail) params.set("detail", detail.slice(0, 180));
+  return new Response(null, {
+    status: 302,
+    headers: { location: `/login?${params.toString()}` },
+  });
+}
+
+function isAuthenticated(request: Request, config: AppConfig): boolean {
+  const token = parseCookies(request.headers.get("cookie"))[SESSION_COOKIE];
+  return verifySessionToken(config.sessionSecret, token);
+}
+
+function storedActive(store: Store): Partial<ActiveProviders> {
+  const read = (capability: Capability) => store.getSetting(`provider.${capability}`) ?? undefined;
+  return {
+    voice: read("voice"),
+    llm: read("llm"),
+    runtime: read("runtime"),
+    scm: read("scm"),
+    issues: read("issues"),
+  };
+}
+
+function activeProviders(ctx: AppContext): ActiveProviders {
+  const active = resolveActive(ctx.catalog, storedActive(ctx.store));
+  const schedule = parseSchedule(ctx.config.llmScheduleJson);
+  if (schedule) {
+    const available = ctx.catalog.llm
+      .filter((provider) => provider.descriptor.available)
+      .map((provider) => provider.descriptor.id);
+    const current = resolveSchedule(schedule, new Date(), available);
+    if (current) active.llm = current.provider;
+  }
+  return active;
+}
+
+function llmScheduleState(
+  ctx: AppContext,
+  prices = LLM_PRICES,
+  priceSource = "reference",
+  priceNote = "Tabela local de referência. Confira o link oficial de cada provedor.",
+  fetchedAt = new Date().toISOString(),
+): Record<string, unknown> {
+  const schedule = parseSchedule(ctx.config.llmScheduleJson);
+  const available = ctx.catalog.llm
+    .filter((provider) => provider.descriptor.available)
+    .map((provider) => provider.descriptor.id);
+  const current = resolveSchedule(schedule, new Date(), available);
+  return {
+    enabled: Boolean(schedule),
+    schedule,
+    current,
+    available,
+    active: activeProviders(ctx).llm,
+    prices,
+    priceSource,
+    priceNote,
+    fetchedAt,
+    suggestion: suggestSchedule(available, prices),
+  };
+}
+
+function applyConfiguration(ctx: AppContext): void {
+  ctx.config = ctx.settings.apply();
+  ctx.catalog = buildCatalog(ctx.config);
+  ctx.laya.configure(ctx.config);
+  const openHandsProvider = activeProviders(ctx).llm;
+  ctx.openhands.configure(ctx.config, openHandsProvider);
+  if (ctx.config.openhandsUrl && ctx.config.openhandsApiKey) {
+    void ctx.openhands.configureLlm(openHandsProvider);
+  }
+  if (ctx.config.openhandsUrl && !ctx.store.getSetting("provider.runtime")) {
+    ctx.store.setSetting("provider.runtime", "openhands");
+  }
+}
+
+const LAYA_INTENTS: Record<string, string> = {
+  diff: "mostre o diff",
+  kanban: "abra o kanban de features",
+  chart: "abrir gráficos",
+  prototype: "abrir protótipos",
+  workspace: "alternar workspace",
+  brainstorm: "abrir brainstorm",
+  settings: "abrir ajustes",
+  install: "instalar o aplicativo",
+  help: "ajuda",
+  mode_text: "mudar para modo texto",
+  mode_voice: "mudar para modo voz",
+};
+
+interface ParsedAnnotation {
+  content: string;
+  workspaceQuery: string;
+  startNew: boolean;
+}
+
+function parseAnnotation(text: string): ParsedAnnotation | null {
+  const raw = text.trim();
+  const patterns: Array<{ re: RegExp; content: number; workspace: number; startNew?: boolean }> = [
+    {
+      re: /^(?:anotar|anota|anote|registrar|registra|adicionar|adiciona)\s+(?:rapidamente\s+)?(?:no\s+|na\s+|em\s+)?(?:workspace|projeto|area|área)\s+(.+?)\s*:\s*([\s\S]+)$/i,
+      workspace: 1,
+      content: 2,
+    },
+    {
+      re: /^(?:anotar|anota|anote|registrar|registra|adicionar|adiciona)\s+(?:rapidamente\s+)?(?:que\s+)?([\s\S]+?)\s+(?:no|na|em)\s+(?:workspace|projeto|area|área)\s+(.+)$/i,
+      content: 1,
+      workspace: 2,
+    },
+    {
+      re: /^(?:iniciar|comecar|começar|novo|nova)\s+brainstorm(?:\s+(?:no|na|em)\s+(?:workspace|projeto|area|área)\s+(.+?))?\s*:\s*([\s\S]+)$/i,
+      workspace: 1,
+      content: 2,
+      startNew: true,
+    },
+    {
+      re: /^(?:anotar|anota|anote|registrar|registra|adicionar|adiciona)\s+(?:rapidamente\s+)?(?:que\s+)?([\s\S]+)$/i,
+      workspace: -1,
+      content: 1,
+    },
+  ];
+  for (const pattern of patterns) {
+    const match = raw.match(pattern.re);
+    if (!match) continue;
+    const content = (match[pattern.content] ?? "").trim();
+    if (!content) continue;
+    return {
+      content,
+      workspaceQuery: pattern.workspace === -1 ? "" : (match[pattern.workspace] ?? "").trim(),
+      startNew: Boolean(pattern.startNew),
+    };
+  }
+  return null;
+}
+
+function brainstormSummary(ctx: AppContext, sessionId: number): Record<string, unknown> | null {
+  const session = ctx.store.getBrainstormSession(sessionId);
+  if (!session) return null;
+  const notes = ctx.store.listBrainstormNotes(sessionId);
+  return {
+    ...session,
+    notes,
+    noteCount: notes.length,
+  };
+}
+
+async function handleAnnotation(ctx: AppContext, text: string): Promise<CommandResult | null> {
+  const parsed = parseAnnotation(text);
+  if (!parsed) return null;
+  const workspaces = ctx.workspaces.list();
+  const active = ctx.workspaces.active();
+  let workspace = active;
+  let source: "rules" | "laya" = "rules";
+  if (parsed.workspaceQuery) {
+    const needle = normalizeCommand(parsed.workspaceQuery);
+    const exact = workspaces.find(
+      (item) => normalizeCommand(item.name) === needle || normalizeCommand(item.rootUrl) === needle,
+    );
+    const partial = workspaces.filter(
+      (item) =>
+        normalizeCommand(item.name).includes(needle) ||
+        normalizeCommand(item.rootUrl).includes(needle),
+    );
+    workspace = exact ?? (partial.length === 1 ? partial[0]! : null);
+    if (!workspace && partial.length > 1 && ctx.laya.enabled) {
+      workspace = await ctx.laya.chooseWorkspace(text, partial);
+      if (workspace) source = "laya";
+    }
+    if (!workspace) {
+      return {
+        intent: "brainstorm.workspace-missing",
+        reply: `Não encontrei o workspace "${parsed.workspaceQuery}". Disponíveis: ${workspaces.map((item) => item.name).join("; ") || "nenhum"}.`,
+        speech: "Não encontrei esse workspace.",
+        actions: [],
+        source: "rules",
+      };
+    }
+  }
+  if (!workspace) {
+    return {
+      intent: "brainstorm.no-workspace",
+      reply: "Nenhum workspace ativo. Crie ou selecione um workspace antes de anotar.",
+      speech: "Nenhum workspace ativo.",
+      actions: [],
+      source: "rules",
+    };
+  }
+  let session = parsed.startNew ? null : ctx.store.latestActiveBrainstorm(workspace.id);
+  const created = !session;
+  if (!session) {
+    session = ctx.store.createBrainstormSession({
+      title: `Brainstorm ${workspace.name}`,
+      workspaceId: workspace.id,
+      workspaceName: workspace.name,
+    });
+  }
+  const note = ctx.store.addBrainstormNote(session.id, parsed.content);
+  ctx.store.addEvent(
+    "brainstorm",
+    created ? `Brainstorm iniciado: ${session.title}` : `Anotação em ${session.title}`,
+    `${workspace.name}: ${parsed.content.slice(0, 180)}`,
+  );
+  const understanding = parsed.content.length > 280 ? `${parsed.content.slice(0, 277)}...` : parsed.content;
+  return {
+    intent: created ? "brainstorm.start" : "brainstorm.note",
+    reply: created
+      ? `Entendi que você quer iniciar um brainstorm no workspace ${workspace.name} com esta ideia: "${understanding}". Criei a sessão ${session.id} (${session.title}); ela fica ativa para continuar depois.`
+      : `Entendi que você quer acrescentar ao brainstorm ${session.title}, no workspace ${workspace.name}, esta ideia: "${understanding}". Anotei como nota ${note.id}; a sessão continua ativa para continuar depois.`,
+    speech: created
+      ? `Entendi: ${understanding}. Iniciei o brainstorm ${session.title} no workspace ${workspace.name}, e ele fica ativo para continuar.`
+      : `Entendi: ${understanding}. Anotei no brainstorm ${session.title}, que continua ativo.`,
+    actions: [{ type: "refresh_state" }],
+    source,
+  };
+}
+
+function workspaceCommand(text: string): { kind: "switch" | "cycle" | "current"; query: string } | null {
+  const normalized = normalizeCommand(text).replace(/[.!?]+$/g, "").trim();
+  if (
+    /^(qual|que)\s+(e\s+)?(o\s+)?workspace\s+(esta\s+)?(atual|ativo)$/.test(normalized) ||
+    normalized === "workspace atual"
+  ) {
+    return { kind: "current", query: "" };
+  }
+  if (/^(alternar|trocar|mudar|proximo|proxima)\s+(de\s+|entre\s+)?workspaces?$/.test(normalized)) {
+    return { kind: "cycle", query: "" };
+  }
+  const match =
+    normalized.match(/^(?:usar|ativar|selecionar|trocar|mudar|ir)\s+(?:para\s+|pro\s+|pra\s+)?(?:o\s+)?workspace\s+(.+)$/) ??
+    normalized.match(/^workspace\s+(.+)$/);
+  if (match?.[1]) return { kind: "switch", query: match[1].trim() };
+  return null;
+}
+
+async function handleWorkspaceCommand(ctx: AppContext, text: string): Promise<CommandResult | null> {
+  const command = workspaceCommand(text);
+  if (!command) return null;
+  const workspaces = ctx.workspaces.list();
+  if (workspaces.length === 0) {
+    return {
+      intent: "workspace.none",
+      reply: "Nenhum workspace cadastrado. Abra o configurador no modo texto para criar um.",
+      speech: "Nenhum workspace cadastrado.",
+      actions: [],
+      source: "rules",
+    };
+  }
+  const active = ctx.workspaces.active();
+  if (command.kind === "current") {
+    return {
+      intent: "workspace.current",
+      reply: active
+        ? `Workspace ativo: ${active.name}, branch ${active.branch || "padrão"}, raiz ${active.rootUrl}.`
+        : "Nenhum workspace está ativo.",
+      speech: active ? `Workspace ativo: ${active.name}.` : "Nenhum workspace ativo.",
+      actions: [],
+      source: "rules",
+    };
+  }
+  if (command.kind === "cycle") {
+    const index = active ? workspaces.findIndex((workspace) => workspace.id === active.id) : -1;
+    const next = workspaces[(index + 1 + workspaces.length) % workspaces.length]!;
+    ctx.workspaces.setActive(next.id);
+    broadcastLive(["workspace", "state"], { workspaceId: next.id });
+    return {
+      intent: "workspace.cycle",
+      reply: `Workspace ativo: ${next.name}.`,
+      speech: `Workspace ativo: ${next.name}.`,
+      actions: [{ type: "refresh_state" }],
+      source: "rules",
+    };
+  }
+
+  const needle = normalizeCommand(command.query);
+  const exact = workspaces.find(
+    (workspace) => normalizeCommand(workspace.name) === needle || normalizeCommand(workspace.rootUrl) === needle,
+  );
+  const partial = workspaces.filter(
+    (workspace) => normalizeCommand(workspace.name).includes(needle) || normalizeCommand(workspace.rootUrl).includes(needle),
+  );
+  let target = exact ?? (partial.length === 1 ? partial[0]! : null);
+  let source: "rules" | "laya" = "rules";
+  if (!target && partial.length > 1 && ctx.laya.enabled) {
+    target = await ctx.laya.chooseWorkspace(text, partial);
+    if (target) source = "laya";
+  }
+  if (!target) {
+    const names = workspaces.map((workspace) => workspace.name).join("; ");
+    return {
+      intent: "workspace.ambiguous",
+      reply: `Não encontrei um workspace único para "${command.query}". Disponíveis: ${names}.`,
+      speech: "Não encontrei esse workspace.",
+      actions: [],
+      source: "rules",
+    };
+  }
+  ctx.workspaces.setActive(target.id);
+  ctx.store.addEvent("workspace", `Workspace ativo: ${target.name}`, "Trocado por comando.");
+  broadcastLive(["workspace", "state"], { workspaceId: target.id });
+  return {
+    intent: "workspace.switch",
+    reply: `Workspace ativo: ${target.name}.`,
+    speech: `Workspace ativo: ${target.name}.`,
+    actions: [{ type: "refresh_state" }],
+    source,
+  };
+}
+
+interface PendingItem {
+  task: ReturnType<Store["listTasks"]>[number];
+  featureTitle: string;
+  priority: number;
+  summary: string;
+}
+
+const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
+  blocked: "bloqueada",
+  todo: "a fazer",
+  progress: "em andamento",
+  review: "em revisão",
+  testing: "em teste",
+  done: "concluída",
+};
+
+function pendingQueue(ctx: AppContext): PendingItem[] {
+  const workspace = ctx.workspaces.active();
+  if (!workspace) return [];
+  const features = ctx.store.listFeatures();
+  const byFeature = new Map(features.map((feature) => [feature.id, feature]));
+  const tasks = ctx.store
+    .listTasks(workspace.id)
+    .filter((task) => task.status !== "done")
+    .sort((a, b) => {
+      const pa = byFeature.get(a.featureId)?.position ?? 999;
+      const pb = byFeature.get(b.featureId)?.position ?? 999;
+      if (pa !== pb) return pa - pb;
+      const order: TaskStatus[] = ["review", "testing", "progress", "blocked", "todo"];
+      return order.indexOf(a.status) - order.indexOf(b.status) || a.id - b.id;
+    });
+  return tasks.map((task) => {
+    const feature = byFeature.get(task.featureId);
+    const priority = feature?.position ?? 999;
+    const featureTitle = feature?.title ?? "";
+    const summary = feature
+      ? `Prioridade ${priority}: ${featureTitle}. Tarefa: ${task.title}. Status: ${TASK_STATUS_LABEL[task.status]}.`
+      : `Tarefa: ${task.title}. Status: ${TASK_STATUS_LABEL[task.status]}.`;
+    return { task, featureTitle, priority, summary };
+  });
+}
+
+function pendingPayload(ctx: AppContext) {
+  const workspace = ctx.workspaces.active();
+  if (!workspace) return { workspace: null, session: null, queue: [], current: null };
+  const queue = pendingQueue(ctx);
+  let session = ctx.store.getPendingSession(workspace.id);
+  if (!session) {
+    session = ctx.store.savePendingSession(workspace.id, queue[0]?.task.id ?? 0);
+  }
+  let current = queue.find((item) => item.task.id === session!.currentTaskId) ?? queue[0] ?? null;
+  if (current && current.task.id !== session.currentTaskId) {
+    session = ctx.store.savePendingSession(workspace.id, current.task.id);
+  }
+  return {
+    workspace,
+    session,
+    queue,
+    current,
+    remaining: queue.length,
+  };
+}
+
+function reviewPayload(ctx: AppContext, sessionId: number) {
+  const session = ctx.store.getReviewSession(sessionId);
+  if (!session) return null;
+  const files = ctx.store.listReviewFiles(sessionId);
+  if (files.length === 0) return null;
+  const currentIndex = Math.min(Math.max(session.currentIndex, 0), files.length - 1);
+  const current = files[currentIndex]!;
+  const approved = files.filter((file) => Boolean(file.approvedAt)).length;
+  const allApproved = approved === files.length;
+  return {
+    session,
+    files: files.map((file) => ({
+      id: file.id,
+      filename: file.filename,
+      status: file.status,
+      additions: file.additions,
+      deletions: file.deletions,
+      summary: file.summary,
+      approved: Boolean(file.approvedAt),
+      current: file.id === current.id,
+    })),
+    current: {
+      id: current.id,
+      filename: current.filename,
+      status: current.status,
+      additions: current.additions,
+      deletions: current.deletions,
+      summary: current.summary,
+      patch: current.patch,
+      approved: Boolean(current.approvedAt),
+    },
+    approved,
+    allApproved,
+    notes: ctx.store.listReviewNotes(sessionId),
+  };
+}
+
+function reviewClient(ctx: AppContext): GitHubReview {
+  return new GitHubReview(ctx.config.scm.github.token, ctx.config.scm.github.apiUrl);
+}
+
+async function openReview(ctx: AppContext, taskId: number, prUrlInput = "") {
+  const workspace = ctx.workspaces.active();
+  if (!workspace) throw new ReviewError("Nenhum workspace ativo.", "NO_WORKSPACE", 409);
+  if (!ctx.config.scm.github.token) throw new ReviewError("GitHub sem token para revisar o PR.", "NO_TOKEN", 409);
+  const task = taskId ? ctx.store.getTask(taskId) : null;
+  if (task && task.workspaceId !== workspace.id) {
+    throw new ReviewError("Tarefa de outro workspace.", "WRONG_WORKSPACE", 409);
+  }
+  const prUrl = prUrlInput || task?.prUrl || "";
+  const ref = parsePrUrl(prUrl);
+  if (!ref) throw new ReviewError("URL de PR inválida. Use https://github.com/dono/repo/pull/numero.", "INVALID_PR", 409);
+  const existing = task ? ctx.store.getActiveReviewForTask(task.id) : null;
+  if (existing && existing.prUrl === ref.url) {
+    return { session: existing, reused: true };
+  }
+  const client = reviewClient(ctx);
+  const info = await client.getPull(ref);
+  if (info.merged) throw new ReviewError("Este PR já foi mergeado.", "ALREADY_MERGED", 409);
+  const files = await client.listFiles(ref);
+  if (files.length === 0) throw new ReviewError("O PR não tem arquivos revisáveis.", "NO_FILES", 409);
+  if (info.changedFiles && files.length < info.changedFiles) {
+    throw new ReviewError(
+      `O PR informa ${info.changedFiles} mudanças, mas só ${files.length} puderam ser carregadas. O merge fica bloqueado.`,
+      "PARTIAL_FILES",
+      409,
+    );
+  }
+  const created = ctx.store.createReviewSession({
+    workspaceId: workspace.id,
+    taskId: task?.id ?? 0,
+    prUrl: ref.url,
+    owner: ref.owner,
+    repo: ref.repo,
+    number: ref.number,
+    title: info.title,
+  });
+  for (const file of files) {
+    ctx.store.addReviewFile({
+      sessionId: created.id,
+      filename: file.filename,
+      status: file.status,
+      additions: file.additions,
+      deletions: file.deletions,
+      patch: file.patch,
+      summary: summarizeFile(file),
+    });
+  }
+  return { session: created, reused: false };
+}
+
+const MANAGED_CONFIG_KEYS = new Set(["LAYA_URL", "LAYA_API_KEY", "FRED_WORKSPACE_ROOT"]);
+
+function dynamicConfig(ctx: AppContext) {
+  const view = ctx.settings.publicView();
+  const json: Record<string, string> = {};
+  for (const field of SETTINGS_FIELDS) {
+    if (MANAGED_CONFIG_KEYS.has(field.key)) continue;
+    json[field.key] = field.secret
+      ? view.configured[field.key]
+        ? "***"
+        : ""
+      : (view.values[field.key] ?? "");
+  }
+  return { json, configured: view.configured };
+}
+
+function assistantFallback(intent: ReturnType<typeof parseConfigIntent>, missing: string[], applied: string[], prices: unknown): string {
+  if (missing.length > 0) {
+    const guides = missing.map((key) => guideFor(key)).filter(Boolean);
+    return `Para concluir essa mudança falta ${missing.join(", ")}. ${guides
+      .map((guide) => `${guide!.label}: ${guide!.steps} ${guide!.url}`)
+      .join(" ")}`;
+  }
+  if (applied.length > 0) {
+    return `Pronto. ${intent.summary || "Configuração atualizada."} ${applied.length} campo(s) aplicado(s).`;
+  }
+  if (prices) return "Consultei os preços e deixei a comparação abaixo. Diga qual provedor quer usar em cascata ou ao vivo.";
+  return intent.summary || "A configuração está consistente. Diga o que quer mudar.";
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const text = await request.text();
+  if (text.length > 64_000) throw new Error("Corpo grande demais.");
+  if (!text) return {};
+  const parsed = JSON.parse(text) as unknown;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Corpo deve ser um objeto JSON.");
+  }
+  return parsed as Record<string, unknown>;
+}
+
+function serveStatic(ctx: AppContext, pathname: string): Response {
+  const requested = pathname === "/" ? "/index.html" : pathname;
+  const relative = requested.replace(/^\/+/, "");
+  const target = normalizePath(join(ctx.config.publicDir, relative));
+  const root = normalizePath(ctx.config.publicDir);
+  if (!target.startsWith(root)) return new Response("Forbidden", { status: 403 });
+  if (!existsSync(target)) return new Response("Not found", { status: 404 });
+  if (!statSync(target).isFile()) return new Response("Not found", { status: 404 });
+
+  const extension = target.slice(target.lastIndexOf("."));
+  const mime = MIME[extension] ?? "application/octet-stream";
+  const file = Bun.file(target);
+  const textLike =
+    /\.(html|css|js|webmanifest|json|txt)$/i.test(relative) || relative === "";
+  const isIcon = /^icons\//.test(relative) || /\.(png|svg|ico|woff2)$/i.test(relative);
+  return new Response(file, {
+    headers: {
+      "content-type": mime,
+      "cache-control": textLike
+        ? "no-cache, must-revalidate"
+        : isIcon
+          ? "public, max-age=86400"
+          : "no-cache",
+      ...securityHeaders(ctx.config),
+    },
+  });
+}
+
+async function testIntegration(
+  ctx: AppContext,
+  capability: Capability,
+  id: string,
+): Promise<{ ok: boolean; detail: string }> {
+  if (capability === "runtime") {
+    const provider = findProvider(ctx.catalog.runtime, id);
+    if (!provider) return { ok: false, detail: "Provedor não encontrado." };
+    return provider.status();
+  }
+  if (capability === "scm") {
+    const provider = findProvider(ctx.catalog.scm, id);
+    if (!provider) return { ok: false, detail: "Provedor não encontrado." };
+    if (!provider.descriptor.available) return { ok: false, detail: provider.descriptor.reason };
+    try {
+      const repos = await provider.listRepositories(3);
+      return { ok: true, detail: `${repos.length} repositório(s) visíveis: ${repos.map((repo) => repo.fullName).join(", ")}` };
+    } catch (error) {
+      return { ok: false, detail: (error as Error).message };
+    }
+  }
+  if (capability === "issues") {
+    const provider = findProvider(ctx.catalog.issues, id);
+    if (!provider) return { ok: false, detail: "Provedor não encontrado." };
+    if (!provider.descriptor.available) return { ok: false, detail: provider.descriptor.reason };
+    try {
+      const projects = await provider.listProjects(3);
+      return {
+        ok: true,
+        detail: `${projects.length} projeto(s) visíveis: ${projects.map((project) => project.name).join(", ")}`,
+      };
+    } catch (error) {
+      return { ok: false, detail: (error as Error).message };
+    }
+  }
+  if (capability === "llm") {
+    const provider = findProvider(ctx.catalog.llm, id);
+    if (!provider) return { ok: false, detail: "Provedor não encontrado." };
+    if (!provider.descriptor.available) return { ok: false, detail: provider.descriptor.reason };
+    try {
+      const answer = await provider.complete({
+        system: "Responda apenas com a palavra ok.",
+        messages: [{ role: "user", content: "ping" }],
+      });
+      return { ok: true, detail: `Respondeu: ${answer.slice(0, 120)}` };
+    } catch (error) {
+      return { ok: false, detail: (error as Error).message };
+    }
+  }
+  if (capability === "voice") {
+    const provider = findProvider(ctx.catalog.voice, id);
+    if (!provider) return { ok: false, detail: "Provedor não encontrado." };
+    if (!provider.descriptor.available) return { ok: false, detail: provider.descriptor.reason };
+    if (provider.descriptor.id === "browser") {
+      return { ok: true, detail: "Sempre disponível no navegador; sem teste de rede." };
+    }
+    try {
+      const session = await provider.createSession();
+      return { ok: true, detail: `Sessão ${session.mode} preparada (${session.realtime?.model ?? "n/d"}).` };
+    } catch (error) {
+      return { ok: false, detail: (error as Error).message };
+    }
+  }
+  return { ok: false, detail: "Capacidade desconhecida." };
+}
+
+export function createApp(ctx: AppContext) {
+  return async function handle(request: Request, server: { requestIP?: (req: Request) => { address: string } | null }) {
+    const url = new URL(request.url);
+    const pathname = decodeURIComponent(url.pathname);
+    const method = request.method.toUpperCase();
+    const headers = securityHeaders(ctx.config);
+
+    if (method === "OPTIONS") {
+      return new Response(null, { status: 204, headers });
+    }
+
+    if (pathname === "/health" || pathname === "/api/health") {
+      return json({ status: "ok", version: ctx.config.version, uptime: process.uptime() }, 200, headers);
+    }
+    if (pathname === "/ready") {
+      let dbOk = true;
+      try {
+        ctx.store.listFeatures();
+      } catch {
+        dbOk = false;
+      }
+      return json(
+        {
+          status: dbOk ? "ready" : "degraded",
+          checks: [{ name: "database", ok: dbOk, detail: dbOk ? "SQLite acessível." : "Falha no SQLite." }],
+        },
+        dbOk ? 200 : 503,
+        headers,
+      );
+    }
+
+
+    if (pathname === "/api/auth" && method === "GET") {
+      const scopes = ctx.config.githubOAuth.scopes.split(/\s+/).filter(Boolean);
+      const githubEnabled = githubOAuthConfigured(ctx.config);
+      return json(
+        {
+          accessCode: !githubEnabled,
+          github: {
+            enabled: githubEnabled,
+            only: githubEnabled,
+            loginUrl: "/auth/github",
+            callbackUrl: githubCallbackUrl(ctx.config, request),
+            scopes,
+            requiredScopes: ["repo", "project", "read:org"],
+          },
+        },
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/auth/github" && method === "GET") {
+      if (!githubOAuthConfigured(ctx.config)) {
+        return loginError(request, "github_not_configured");
+      }
+      const state = randomBytes(24).toString("base64url");
+      const callback = githubCallbackUrl(ctx.config, request);
+      const scopes = ctx.config.githubOAuth.scopes.trim() || "read:user user:email repo project read:org";
+      const authorize = new URL("https://github.com/login/oauth/authorize");
+      authorize.searchParams.set("client_id", ctx.config.githubOAuth.clientId);
+      authorize.searchParams.set("redirect_uri", callback);
+      authorize.searchParams.set("scope", scopes);
+      authorize.searchParams.set("state", state);
+      authorize.searchParams.set("allow_signup", "false");
+      return new Response(null, {
+        status: 302,
+        headers: {
+          location: authorize.toString(),
+          "set-cookie": oauthStateCookie(state, ctx.config, request),
+        },
+      });
+    }
+
+    if (pathname === "/auth/github/callback" && method === "GET") {
+      const state = url.searchParams.get("state") ?? "";
+      const code = url.searchParams.get("code") ?? "";
+      const denied = url.searchParams.get("error");
+      const expectedState = parseCookies(request.headers.get("cookie"))[GITHUB_OAUTH_STATE_COOKIE] ?? "";
+      if (!expectedState || state !== expectedState) {
+        const response = loginError(request, "github_state");
+        response.headers.append("set-cookie", clearOAuthStateCookie());
+        return response;
+      }
+      if (denied || !code) {
+        const response = loginError(request, "github_denied");
+        response.headers.append("set-cookie", clearOAuthStateCookie());
+        return response;
+      }
+      if (!githubOAuthConfigured(ctx.config)) {
+        return loginError(request, "github_not_configured");
+      }
+      try {
+        const callback = githubCallbackUrl(ctx.config, request);
+        const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
+          method: "POST",
+          headers: { accept: "application/json", "content-type": "application/json" },
+          body: JSON.stringify({
+            client_id: ctx.config.githubOAuth.clientId,
+            client_secret: ctx.config.githubOAuth.clientSecret,
+            code,
+            redirect_uri: callback,
+          }),
+          signal: AbortSignal.timeout(12_000),
+        });
+        const tokenPayload = (await tokenResponse.json()) as {
+          access_token?: string;
+          scope?: string;
+          error?: string;
+          error_description?: string;
+        };
+        if (!tokenResponse.ok || !tokenPayload.access_token) {
+          const response = loginError(
+            request,
+            "github_exchange",
+            tokenPayload.error_description || tokenPayload.error || `HTTP ${tokenResponse.status}`,
+          );
+          response.headers.append("set-cookie", clearOAuthStateCookie());
+          return response;
+        }
+        const granted = (tokenPayload.scope ?? "")
+          .split(/[,\s]+/)
+          .map((scope) => scope.trim())
+          .filter(Boolean);
+        const missing = ["repo", "project", "read:org"].filter((scope) => !granted.includes(scope));
+        if (missing.length > 0) {
+          const response = loginError(request, "github_scope", missing.join(" "));
+          response.headers.append("set-cookie", clearOAuthStateCookie());
+          return response;
+        }
+        const userResponse = await fetch(
+          `${ctx.config.scm.github.apiUrl.replace(/\/$/, "")}/user`,
+          {
+            headers: {
+              authorization: `Bearer ${tokenPayload.access_token}`,
+              accept: "application/vnd.github+json",
+              "user-agent": "fred-app",
+            },
+            signal: AbortSignal.timeout(10_000),
+          },
+        );
+        if (!userResponse.ok) {
+          const response = loginError(request, "github_user", `HTTP ${userResponse.status}`);
+          response.headers.append("set-cookie", clearOAuthStateCookie());
+          return response;
+        }
+        const user = (await userResponse.json()) as { login?: string; name?: string };
+        const login = (user.login ?? "").trim();
+        if (!login) {
+          const response = loginError(request, "github_user", "Login ausente.");
+          response.headers.append("set-cookie", clearOAuthStateCookie());
+          return response;
+        }
+        ctx.settings.save({ GITHUB_TOKEN: tokenPayload.access_token });
+        ctx.store.setSetting("github.login", login);
+        ctx.store.setSetting("github.scopes", granted.join(","));
+        ctx.store.setSetting("github.oauth", "connected");
+        applyConfiguration(ctx);
+        ctx.store.addEvent(
+          "auth",
+          "PO entrou com GitHub",
+          `${login}; escopos: ${granted.join(", ")}.`,
+        );
+        const response = new Response(null, {
+          status: 302,
+          headers: { location: "/" },
+        });
+        response.headers.append("set-cookie", sessionCookie(ctx.config, request));
+        response.headers.append("set-cookie", clearOAuthStateCookie());
+        return response;
+      } catch (error) {
+        console.error("[fred] oauth callback error", error);
+        const response = loginError(request, "github_failure", (error as Error).message);
+        response.headers.append("set-cookie", clearOAuthStateCookie());
+        return response;
+      }
+    }
+
+    if (pathname === "/api/session" && method === "POST") {
+      if (githubOAuthConfigured(ctx.config)) {
+        return json(
+          {
+            code: "GITHUB_ONLY",
+            error: "O Fred aceita apenas login com GitHub. Use Entrar com GitHub.",
+            loginUrl: "/auth/github",
+          },
+          403,
+          headers,
+        );
+      }
+      const ip = clientIp(request, server);
+      if (ctx.throttle.blocked(ip)) {
+        return json({ code: "TOO_MANY_ATTEMPTS", error: "Muitas tentativas. Aguarde alguns minutos." }, 429, headers);
+      }
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const code = typeof body.code === "string" ? body.code : "";
+      if (!accessCodeMatches(code, ctx.config.accessCode)) {
+        ctx.throttle.fail(ip);
+        return json({ code: "INVALID_CODE", error: "Código incorreto." }, 401, headers);
+      }
+      ctx.throttle.reset(ip);
+      ctx.store.addEvent("auth", "PO entrou no Fred", "Sessão do dono iniciada.");
+      return json(
+        { authenticated: true, user: { name: "PO" } },
+        200,
+        { ...headers, "set-cookie": sessionCookie(ctx.config, request) },
+      );
+    }
+
+    if (pathname === "/api/session" && method === "DELETE") {
+      return json({ authenticated: false }, 200, { ...headers, "set-cookie": clearCookie() });
+    }
+
+    const authenticated = isAuthenticated(request, ctx.config);
+
+    if (pathname === "/login") {
+      if (authenticated) return Response.redirect(new URL("/", request.url), 302);
+      return serveStatic(ctx, "/login.html");
+    }
+
+    if (pathname === "/" || pathname === "/index.html") {
+      if (!authenticated) return Response.redirect(new URL("/login", request.url), 302);
+      return serveStatic(ctx, "/index.html");
+    }
+
+    if (pathname === "/sw.js" || pathname === "/manifest.webmanifest" || pathname.startsWith("/icons/")) {
+      return serveStatic(ctx, pathname);
+    }
+
+    if (!authenticated && PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+      return json(
+        { code: "AUTH_REQUIRED", error: "Autenticação necessária.", loginUrl: "/login" },
+        401,
+        headers,
+      );
+    }
+
+    const isAsset =
+      /\.(css|js|png|svg|webmanifest|ico|txt|woff2)$/i.test(pathname) ||
+      pathname === "/offline.html";
+    if (!authenticated && !isAsset) {
+      return Response.redirect(new URL("/login", request.url), 302);
+    }
+
+    if (pathname === "/api/state" && method === "GET") {
+      const active = activeProviders(ctx);
+      const activeWorkspace = ctx.workspaces.active();
+      return json(
+        {
+          serverTime: new Date().toISOString(),
+          auth: {
+            githubLogin: ctx.store.getSetting("github.login") ?? "",
+            githubScopes: (ctx.store.getSetting("github.scopes") ?? "").split(",").filter(Boolean),
+            githubOAuthConfigured: githubOAuthConfigured(ctx.config),
+          },
+          config: {
+            version: ctx.config.version,
+            env: ctx.config.env,
+            origin: ctx.config.publicOrigin || url.origin,
+            openhandsUrl: ctx.config.openhandsUrl,
+            accessMode: "código do dono",
+            voiceMode: ctx.config.voiceMode,
+            maxUploadMb: ctx.config.maxUploadMb,
+          },
+          ...ctx.store.snapshot(activeWorkspace?.id),
+          metrics: listMetrics(),
+          attachments: ctx.attachments.list(),
+          generatedPrototypes: ctx.prototypes.list(),
+          workspaces: ctx.workspaces.list(),
+          activeWorkspace,
+          llmSchedule: llmScheduleState(ctx),
+          conversation: ctx.store.listConversationMessages(),
+          openhandsSync: ctx.openhands.lastSync,
+          brainstorms: ctx.store
+            .listBrainstormSessions(activeWorkspace?.id)
+            .map((session) => ({
+            ...session,
+              noteCount: ctx.store.listBrainstormNotes(session.id).length,
+            })),
+          voice: voiceRuntimeConfig(ctx.config, active.llm),
+          providers: { active, catalog: catalogForClient(ctx.catalog) },
+        },
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/workspaces" && method === "GET") {
+      return json({ workspaces: ctx.workspaces.list(), active: ctx.workspaces.active() }, 200, headers);
+    }
+
+    if (pathname === "/api/workspaces" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      try {
+        const workspace = ctx.workspaces.create({
+          name: typeof body.name === "string" ? body.name : "",
+          url: typeof body.url === "string" ? body.url : "",
+          branch: typeof body.branch === "string" ? body.branch : "",
+        });
+        broadcastLive(["workspaces", "state"], { workspaceId: workspace.id });
+        return json({ workspace, workspaces: ctx.workspaces.list() }, 201, headers);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "WORKSPACE_FAILED", error: (error as Error).message }, 500, headers);
+      }
+    }
+
+    const workspaceSyncMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/sync$/);
+    if (workspaceSyncMatch && method === "POST") {
+      try {
+        const workspace = ctx.workspaces.sync(Number.parseInt(workspaceSyncMatch[1]!, 10));
+        broadcastLive(["workspaces"], { workspaceId: workspace.id });
+        return json({ workspace, workspaces: ctx.workspaces.list() }, 200, headers);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "SYNC_FAILED", error: (error as Error).message }, 500, headers);
+      }
+    }
+
+    const workspaceActiveMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/active$/);
+    if (workspaceActiveMatch && method === "POST") {
+      try {
+        const workspace = ctx.workspaces.setActive(Number.parseInt(workspaceActiveMatch[1]!, 10));
+        broadcastLive(["workspace", "state"], { workspaceId: workspace.id });
+        return json({ workspace, workspaces: ctx.workspaces.list(), active: ctx.workspaces.active() }, 200, headers);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "ACTIVE_FAILED", error: (error as Error).message }, 500, headers);
+      }
+    }
+
+    const workspaceReposMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/repos$/);
+    if (workspaceReposMatch && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      try {
+        const workspace = ctx.workspaces.addRepo(Number.parseInt(workspaceReposMatch[1]!, 10), {
+          url: typeof body.url === "string" ? body.url : "",
+          path: typeof body.path === "string" ? body.path : "",
+          branch: typeof body.branch === "string" ? body.branch : "",
+        });
+        broadcastLive(["workspaces", "state"], { workspaceId: workspace.id });
+        return json({ workspace, workspaces: ctx.workspaces.list() }, 201, headers);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "SUBMODULE_FAILED", error: (error as Error).message }, 500, headers);
+      }
+    }
+
+    const workspaceRepoDeleteMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/repos\/(\d+)$/);
+    if (workspaceRepoDeleteMatch && method === "DELETE") {
+      try {
+        const workspace = ctx.workspaces.removeRepo(
+          Number.parseInt(workspaceRepoDeleteMatch[1]!, 10),
+          Number.parseInt(workspaceRepoDeleteMatch[2]!, 10),
+        );
+        broadcastLive(["workspaces"], { workspaceId: workspace.id });
+        return json({ workspace, workspaces: ctx.workspaces.list() }, 200, headers);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "REPO_DELETE_FAILED", error: (error as Error).message }, 500, headers);
+      }
+    }
+
+    const workspaceDeleteMatch = pathname.match(/^\/api\/workspaces\/(\d+)$/);
+    if (workspaceDeleteMatch && method === "DELETE") {
+      try {
+        ctx.workspaces.remove(Number.parseInt(workspaceDeleteMatch[1]!, 10));
+        broadcastLive(["workspace", "state"]);
+        return json({ workspaces: ctx.workspaces.list(), active: ctx.workspaces.active() }, 200, headers);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "WORKSPACE_DELETE_FAILED", error: (error as Error).message }, 500, headers);
+      }
+    }
+
+
+    if (pathname === "/api/pending" && (method === "GET" || method === "POST")) {
+      const payload = pendingPayload(ctx);
+      const speech = payload.current
+        ? `${payload.current.summary} Você pode concluir, pular ou revisar.`
+        : "Não há pendências neste workspace.";
+      return json({ ...payload, speech }, 200, headers);
+    }
+
+    if (pathname === "/api/pending/complete" && method === "POST") {
+      const payload = pendingPayload(ctx);
+      if (!payload.current) return json({ ...payload, speech: "Não há pendências." }, 200, headers);
+      const task = ctx.store.updateTaskStatus(payload.current.task.id, "done");
+      if (task) {
+        ctx.store.addEvent("kanban", "Tarefa concluída", `${task.workspaceName}: ${task.title}`);
+        broadcastTask(task);
+        broadcastLive(["kanban"], { workspaceId: task.workspaceId, taskId: task.id });
+      }
+      const next = pendingPayload(ctx);
+      broadcastLive(["pending", "kanban"], { workspaceId: next.workspace?.id });
+      const speech = next.current
+        ? `Concluído. Próxima pendência: ${next.current.summary}`
+        : "Todas as pendências foram concluídas.";
+      return json({ ...next, resolvedTask: task, speech }, 200, headers);
+    }
+
+    if (pathname === "/api/pending/skip" && method === "POST") {
+      const payload = pendingPayload(ctx);
+      if (!payload.current || !payload.workspace) {
+        return json({ ...payload, speech: "Não há pendências." }, 200, headers);
+      }
+      const queue = payload.queue;
+      const index = queue.findIndex((item) => item.task.id === payload.current!.task.id);
+      const next = queue[(index + 1) % Math.max(queue.length, 1)];
+      if (next) {
+        ctx.store.savePendingSession(payload.workspace.id, next.task.id);
+      }
+      const updated = pendingPayload(ctx);
+      broadcastLive(["pending"], { workspaceId: updated.workspace?.id });
+      return json(
+        { ...updated, speech: updated.current ? `Próxima pendência: ${updated.current.summary}` : "Não há pendências." },
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/review/start" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const taskId = typeof body.taskId === "number" ? body.taskId : 0;
+      const prUrl = typeof body.prUrl === "string" ? body.prUrl : "";
+      try {
+        const opened = await openReview(ctx, taskId, prUrl);
+        const payload = reviewPayload(ctx, opened.session.id);
+        broadcastLive(["review"], { sessionId: opened.session.id });
+        const changeNumber = payload ? payload.files.findIndex((file) => file.current) + 1 : 1;
+        const speech = payload
+          ? `Revisão do PR ${payload.session.title}. Mudança ${changeNumber} de ${payload.files.length}: ${payload.current.summary} Diga aprovar, explicar ou anotar.`
+          : "PR sem arquivos revisáveis.";
+        return json({ ...payload, speech, reused: opened.reused }, 200, headers);
+      } catch (error) {
+        if (error instanceof ReviewError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "REVIEW_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
+    const reviewMatch = pathname.match(/^\/api\/review\/(\d+)$/);
+    if (reviewMatch && method === "GET") {
+      const payload = reviewPayload(ctx, Number.parseInt(reviewMatch[1]!, 10));
+      if (!payload) return json({ code: "NOT_FOUND", error: "Revisão não encontrada." }, 404, headers);
+      return json(payload, 200, headers);
+    }
+
+    const reviewApproveMatch = pathname.match(/^\/api\/review\/(\d+)\/approve$/);
+    if (reviewApproveMatch && method === "POST") {
+      const sessionId = Number.parseInt(reviewApproveMatch[1]!, 10);
+      const payload = reviewPayload(ctx, sessionId);
+      if (!payload) return json({ code: "NOT_FOUND", error: "Revisão não encontrada." }, 404, headers);
+      ctx.store.approveReviewFile(payload.current.id);
+      const files = ctx.store.listReviewFiles(sessionId);
+      const nextIndex = files.findIndex((file) => !file.approvedAt);
+      const approved = files.filter((file) => Boolean(file.approvedAt)).length;
+      const allApproved = approved === files.length;
+      const session = ctx.store.updateReviewSession(sessionId, {
+        status: allApproved ? "ready" : "active",
+        currentIndex: nextIndex === -1 ? Math.max(files.length - 1, 0) : nextIndex,
+      });
+      const updated = reviewPayload(ctx, sessionId);
+      broadcastLive(["review"], { sessionId });
+      const speech = allApproved
+        ? `Todas as ${files.length} mudanças foram aprovadas. O merge está liberado.`
+        : `Aprovado. Mudança ${approved + 1} de ${files.length}: ${updated?.current.summary ?? ""}`;
+      return json({ ...updated, session, allApproved, speech }, 200, headers);
+    }
+
+    const reviewExplainMatch = pathname.match(/^\/api\/review\/(\d+)\/explain$/);
+    if (reviewExplainMatch && method === "POST") {
+      const payload = reviewPayload(ctx, Number.parseInt(reviewExplainMatch[1]!, 10));
+      if (!payload) return json({ code: "NOT_FOUND", error: "Revisão não encontrada." }, 404, headers);
+      const current = payload.current;
+      let explanation = "";
+      try {
+        const active = activeProviders(ctx);
+        const llm = findProvider(ctx.catalog.llm, active.llm);
+        if (llm?.descriptor.available) {
+          explanation = await llm.complete({
+            system:
+              "Explique em português do Brasil, em no máximo 5 frases, o que esta mudança faz e o risco principal. Não leia caminhos, números ou código literal. Seja concreto e humano.",
+            messages: [
+              {
+                role: "user",
+                content: `Arquivo: ${current.filename}\nResumo: ${current.summary}\nDiff:\n${current.patch.slice(0, 12_000)}`,
+              },
+            ],
+          });
+        }
+      } catch {
+        // fallback local
+      }
+      if (!explanation.trim()) {
+        explanation = `${current.summary} O diff tem ${current.additions} linha(s) adicionada(s) e ${current.deletions} removida(s). A tela mostra apenas esta mudança.`;
+      }
+      return json(
+        {
+          ...payload,
+          explanation: explanation.trim(),
+          speech: explanation.trim(),
+        },
+        200,
+        headers,
+      );
+    }
+
+
+    const reviewAskMatch = pathname.match(/^\/api\/review\/(\d+)\/ask$/);
+    if (reviewAskMatch && method === "POST") {
+      const payload = reviewPayload(ctx, Number.parseInt(reviewAskMatch[1]!, 10));
+      if (!payload) return json({ code: "NOT_FOUND", error: "Revisão não encontrada." }, 404, headers);
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const question = typeof body.question === "string" ? body.question.trim().slice(0, 1_500) : "";
+      if (!question) return json({ code: "EMPTY", error: "Pergunta vazia." }, 400, headers);
+      const current = payload.current;
+      let answer = "";
+      try {
+        const active = activeProviders(ctx);
+        const llm = findProvider(ctx.catalog.llm, active.llm);
+        if (llm?.descriptor.available) {
+          answer = await llm.complete({
+            system:
+              "Você está revisando um PR no Fred. Responda em português do Brasil, em no máximo 4 frases, sobre a mudança atual. Não leia caminhos nem números de linha. Se não souber, diga o limite.",
+            messages: [
+              {
+                role: "user",
+                content: `Mudança atual: ${current.summary}\nDiff:\n${current.patch.slice(0, 12_000)}\n\nPergunta do PO: ${question}`,
+              },
+            ],
+          });
+        }
+      } catch {
+        // fallback
+      }
+      if (!answer.trim()) {
+        answer = "Não consegui consultar o modelo agora. A mudança está resumida acima e o diff completo está na tela.";
+      }
+      return json({ ...payload, answer: answer.trim(), speech: answer.trim() }, 200, headers);
+    }
+
+    const reviewNoteMatch = pathname.match(/^\/api\/review\/(\d+)\/note$/);
+    if (reviewNoteMatch && method === "POST") {
+      const sessionId = Number.parseInt(reviewNoteMatch[1]!, 10);
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const content = typeof body.content === "string" ? body.content.trim() : "";
+      if (!content) return json({ code: "EMPTY", error: "Anotação vazia." }, 400, headers);
+      ctx.store.addReviewNote(sessionId, content.slice(0, 4_000));
+      broadcastLive(["review"], { sessionId });
+      return json(reviewPayload(ctx, sessionId), 200, headers);
+    }
+
+    const reviewMergeMatch = pathname.match(/^\/api\/review\/(\d+)\/merge$/);
+    if (reviewMergeMatch && method === "POST") {
+      const sessionId = Number.parseInt(reviewMergeMatch[1]!, 10);
+      const payload = reviewPayload(ctx, sessionId);
+      if (!payload) return json({ code: "NOT_FOUND", error: "Revisão não encontrada." }, 404, headers);
+      if (!payload.allApproved) {
+        return json(
+          {
+            code: "CHANGES_PENDING",
+            error: `Ainda há ${payload.files.length - payload.approved} mudança(s) sem aprovação.`,
+            speech: `Ainda há ${payload.files.length - payload.approved} mudanças sem aprovação. Não posso fazer merge.`,
+          },
+          409,
+          headers,
+        );
+      }
+      const ref = parsePrUrl(payload.session.prUrl);
+      if (!ref) return json({ code: "INVALID_PR", error: "URL do PR inválida." }, 409, headers);
+      try {
+        const result = await reviewClient(ctx).merge(ref);
+        const task = payload.session.taskId ? ctx.store.getTask(payload.session.taskId) : null;
+        if (task) {
+          ctx.store.updateTaskStatus(task.id, "done");
+          broadcastTask({ ...task, status: "done" });
+        }
+        ctx.store.updateReviewSession(sessionId, { status: "merged" });
+        ctx.store.addEvent("pr", "PR mergeado", payload.session.prUrl);
+        broadcastLive(["kanban", "review"], { workspaceId: payload.session.workspaceId });
+        return json(
+          {
+            ...reviewPayload(ctx, sessionId),
+            merged: result.merged,
+            speech: "Merge concluído. A tarefa foi concluída.",
+          },
+          200,
+          headers,
+        );
+      } catch (error) {
+        if (error instanceof ReviewError) {
+          return json({ code: error.code, error: error.message, speech: error.message }, error.status, headers);
+        }
+        return json({ code: "MERGE_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
+    if (pathname === "/api/live" && method === "GET") {
+      return liveStream();
+    }
+
+    if (pathname === "/api/notifications" && method === "GET") {
+      return notificationStream();
+    }
+
+    if (pathname === "/api/tasks" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const title = typeof body.title === "string" ? body.title.trim() : "";
+      if (!title) return json({ code: "INVALID_TASK", error: "Título obrigatório." }, 400, headers);
+      const status = typeof body.status === "string" ? (body.status as TaskStatus) : "todo";
+      const allowed: TaskStatus[] = ["blocked", "todo", "progress", "review", "testing", "done"];
+      if (!allowed.includes(status)) {
+        return json({ code: "INVALID_STATUS", error: "Status inválido." }, 400, headers);
+      }
+      const active = ctx.workspaces.active();
+      if (!active) {
+        return json({ code: "NO_WORKSPACE", error: "Selecione um workspace antes de criar tarefas." }, 409, headers);
+      }
+      const task = ctx.store.createTask({
+        title: title.slice(0, 300),
+        featureId: typeof body.featureId === "number" ? body.featureId : 0,
+        workspaceId: active.id,
+        workspaceName: active.name,
+        role: typeof body.role === "string" ? body.role : "agent",
+        repo: typeof body.repo === "string" ? body.repo : active.name,
+        prUrl: typeof body.prUrl === "string" ? body.prUrl.trim().slice(0, 500) : "",
+        status,
+      });
+      ctx.store.addEvent("kanban", "Tarefa criada", `${active.name}: ${task.title}`);
+      broadcastLive(["kanban"], { workspaceId: active.id, taskId: task.id });
+      return json({ task, tasks: ctx.store.listTasks(active.id) }, 201, headers);
+    }
+
+    const taskDeleteMatch = pathname.match(/^\/api\/tasks\/(\d+)$/);
+    if (taskDeleteMatch && method === "DELETE") {
+      const taskId = Number.parseInt(taskDeleteMatch[1]!, 10);
+      const task = ctx.store.getTask(taskId);
+      const active = ctx.workspaces.active();
+      if (!task || (active && task.workspaceId !== active.id)) {
+        return json({ code: "NOT_FOUND", error: "Tarefa não encontrada neste workspace." }, 404, headers);
+      }
+      const removed = ctx.store.deleteTask(taskId);
+      if (!removed) return json({ code: "NOT_FOUND", error: "Tarefa não encontrada." }, 404, headers);
+      ctx.store.addEvent("kanban", "Tarefa removida", `${task.workspaceName}: ${task.title}`);
+      broadcastLive(["kanban"], { workspaceId: task.workspaceId, taskId });
+      return json({ removed, tasks: ctx.store.listTasks(active?.id) }, 200, headers);
+    }
+
+    const taskStatusMatch = pathname.match(/^\/api\/tasks\/(\d+)\/status$/);
+    if (taskStatusMatch && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const allowed: TaskStatus[] = ["blocked", "todo", "progress", "review", "testing", "done"];
+      const status = typeof body.status === "string" ? (body.status as TaskStatus) : "";
+      if (!allowed.includes(status)) {
+        return json({ code: "INVALID_STATUS", error: "Status inválido." }, 400, headers);
+      }
+      const taskId = Number.parseInt(taskStatusMatch[1]!, 10);
+      const existing = ctx.store.getTask(taskId);
+      const active = ctx.workspaces.active();
+      if (!existing || (active && existing.workspaceId !== active.id)) {
+        return json({ code: "NOT_FOUND", error: "Tarefa não encontrada neste workspace." }, 404, headers);
+      }
+      const task = ctx.store.updateTaskStatus(taskId, status);
+      if (!task) return json({ code: "NOT_FOUND", error: "Tarefa não encontrada." }, 404, headers);
+      ctx.store.addEvent(
+        "kanban",
+        task.status === "done" ? `Tarefa concluída: ${task.title}` : `Tarefa atualizada: ${task.title}`,
+        `Status ${task.status}.`,
+      );
+      broadcastTask(task);
+      broadcastLive(["kanban"], { workspaceId: task.workspaceId, taskId: task.id });
+      return json({ task, tasks: ctx.store.listTasks(active?.id) }, 200, headers);
+    }
+
+
+    if (pathname === "/api/config/json" && method === "GET") {
+      return json(dynamicConfig(ctx), 200, headers);
+    }
+
+    if (pathname === "/api/config/json" && method === "PUT") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const source = body.json && typeof body.json === "object" && !Array.isArray(body.json)
+        ? (body.json as Record<string, unknown>)
+        : {};
+      const values: Record<string, string> = {};
+      for (const [key, raw] of Object.entries(source)) {
+        if (MANAGED_CONFIG_KEYS.has(key)) continue;
+        if (typeof raw !== "string") continue;
+        if (raw === "***") continue;
+        values[key] = raw;
+      }
+      try {
+        const changed = ctx.settings.save(values);
+        applyConfiguration(ctx);
+        ctx.store.addEvent("config", "Configuração JSON atualizada", `${changed.length} campo(s).`);
+        broadcastLive(["config", "state"]);
+        return json({ ...dynamicConfig(ctx), changed, active: activeProviders(ctx), catalog: catalogForClient(ctx.catalog) }, 200, headers);
+      } catch (error) {
+        return json({ code: "INVALID_CONFIG", error: (error as Error).message }, 400, headers);
+      }
+    }
+
+    if (pathname === "/api/config-assistant" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const message = typeof body.message === "string" ? body.message.trim().slice(0, 2_000) : "";
+      if (!message) return json({ code: "EMPTY", error: "Mensagem vazia." }, 400, headers);
+      const intent = parseConfigIntent(message, ctx.config);
+      const view = ctx.settings.publicView();
+      const currentProvider = activeProviders(ctx).llm;
+      const projectedProvider = intent.provider || currentProvider;
+      const projectedStt = intent.changes.FRED_STT_PROVIDER ?? ctx.config.sttProvider;
+      const projectedTts = intent.changes.FRED_TTS_PROVIDER ?? ctx.config.ttsProvider;
+      const projectedNeeds: string[] = [];
+      const sttKey = keyForProvider(projectedStt);
+      const ttsKey = keyForProvider(projectedTts);
+      const llmKey = keyForProvider(projectedProvider);
+      if (projectedStt !== "browser" && sttKey) projectedNeeds.push(sttKey);
+      if (projectedTts !== "browser" && ttsKey) projectedNeeds.push(ttsKey);
+      if (llmKey) projectedNeeds.push(llmKey);
+      const missing = [...new Set([...intent.needs, ...projectedNeeds])].filter(
+        (key) => !view.configured[key],
+      );
+      let applied: string[] = [];
+      if (missing.length === 0 && Object.keys(intent.changes).length > 0) {
+        try {
+          applied = ctx.settings.save(intent.changes);
+          if (intent.provider) ctx.store.setSetting("provider.llm", intent.provider);
+          applyConfiguration(ctx);
+          ctx.store.addEvent("config", "Assistente de configuração aplicou", applied.join(", "));
+          broadcastLive(["config", "state"]);
+        } catch (error) {
+          return json({ code: "ASSISTANT_CONFIG_FAILED", error: (error as Error).message }, 400, headers);
+        }
+      }
+      let prices: unknown = null;
+      let priceNote = "";
+      if (intent.wantsPrices) {
+        try {
+          const research = await researchPrices();
+          prices = research.prices;
+          priceNote = research.note;
+        } catch (error) {
+          priceNote = `Não consegui consultar preços: ${(error as Error).message}`;
+        }
+      }
+      let reply = assistantFallback(intent, missing, applied, prices);
+      try {
+        const active = activeProviders(ctx);
+        const llm = findProvider(ctx.catalog.llm, active.llm);
+        if (llm?.descriptor.available) {
+          const answer = await llm.complete({
+            system:
+              "Você é o assistente de configuração do Fred. Responda em português do Brasil, em até 5 frases, de forma prática. Explique o estado atual, o que mudou e o que falta. Nunca peça ou repita chaves, tokens ou segredos. Se faltar chave, diga onde obter.",
+            messages: [
+              {
+                role: "user",
+                content: `Configuração atual: ${configSummary(ctx.config, projectedProvider)}\nPedido: ${message}\nMudanças detectadas: ${JSON.stringify(intent.changes)}\nAplicadas: ${applied.join(", ") || "nenhuma"}\nChaves faltando: ${missing.join(", ") || "nenhuma"}\nPreços: ${priceNote || "não consultados"}`,
+              },
+            ],
+          });
+          if (answer.trim()) reply = answer.trim();
+        }
+      } catch {
+        // fallback local
+      }
+      return json(
+        {
+          reply,
+          applied,
+          needs: missing.map((key) => guideFor(key)).filter(Boolean),
+          changes: missing.length > 0 ? intent.changes : {},
+          prices,
+          priceNote,
+          summary: configSummary(ctx.config, projectedProvider),
+          dynamic: dynamicConfig(ctx),
+        },
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/laya/proxy" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const target = typeof body.path === "string" ? body.path : "/health";
+      if (target !== "/health" && target !== "/v1/systemone") {
+        return json({ code: "INVALID_PATH", error: "O proxy do Laya aceita apenas /health e /v1/systemone." }, 400, headers);
+      }
+      if (!ctx.config.laya.url) return json({ code: "NOT_CONFIGURED", error: "Laya é interno e não está configurado." }, 409, headers);
+      try {
+        const base = ctx.config.laya.url.replace(/\/+$/, "");
+        const response = await fetch(`${base}${target}`, {
+          method: target === "/health" ? "GET" : "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(ctx.config.laya.apiKey ? { authorization: `Bearer ${ctx.config.laya.apiKey}` } : {}),
+          },
+          body: target === "/health" ? undefined : JSON.stringify(body.payload ?? {}),
+          signal: AbortSignal.timeout(10_000),
+        });
+        const text = await response.text();
+        return new Response(text, {
+          status: response.status,
+          headers: { ...headers, "content-type": response.headers.get("content-type") ?? "application/json" },
+        });
+      } catch (error) {
+        return json({ code: "LAYA_PROXY_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
+    if (pathname === "/api/conversation" && method === "GET") {
+      return json({ messages: ctx.store.listConversationMessages() }, 200, headers);
+    }
+
+    if (pathname === "/api/conversation" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const user = typeof body.user === "string" ? body.user.trim().slice(0, 4_000) : "";
+      const assistant = typeof body.assistant === "string" ? body.assistant.trim().slice(0, 8_000) : "";
+      const mode = body.mode === "voice" ? "voice" : "text";
+      const intent = typeof body.intent === "string" ? body.intent.slice(0, 120) : "";
+      if (!user || !assistant) {
+        return json({ code: "EMPTY", error: "Mensagem vazia." }, 400, headers);
+      }
+      ctx.store.addConversationMessage({ role: "user", content: user, mode, intent });
+      ctx.store.addConversationMessage({ role: "assistant", content: assistant, mode, intent });
+      const consolidation = consolidateUtterance(user);
+      if (consolidation.changed) {
+        ctx.store.addConversationMessage({
+          role: "decision",
+          content: `Decisão consolidada: ${consolidation.final}`,
+          mode,
+          intent: "consolidacao",
+        });
+        ctx.store.addEvent(
+          "conversation",
+          "Fala consolidada",
+          `${consolidation.original.slice(0, 120)} -> ${consolidation.final}`,
+        );
+      }
+      broadcastLive(["conversation"]);
+      return json(
+        {
+          messages: ctx.store.listConversationMessages(),
+          consolidation: consolidation.changed ? consolidation : null,
+        },
+        201,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/brainstorms" && method === "GET") {
+      const requested = Number.parseInt(url.searchParams.get("workspaceId") ?? "", 10);
+      const workspaceId = Number.isInteger(requested)
+        ? requested
+        : ctx.workspaces.active()?.id;
+      const sessions = ctx.store
+        .listBrainstormSessions(workspaceId)
+        .map((session) => ({
+          ...session,
+          noteCount: ctx.store.listBrainstormNotes(session.id).length,
+          lastNote: ctx.store.listBrainstormNotes(session.id).at(-1)?.content ?? "",
+        }));
+      return json({ sessions }, 200, headers);
+    }
+
+    if (pathname === "/api/brainstorms" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const active = ctx.workspaces.active();
+      const workspaceId =
+        typeof body.workspaceId === "number" ? body.workspaceId : active?.id ?? 0;
+      const workspace = workspaceId ? ctx.workspaces.list().find((item) => item.id === workspaceId) : active;
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Workspace não encontrado." }, 400, headers);
+      const session = ctx.store.createBrainstormSession({
+        title:
+          typeof body.title === "string" && body.title.trim()
+            ? body.title.trim().slice(0, 120)
+            : `Brainstorm ${workspace.name}`,
+        workspaceId: workspace.id,
+        workspaceName: workspace.name,
+      });
+      ctx.store.addEvent("brainstorm", `Brainstorm iniciado: ${session.title}`, workspace.name);
+      broadcastLive(["brainstorm"], { workspaceId: workspace.id, sessionId: session.id });
+      return json({ session, sessions: ctx.store.listBrainstormSessions() }, 201, headers);
+    }
+
+    const brainstormNotesMatch = pathname.match(/^\/api\/brainstorms\/(\d+)\/notes$/);
+    if (brainstormNotesMatch && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const sessionId = Number.parseInt(brainstormNotesMatch[1]!, 10);
+      const session = ctx.store.getBrainstormSession(sessionId);
+      if (!session) return json({ code: "NOT_FOUND", error: "Brainstorm não encontrado." }, 404, headers);
+      const content = typeof body.content === "string" ? body.content.trim() : "";
+      if (!content) return json({ code: "EMPTY", error: "Anotação vazia." }, 400, headers);
+      ctx.store.addBrainstormNote(sessionId, content.slice(0, 5_000));
+      ctx.store.addEvent("brainstorm", `Anotação em ${session.title}`, content.slice(0, 180));
+      broadcastLive(["brainstorm"], { workspaceId: session.workspaceId, sessionId });
+      return json(brainstormSummary(ctx, sessionId), 200, headers);
+    }
+
+    const brainstormCloseMatch = pathname.match(/^\/api\/brainstorms\/(\d+)\/close$/);
+    if (brainstormCloseMatch && method === "POST") {
+      const sessionId = Number.parseInt(brainstormCloseMatch[1]!, 10);
+      const session = ctx.store.closeBrainstormSession(sessionId);
+      if (!session) return json({ code: "NOT_FOUND", error: "Brainstorm não encontrado." }, 404, headers);
+      broadcastLive(["brainstorm"], { workspaceId: session.workspaceId, sessionId });
+      return json({ session, sessions: ctx.store.listBrainstormSessions() }, 200, headers);
+    }
+
+    const brainstormMatch = pathname.match(/^\/api\/brainstorms\/(\d+)$/);
+    if (brainstormMatch && method === "GET") {
+      const detail = brainstormSummary(ctx, Number.parseInt(brainstormMatch[1]!, 10));
+      if (!detail) return json({ code: "NOT_FOUND", error: "Brainstorm não encontrado." }, 404, headers);
+      return json({ session: detail }, 200, headers);
+    }
+
+    if (pathname === "/api/openhands/configure" && method === "POST") {
+      const result = await ctx.openhands.configureLlm(activeProviders(ctx).llm);
+      return json(result, result.ok ? 200 : 502, headers);
+    }
+
+    if (pathname === "/api/openhands/conversation" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+      if (!prompt) return json({ code: "EMPTY", error: "Descreva a tarefa." }, 400, headers);
+      try {
+        const conversation = await ctx.openhands.createConversation(
+          prompt.slice(0, 8_000),
+          activeProviders(ctx).llm,
+        );
+        return json({ conversation }, 201, headers);
+      } catch (error) {
+        if (error instanceof OpenHandsError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "OPENHANDS_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
+    if (pathname === "/api/laya/test" && method === "POST") {
+      const health = await ctx.laya.health();
+      return json(health, health.ok ? 200 : 502, headers);
+    }
+
+    if (pathname === "/api/llm-schedule/prices" && method === "GET") {
+      const research = await researchPrices();
+      return json(
+        llmScheduleState(ctx, research.prices, research.source, research.note, research.fetchedAt),
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/llm-schedule" && method === "GET") {
+      return json(llmScheduleState(ctx), 200, headers);
+    }
+
+    if (pathname === "/api/llm-schedule/suggest" && (method === "GET" || method === "POST")) {
+      const research = await researchPrices();
+      return json(
+        llmScheduleState(ctx, research.prices, research.source, research.note, research.fetchedAt),
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/llm-schedule" && method === "PUT") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const raw = typeof body.json === "string" ? body.json : JSON.stringify(body.schedule ?? body);
+      const schedule = parseSchedule(raw);
+      if (!schedule) {
+        return json(
+          { code: "INVALID_SCHEDULE", error: "Programação inválida: use version 1, rules e defaultProvider." },
+          400,
+          headers,
+        );
+      }
+      const toSave = JSON.stringify({ ...schedule, updatedAt: new Date().toISOString() });
+      try {
+        ctx.settings.save({ LLM_SCHEDULE_JSON: toSave });
+      } catch (error) {
+        return json({ code: "INVALID_SCHEDULE", error: (error as Error).message }, 400, headers);
+      }
+      applyConfiguration(ctx);
+      broadcastLive(["config", "state"]);
+      ctx.store.addEvent("config", "Programação de LLMs atualizada", `${schedule.rules.length} faixa(s).`);
+      return json(llmScheduleState(ctx), 200, headers);
+    }
+
+    if (pathname === "/api/llm-schedule" && method === "DELETE") {
+      ctx.settings.save({ LLM_SCHEDULE_JSON: "" });
+      applyConfiguration(ctx);
+      broadcastLive(["config", "state"]);
+      ctx.store.addEvent("config", "Programação de LLMs desativada", "O LLM ativo volta a valer em qualquer horário.");
+      return json(llmScheduleState(ctx), 200, headers);
+    }
+
+    if (pathname === "/api/config" && method === "GET") {
+      return json(thetaView(ctx), 200, headers);
+    }
+
+    if (pathname === "/api/config" && method === "PUT") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const values =
+        body.values && typeof body.values === "object" && !Array.isArray(body.values)
+          ? (body.values as Record<string, unknown>)
+          : {};
+      let changed: string[];
+      try {
+        changed = ctx.settings.save(values);
+      } catch (error) {
+        return json({ code: "INVALID_CONFIG", error: (error as Error).message }, 400, headers);
+      }
+      if (typeof values.FRED_OPENHANDS_URL === "string" && values.FRED_OPENHANDS_URL.trim()) {
+        ctx.store.setSetting("provider.runtime", "openhands");
+      }
+      applyConfiguration(ctx);
+      broadcastLive(["config", "state"]);
+      return json(
+        {
+          ...thetaView(ctx),
+          changed,
+          active: activeProviders(ctx),
+          catalog: catalogForClient(ctx.catalog),
+        },
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/teintinu/test" && method === "POST") {
+      const target = ctx.config.teintinu.url.replace(/\/$/, "");
+      if (!target) return json({ ok: false, detail: "URL do teintinu-net não configurada." }, 400, headers);
+      try {
+        const health = await fetch(`${target}/health`, { signal: AbortSignal.timeout(8_000) });
+        let auth = "sem token";
+        if (ctx.config.teintinu.token) {
+          const projects = await fetch(`${target}/api/projects`, {
+            headers: { authorization: `Bearer ${ctx.config.teintinu.token}`, accept: "application/json" },
+            signal: AbortSignal.timeout(8_000),
+          });
+          auth = projects.ok ? "token aceito" : `token recusado (HTTP ${projects.status})`;
+        }
+        return json(
+          {
+            ok: health.ok,
+            detail: `Health ${health.status}; ${auth}.`,
+          },
+          200,
+          headers,
+        );
+      } catch (error) {
+        return json({ ok: false, detail: (error as Error).message }, 502, headers);
+      }
+    }
+
+    if (pathname === "/api/attachments" && method === "GET") {
+      return json({ attachments: ctx.attachments.list(url.searchParams.get("phase") ?? undefined) }, 200, headers);
+    }
+
+    if (pathname === "/api/attachments" && method === "POST") {
+      try {
+        const form = await request.formData();
+        const file = form.get("file");
+        if (!(file instanceof File)) {
+          return json({ code: "NO_FILE", error: "Envie um campo file." }, 400, headers);
+        }
+        const phase = String(form.get("phase") ?? "brainstorm");
+        const attachment = await ctx.attachments.save(file, phase);
+        return json({ attachment, attachments: ctx.attachments.list() }, 201, headers);
+      } catch (error) {
+        return json({ code: "UPLOAD_FAILED", error: (error as Error).message }, 400, headers);
+      }
+    }
+
+    const attachmentContentMatch = pathname.match(/^\/api\/attachments\/(\d+)\/content$/);
+    if (attachmentContentMatch && method === "GET") {
+      const id = Number.parseInt(attachmentContentMatch[1]!, 10);
+      const content = ctx.attachments.content(id);
+      if (!content) return json({ code: "NOT_FOUND", error: "Anexo não encontrado." }, 404, headers);
+      const safe = content.record.name.replace(/["\\\r\n]/g, "_");
+      const inline = /^(image|video)\//i.test(content.record.mime);
+      return new Response(content.file, {
+        headers: {
+          ...securityHeaders(ctx.config),
+          "content-type": content.record.mime || "application/octet-stream",
+          "content-disposition": `${inline ? "inline" : "attachment"}; filename="${safe}"`,
+          "cache-control": "private, max-age=300",
+        },
+      });
+    }
+
+    const attachmentMatch = pathname.match(/^\/api\/attachments\/(\d+)$/);
+    if (attachmentMatch && method === "DELETE") {
+      const id = Number.parseInt(attachmentMatch[1]!, 10);
+      const removed = ctx.attachments.remove(id);
+      return json({ removed }, removed ? 200 : 404, headers);
+    }
+
+    if (pathname === "/api/prototypes" && method === "GET") {
+      return json({ prototypes: ctx.prototypes.list() }, 200, headers);
+    }
+
+    if (pathname === "/api/prototypes/generate" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 4_000).trim() : "";
+      const attachmentIds = Array.isArray(body.attachmentIds)
+        ? body.attachmentIds
+            .map((id) => (typeof id === "number" ? id : Number.parseInt(String(id), 10)))
+            .filter((id) => Number.isInteger(id) && id > 0)
+        : [];
+      if (!prompt && attachmentIds.length === 0) {
+        return json(
+          { code: "EMPTY_BRIEFING", error: "Descreva o protótipo ou envie ao menos um anexo." },
+          400,
+          headers,
+        );
+      }
+      const context = ctx.attachments.buildContext(attachmentIds);
+      const active = activeProviders(ctx);
+      let llm = findProvider(ctx.catalog.llm, active.llm);
+      if (context.images.length > 0 && !llm?.descriptor.vision) {
+        llm =
+          ctx.catalog.llm.find(
+            (candidate) => candidate.descriptor.available && candidate.descriptor.vision,
+          ) ?? llm;
+      }
+      const title =
+        prompt.replace(/\s+/g, " ").slice(0, 70) ||
+        `Protótipo com ${attachmentIds.length} anexo(s)`;
+      let html: string | null = null;
+      let source = "local";
+      let note = "";
+      if (llm?.descriptor.available) {
+        try {
+          const raw = await llm.complete({
+            system:
+              "Você é um designer de produto sênior. Gere um protótipo HTML autocontido, responsivo, em português do Brasil, com tema escuro e acento verde. Sem recursos externos, sem imagens remotas, sem fetch, sem localStorage. Use dados fictícios. Devolva somente o documento HTML completo, começando em <!doctype html>.",
+            messages: [
+              {
+                role: "user",
+                content: buildPrototypePrompt(
+                  context,
+                  prompt || "Criar um protótipo a partir dos anexos.",
+                  context.videos.map((video) => video.name),
+                ),
+              },
+            ],
+            images: context.images,
+          });
+          html = extractHtml(raw);
+          if (html) {
+            source = "llm";
+            note = `Protótipo gerado com ${llm.descriptor.label}.`;
+          } else {
+            note = `O provedor ${llm.descriptor.label} não devolveu HTML válido; usei o protótipo local.`;
+          }
+        } catch (error) {
+          note = `Falha no provedor ${llm.descriptor.label}: ${(error as Error).message}. Usei o protótipo local.`;
+        }
+      } else {
+        note = "Nenhum LLM disponível; usei o protótipo local a partir do briefing.";
+      }
+      if (!html) {
+        html = localPrototypeHtml({ prompt, context, title, source: "local" });
+        source = "local";
+      }
+      const prototype = ctx.prototypes.save({
+        title,
+        prompt,
+        source,
+        attachmentIds,
+        html,
+      });
+      return json({ prototype, note }, 201, headers);
+    }
+
+    const prototypeContentMatch = pathname.match(/^\/api\/prototypes\/(\d+)\/content$/);
+    if (prototypeContentMatch && method === "GET") {
+      const id = Number.parseInt(prototypeContentMatch[1]!, 10);
+      const content = ctx.prototypes.content(id);
+      if (!content) return json({ code: "NOT_FOUND", error: "Protótipo não encontrado." }, 404, headers);
+      return new Response(content.html, {
+        headers: {
+          ...securityHeaders(ctx.config),
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "content-security-policy":
+            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+        },
+      });
+    }
+
+    const prototypeMatch = pathname.match(/^\/api\/prototypes\/(\d+)$/);
+    if (prototypeMatch && method === "DELETE") {
+      const id = Number.parseInt(prototypeMatch[1]!, 10);
+      const removed = ctx.prototypes.remove(id);
+      return json({ removed }, removed ? 200 : 404, headers);
+    }
+
+    if (pathname === "/api/voice/config" && method === "GET") {
+      const active = activeProviders(ctx);
+      return json(voiceRuntimeConfig(ctx.config, active.llm), 200, headers);
+    }
+
+    if (pathname === "/api/voice/stt" && method === "POST") {
+      try {
+        const form = await request.formData();
+        const audio = form.get("audio");
+        if (!(audio instanceof File) && !(audio instanceof Blob)) {
+          return json({ code: "NO_AUDIO", error: "Envie o áudio no campo audio." }, 400, headers);
+        }
+        if (audio.size > 20 * 1024 * 1024) {
+          return json({ code: "TOO_LARGE", error: "Áudio acima de 20 MB." }, 413, headers);
+        }
+        const provider = String(form.get("provider") ?? "").trim() || ctx.config.sttProvider;
+        let payload = audio as Blob;
+        const isWav =
+          (audio.type || "").includes("wav") ||
+          (typeof File !== "undefined" && audio instanceof File && audio.name.endsWith(".wav"));
+        if (isWav) {
+          const raw = Buffer.from(await audio.arrayBuffer());
+          const trimmed = trimWavSilence(raw);
+          if (trimmed !== raw) payload = new File([trimmed], "fala.wav", { type: "audio/wav" });
+        }
+        const transcription = await transcribe(ctx.config, provider, payload, "pt");
+        return json(transcription, 200, headers);
+      } catch (error) {
+        if (error instanceof VoiceProviderError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "STT_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
+    if (pathname === "/api/voice/tts" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const text = typeof body.text === "string" ? body.text : "";
+      const provider = typeof body.provider === "string" ? body.provider : "";
+      try {
+        const speech = await synthesize(ctx.config, provider || ctx.config.ttsProvider, text);
+        return new Response(speech.audio, {
+          headers: {
+            ...securityHeaders(ctx.config),
+            "content-type": speech.mime,
+            "cache-control": "no-store",
+            "x-fred-tts-provider": speech.provider,
+          },
+        });
+      } catch (error) {
+        if (error instanceof VoiceProviderError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "TTS_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
+    if (pathname === "/api/providers" && method === "GET") {
+      return json({ active: activeProviders(ctx), catalog: catalogForClient(ctx.catalog) }, 200, headers);
+    }
+
+    if (pathname === "/api/providers" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const capability = body.capability as Capability;
+      const id = typeof body.id === "string" ? body.id : "";
+      const list = (ctx.catalog as unknown as Record<string, Array<{ descriptor: { id: string } }>>)[capability];
+      if (!list || !list.some((provider) => provider.descriptor.id === id)) {
+        return json({ code: "UNKNOWN_PROVIDER", error: "Provedor inválido para a capacidade." }, 400, headers);
+      }
+      ctx.store.setSetting(`provider.${capability}`, id);
+      ctx.store.addEvent("provider", `Provedor de ${capability} alterado`, `Agora: ${id}.`);
+      broadcastLive(["config", "state"]);
+      return json({ active: activeProviders(ctx), catalog: catalogForClient(ctx.catalog) }, 200, headers);
+    }
+
+    if (pathname === "/api/integrations/test" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const capability = body.capability as Capability;
+      const id = typeof body.id === "string" ? body.id : "";
+      const outcome = await testIntegration(ctx, capability, id);
+      return json(outcome, outcome.ok ? 200 : 502, headers);
+    }
+
+    if (pathname === "/api/diff" && method === "GET") {
+      return json(loadDiff(ctx.workspaces.activeRoot()), 200, headers);
+    }
+
+    if (pathname === "/api/metrics" && method === "GET") {
+      return json({ metrics: listMetrics() }, 200, headers);
+    }
+
+    if (pathname === "/api/command" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const text = typeof body.text === "string" ? body.text.slice(0, 2_000) : "";
+      if (!text.trim()) return json({ code: "EMPTY", error: "Comando vazio." }, 400, headers);
+      const attachmentIds = Array.isArray(body.attachmentIds)
+        ? body.attachmentIds
+            .map((id) => (typeof id === "number" ? id : Number.parseInt(String(id), 10)))
+            .filter((id) => Number.isInteger(id) && id > 0)
+        : [];
+      const attachmentContext = ctx.attachments.buildContext(attachmentIds);
+      const active = activeProviders(ctx);
+      let llm = findProvider(ctx.catalog.llm, active.llm);
+      if (attachmentContext.images.length > 0 && !llm?.descriptor.vision) {
+        llm =
+          ctx.catalog.llm.find(
+            (candidate) => candidate.descriptor.available && candidate.descriptor.vision,
+          ) ?? llm;
+      }
+      const activeWorkspace = ctx.workspaces.active();
+      const commandDeps = {
+        store: ctx.store,
+        llm: llm?.descriptor.available ? llm : findProvider(ctx.catalog.llm, "offline"),
+        workspaceRoot: ctx.workspaces.activeRoot(),
+        workspace: activeWorkspace
+          ? {
+              name: activeWorkspace.name,
+              branch: activeWorkspace.branch,
+              rootUrl: activeWorkspace.rootUrl,
+            }
+          : undefined,
+        attachments: attachmentContext,
+      };
+      const annotationOutcome = await handleAnnotation(ctx, text);
+      if (annotationOutcome) return json(annotationOutcome, 200, headers);
+      const openHandsMatch = text.match(
+        /^(?:mande|envie|delegue|passe|implemente)\s+(?:para\s+|no\s+|ao\s+)?(?:o\s+)?openhands\s*[:\-]?\s*([\s\S]+)$/i,
+      );
+      if (openHandsMatch?.[1]?.trim()) {
+        try {
+          const conversation = await ctx.openhands.createConversation(
+            openHandsMatch[1].trim(),
+            activeProviders(ctx).llm,
+          );
+          return json(
+            {
+              intent: "openhands.task",
+              reply: `Tarefa enviada ao OpenHands. Conversa ${conversation.id}: ${conversation.url}`,
+              speech: "Tarefa enviada ao OpenHands.",
+              actions: [{ type: "open_url", value: conversation.url }],
+              source: "openhands",
+            },
+            200,
+            headers,
+          );
+        } catch (error) {
+          return json(
+            {
+              intent: "openhands.error",
+              reply: `Não consegui criar a conversa no OpenHands: ${(error as Error).message}`,
+              speech: "Falha ao enviar para o OpenHands.",
+              actions: [],
+              source: "openhands",
+            },
+            200,
+            headers,
+          );
+        }
+      }
+      const workspaceOutcome = await handleWorkspaceCommand(ctx, text);
+      let outcome: CommandResult;
+      if (workspaceOutcome) {
+        outcome = workspaceOutcome;
+      } else {
+        const known = /\b(diff|kanban|grafico|graficos|prototipo|prototipos|workspace|ajuste|ajustes|configurador|instalar|modo|priorizar|prioridade|promover|versao|ajuda|help)\b/.test(
+          normalizeCommand(text),
+        );
+        const earlyLabel =
+          ctx.laya.enabled && text.length <= 140 && !known
+            ? await ctx.laya.classifyIntent(text)
+            : null;
+        if (earlyLabel && earlyLabel !== "chat" && LAYA_INTENTS[earlyLabel]) {
+          const phrase = LAYA_INTENTS[earlyLabel]!;
+          const routed =
+            earlyLabel === "workspace"
+              ? await handleWorkspaceCommand(ctx, phrase)
+              : await handleCommand(phrase, commandDeps);
+          outcome =
+            !routed || routed.intent === "llm.fallback"
+              ? await handleCommand(text, commandDeps)
+              : { ...routed, intent: `laya.${routed.intent}`, source: "laya" };
+        } else {
+          outcome = await handleCommand(text, commandDeps);
+          if (outcome.intent === "llm.fallback" && ctx.laya.enabled) {
+            const label = await ctx.laya.classifyIntent(text);
+            const phrase = label ? LAYA_INTENTS[label] : undefined;
+            if (label && label !== "chat" && phrase) {
+              const retry =
+                label === "workspace"
+                  ? await handleWorkspaceCommand(ctx, phrase)
+                  : await handleCommand(phrase, commandDeps);
+              if (retry && retry.intent !== "llm.fallback") {
+                outcome = { ...retry, intent: `laya.${retry.intent}`, source: "laya" };
+              }
+            }
+          }
+        }
+      }
+      if (!["help", "greeting", "empty"].includes(outcome.intent)) {
+        ctx.store.addEvent(
+          "voice",
+          `Comando: ${outcome.intent}`,
+          text.slice(0, 160),
+        );
+      }
+      return json(outcome, 200, headers);
+    }
+
+    const priorityMatch = pathname.match(/^\/api\/features\/(\d+)\/priority$/);
+    if (priorityMatch && method === "POST") {
+      const id = Number.parseInt(priorityMatch[1]!, 10);
+      const feature = ctx.store.moveFeatureToTop(id);
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      broadcastLive(["kanban", "features"]);
+      return json({ feature, features: ctx.store.listFeatures() }, 200, headers);
+    }
+
+    if (pathname === "/api/versions" && method === "GET") {
+      return json({ versions: ctx.store.listVersions() }, 200, headers);
+    }
+
+    if (pathname === "/api/deploy/promote" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const tag = typeof body.tag === "string" ? body.tag.trim() : "";
+      const env = body.env === "beta" || body.env === "producao" ? body.env : null;
+      if (!/^v?\d+\.\d+\.\d+(?:-[0-9a-z.]+)?$/i.test(tag) || !env) {
+        return json({ code: "INVALID_PROMOTION", error: "Informe tag semântica e ambiente beta ou producao." }, 400, headers);
+      }
+      const version = ctx.store.promoteVersion(tag, env);
+      return json(
+        {
+          version,
+          approvalRequired: true,
+          message:
+            "Promoção registrada. O deploy em beta/produção é manual e exige aprovação explícita do PO; nenhum rollout foi iniciado.",
+        },
+        202,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/events" && method === "GET") {
+      const limit = Math.min(Number.parseInt(url.searchParams.get("limit") ?? "30", 10) || 30, 200);
+      return json({ events: ctx.store.listEvents(limit) }, 200, headers);
+    }
+
+    if (pathname === "/api/openhands/status" && method === "GET") {
+      const runtime = findProvider(ctx.catalog.runtime, "openhands");
+      if (!runtime) return json({ configured: false, ok: false, detail: "Provedor não encontrado." }, 404, headers);
+      const status = await runtime.status();
+      return json(
+        { configured: Boolean(ctx.config.openhandsUrl), url: ctx.config.openhandsUrl, ...status },
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/voice/session" && method === "POST") {
+      const active = activeProviders(ctx);
+      const voice = findProvider(ctx.catalog.voice, active.voice) as VoiceProvider | null;
+      if (!voice) return json({ code: "NO_VOICE", error: "Provedor de voz indisponível." }, 500, headers);
+      try {
+        const session = await voice.createSession();
+        return json(session, 200, headers);
+      } catch (error) {
+        const fallback = await findProvider(ctx.catalog.voice, "browser")!.createSession();
+        return json(
+          {
+            ...fallback,
+            note: `Falha no provedor ${active.voice}: ${(error as Error).message}. Voltando ao navegador.`,
+          },
+          200,
+          headers,
+        );
+      }
+    }
+
+    if (pathname.startsWith("/api/")) {
+      return json({ code: "NOT_FOUND", error: "Rota não encontrada." }, 404, headers);
+    }
+
+    return serveStatic(ctx, pathname);
+  };
+}
+
+async function probe(url: string, path = "/health"): Promise<boolean> {
+  try {
+    const response = await fetch(`${url.replace(/\/+$/, "")}${path}`, {
+      signal: AbortSignal.timeout(1_500),
+      headers: { accept: "application/json" },
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function discoverOpenHands(ctx: AppContext): Promise<void> {
+  if (ctx.config.openhandsUrl) return;
+  const candidates = [
+    "http://openhands:3000",
+    "http://openhands-serve:3000",
+    "http://openhands.openhands.svc.cluster.local:3000",
+    "https://openhands.teintinu.com",
+  ];
+  for (const candidate of candidates) {
+    if (!(await probe(candidate))) continue;
+    try {
+      const ui = `${candidate.replace(/\/+$/, "")}/canvas`;
+      ctx.settings.save({ FRED_OPENHANDS_URL: ui });
+      applyConfiguration(ctx);
+      ctx.store.setSetting("provider.runtime", "openhands");
+      ctx.store.addEvent("config", "OpenHands configurado automaticamente", ui);
+      return;
+    } catch {
+      // segue para o próximo candidato
+    }
+  }
+}
+
+async function discoverLaya(ctx: AppContext): Promise<void> {
+  if (ctx.config.laya.url) return;
+  const candidates = ["http://laya-serve:8000", "http://laya:8000"];
+  for (const candidate of candidates) {
+    if (!(await probe(candidate))) continue;
+    try {
+      ctx.settings.save({ LAYA_URL: candidate });
+      applyConfiguration(ctx);
+      ctx.store.addEvent("config", "Laya configurado automaticamente", candidate);
+      return;
+    } catch {
+      // segue para o próximo candidato
+    }
+  }
+}
+
+export function startServer(baseConfig: AppConfig): {
+  server: ReturnType<typeof Bun.serve>;
+  store: Store;
+} {
+  const store = new Store(baseConfig.dataDir);
+  const settings = new SettingsService(store, baseConfig);
+  const config = settings.apply();
+  const catalog = buildCatalog(config);
+  const attachments = new AttachmentService(store, config);
+  const prototypes = new PrototypeService(store, config.dataDir);
+  const workspaces = new WorkspaceService(store, config);
+  const laya = new LayaService(config);
+  const openhands = new OpenHandsService(config);
+  const ctx: AppContext = {
+    config,
+    baseConfig,
+    settings,
+    store,
+    catalog,
+    attachments,
+    prototypes,
+    workspaces,
+    laya,
+    openhands,
+    throttle: new LoginThrottle(),
+  };
+  const handler = createApp(ctx);
+
+  const server = Bun.serve({
+    hostname: baseConfig.host,
+    port: baseConfig.port,
+    fetch: (request, serverRef) => handler(request, serverRef),
+    error(error) {
+      console.error("[fred] erro não tratado:", error);
+      return json({ code: "INTERNAL", error: "Erro interno." }, 500);
+    },
+  });
+
+  if (config.openhandsUrl) {
+    store.setSetting("provider.runtime", "openhands");
+    void openhands.configureLlm(activeProviders(ctx).llm);
+  }
+  if (config.env === "production") {
+    void discoverOpenHands(ctx);
+    void discoverLaya(ctx);
+  }
+
+  return { server, store };
+}
+
+if (import.meta.main) {
+  const config = loadConfig();
+  const { server, store } = startServer(config);
+  console.log(`[fred] ${config.version} em http://${server.hostname}:${server.port} (${config.env})`);
+  console.log(`[fred] dados em ${config.dataDir}`);
+  console.log(`[fred] openhands: ${config.openhandsUrl || "não configurado"}`);
+
+  const shutdown = () => {
+    console.log("[fred] encerrando...");
+    server.stop(true);
+    try {
+      store.close();
+    } catch {
+      // banco já fechado
+    }
+    process.exit(0);
+  };
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+}
+
+
+const liveClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
+
+function broadcastLive(areas: string[], detail: Record<string, unknown> = {}): void {
+  if (liveClients.size === 0) return;
+  const payload = `event: state\ndata: ${JSON.stringify({
+    type: "state",
+    areas,
+    at: new Date().toISOString(),
+    ...detail,
+  })}\n\n`;
+  const bytes = new TextEncoder().encode(payload);
+  for (const controller of [...liveClients]) {
+    try {
+      controller.enqueue(bytes);
+    } catch {
+      liveClients.delete(controller);
+    }
+  }
+}
+
+function liveStream(): Response {
+  const encoder = new TextEncoder();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let controllerRef: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controllerRef = controller;
+      liveClients.add(controller);
+      controller.enqueue(encoder.encode(": connected\n\n"));
+      timer = setInterval(() => {
+        try {
+          controller.enqueue(encoder.encode(": ping\n\n"));
+        } catch {
+          if (controllerRef) liveClients.delete(controllerRef);
+          if (timer) clearInterval(timer);
+        }
+      }, 25_000);
+    },
+    cancel() {
+      if (timer) clearInterval(timer);
+      if (controllerRef) liveClients.delete(controllerRef);
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
+      connection: "keep-alive",
+      "x-accel-buffering": "no",
+    },
+  });
+}
+
+const notificationClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
+
+function broadcastTask(task: { id: number; title: string; status: TaskStatus }): void {
+  if (task.status !== "done" && task.status !== "blocked") return;
+  const payload = `event: task\ndata: ${JSON.stringify({
+    type: "task",
+    id: task.id,
+    title: task.title,
+    status: task.status,
+  })}\n\n`;
+  const bytes = new TextEncoder().encode(payload);
+  for (const controller of [...notificationClients]) {
+    try {
+      controller.enqueue(bytes);
+    } catch {
+      notificationClients.delete(controller);
+    }
+  }
+}
+
+function notificationStream(): Response {
+  const encoder = new TextEncoder();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let controllerRef: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controllerRef = controller;
+      notificationClients.add(controller);
+      controller.enqueue(encoder.encode(": connected\n\n"));
+      timer = setInterval(() => {
+        try {
+          controller.enqueue(encoder.encode(": ping\n\n"));
+        } catch {
+          if (controllerRef) notificationClients.delete(controllerRef);
+          if (timer) clearInterval(timer);
+        }
+      }, 25_000);
+    },
+    cancel() {
+      if (timer) clearInterval(timer);
+      if (controllerRef) notificationClients.delete(controllerRef);
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
+      connection: "keep-alive",
+      "x-accel-buffering": "no",
+    },
+  });
+}
+
+function thetaView(ctx: AppContext): Record<string, unknown> {
+  return {
+    ...ctx.settings.publicView(),
+    active: activeProviders(ctx),
+    catalog: catalogForClient(ctx.catalog),
+    voice: voiceRuntimeConfig(ctx.config, activeProviders(ctx).llm),
+    cascade: cascadeCatalog(ctx.config),
+  };
+}

@@ -1,0 +1,102 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: laya
+  namespace: fred
+  labels:
+    app: laya
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: laya
+  template:
+    metadata:
+      labels:
+        app: laya
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: srv1550081.hstgr.cloud
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: laya
+          image: laya-serve:0.5.12
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: LAYA_HOST
+              value: 0.0.0.0
+            - name: LAYA_PORT
+              value: "8000"
+            - name: LAYA_DEVICE
+              value: cpu
+            - name: LAYA_PRELOAD
+              value: "1"
+            - name: LAYA_MODELS
+              value: multilingual
+            - name: LAYA_MAX_LOADED
+              value: "1"
+            - name: LAYA_THREADS
+              value: "2"
+            - name: LAYA_MAX_CONCURRENT
+              value: "4"
+            - name: HF_HOME
+              value: /data/hf
+            - name: HOME
+              value: /data
+            - name: OMP_NUM_THREADS
+              value: "2"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              cpu: "2"
+              memory: 6Gi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            failureThreshold: 4
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 6
+      volumes:
+        - name: data
+          hostPath:
+            path: /srv/fred/laya
+            type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: laya-serve
+  namespace: fred
+  labels:
+    app: laya
+spec:
+  selector:
+    app: laya
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

@@ -1,3 +1,15 @@
+/* ============================================================
+   RASCUNHO — MATERIAL LEGADO. SOMENTE LEITURA E SOMENTE SOB PEDIDO EXPLICITO DO PO.
+   Este arquivo nao e fonte de verdade do Fred. O conteudo abaixo foi
+   preservado como referencia historica do produto anterior (documentacao
+   em Markdown, gerada antes da especificacao V6.0).
+   Regras:
+     a) o agente nao le esta pasta por iniciativa propria;
+     b) nao editar, nao citar como contrato e nao copiar Markdown daqui;
+     c) a fonte de verdade atual esta em docs/ e AGENTS.md.
+   Origem: fred-ws/fred/SPECS.md (clone: github.com/teintinu/fred)
+   ============================================================ */
+
 # SPECS — Fred: arquitetura da sala de controle multi-projeto
 
 | Campo | Valor |

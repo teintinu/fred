@@ -1,0 +1,1083 @@
+import { Database } from "bun:sqlite";
+import { join } from "node:path";
+
+export type FeatureStage =
+  | "backlog"
+  | "brainstorm"
+  | "prototipacao"
+  | "arquitetura"
+  | "pronto-squad"
+  | "desenvolvimento"
+  | "homologacao"
+  | "producao";
+
+export type TaskStatus = "blocked" | "todo" | "progress" | "review" | "testing" | "done";
+
+export interface Feature {
+  id: number;
+  title: string;
+  summary: string;
+  stage: FeatureStage;
+  position: number;
+  repo: string;
+  flag: string;
+  updatedAt: string;
+}
+
+export interface Task {
+  id: number;
+  featureId: number;
+  workspaceId: number;
+  workspaceName: string;
+  title: string;
+  role: string;
+  repo: string;
+  status: TaskStatus;
+  prUrl: string;
+  worktree: string;
+  updatedAt: string;
+}
+
+export interface EventRecord {
+  id: number;
+  at: string;
+  kind: string;
+  title: string;
+  detail: string;
+}
+
+export interface VersionRecord {
+  id: number;
+  tag: string;
+  env: "alfa" | "beta" | "producao";
+  status: string;
+  createdAt: string;
+}
+
+export interface AttachmentRecord {
+  id: number;
+  name: string;
+  mime: string;
+  size: number;
+  phase: string;
+  path: string;
+  text: string;
+  createdAt: string;
+}
+
+export type WorkspaceStatus = "cloning" | "ready" | "error";
+
+export type BrainstormStatus = "active" | "closed";
+
+export type ConversationRole = "user" | "assistant" | "decision";
+
+export interface PendingSessionRecord {
+  id: number;
+  workspaceId: number;
+  currentTaskId: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ReviewSessionStatus = "active" | "ready" | "merged" | "cancelled";
+
+export interface ReviewSessionRecord {
+  id: number;
+  workspaceId: number;
+  taskId: number;
+  prUrl: string;
+  owner: string;
+  repo: string;
+  number: number;
+  title: string;
+  status: ReviewSessionStatus;
+  currentIndex: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReviewFileRecord {
+  id: number;
+  sessionId: number;
+  filename: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  patch: string;
+  summary: string;
+  approvedAt: string;
+}
+
+export interface ReviewNoteRecord {
+  id: number;
+  sessionId: number;
+  content: string;
+  createdAt: string;
+}
+
+export interface ConversationMessageRecord {
+  id: number;
+  role: ConversationRole;
+  content: string;
+  mode: string;
+  intent: string;
+  createdAt: string;
+}
+
+export interface BrainstormSessionRecord {
+  id: number;
+  title: string;
+  workspaceId: number;
+  workspaceName: string;
+  status: BrainstormStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BrainstormNoteRecord {
+  id: number;
+  sessionId: number;
+  content: string;
+  createdAt: string;
+}
+
+export interface WorkspaceRecord {
+  id: number;
+  name: string;
+  rootUrl: string;
+  branch: string;
+  path: string;
+  status: WorkspaceStatus;
+  error: string;
+  active: number;
+  createdAt: string;
+  lastSyncedAt: string;
+}
+
+export interface WorkspaceRepoRecord {
+  id: number;
+  workspaceId: number;
+  name: string;
+  url: string;
+  path: string;
+  branch: string;
+  createdAt: string;
+}
+
+export interface GeneratedPrototypeRecord {
+  id: number;
+  title: string;
+  prompt: string;
+  source: string;
+  attachmentIds: string;
+  path: string;
+  createdAt: string;
+}
+
+export interface Snapshot {
+  features: Feature[];
+  tasks: Task[];
+  events: EventRecord[];
+  versions: VersionRecord[];
+}
+
+export class Store {
+  readonly db: Database;
+
+  constructor(dataDir: string) {
+    this.db = new Database(join(dataDir, "fred.db"), { create: true });
+    this.db.exec("PRAGMA busy_timeout = 4000;");
+    this.db.exec("PRAGMA journal_mode = WAL;");
+    this.db.exec("PRAGMA synchronous = NORMAL;");
+    this.migrate();
+  }
+
+  private migrate(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS features (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        stage TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        repo TEXT NOT NULL,
+        flag TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        feature_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        role TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        status TEXT NOT NULL,
+        pr_url TEXT NOT NULL,
+        worktree TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        detail TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS versions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tag TEXT NOT NULL,
+        env TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS attachments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        phase TEXT NOT NULL,
+        path TEXT NOT NULL,
+        text TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS workspaces (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        root_url TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        path TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT NOT NULL DEFAULT '',
+        active INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        last_synced_at TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS pending_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workspace_id INTEGER NOT NULL UNIQUE,
+        current_task_id INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS review_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workspace_id INTEGER NOT NULL,
+        task_id INTEGER NOT NULL,
+        pr_url TEXT NOT NULL,
+        owner TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        current_index INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS review_files (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        filename TEXT NOT NULL,
+        status TEXT NOT NULL,
+        additions INTEGER NOT NULL DEFAULT 0,
+        deletions INTEGER NOT NULL DEFAULT 0,
+        patch TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        approved_at TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS review_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS conversation_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        mode TEXT NOT NULL DEFAULT 'text',
+        intent TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS brainstorm_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        workspace_id INTEGER NOT NULL DEFAULT 0,
+        workspace_name TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS brainstorm_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS workspace_repos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workspace_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        path TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS generated_prototypes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        source TEXT NOT NULL,
+        attachment_ids TEXT NOT NULL,
+        path TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_features_position ON features(position);
+      CREATE INDEX IF NOT EXISTS idx_tasks_feature ON tasks(feature_id);
+    `);
+    const taskColumns = this.db
+      .query<{ name: string }, []>("PRAGMA table_info(tasks)")
+      .all()
+      .map((column) => column.name);
+    if (!taskColumns.includes("workspace_id")) {
+      this.db.exec("ALTER TABLE tasks ADD COLUMN workspace_id INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!taskColumns.includes("workspace_name")) {
+      this.db.exec("ALTER TABLE tasks ADD COLUMN workspace_name TEXT NOT NULL DEFAULT '';");
+    }
+  }
+
+  snapshot(workspaceId?: number): Snapshot {
+    return {
+      features: this.listFeatures(),
+      tasks: this.listTasks(workspaceId),
+      events: this.listEvents(30),
+      versions: this.listVersions(),
+    };
+  }
+
+  createFeature(input: {
+    title: string;
+    summary?: string;
+    stage?: FeatureStage;
+    repo?: string;
+    flag?: string;
+  }): Feature {
+    const now = new Date().toISOString();
+    const row = this.db
+      .query<{ next: number }, []>("SELECT COALESCE(MAX(position), 0) + 1 AS next FROM features")
+      .get();
+    const position = row?.next ?? 1;
+    const result = this.db
+      .query(
+        `INSERT INTO features (title, summary, stage, position, repo, flag, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.title,
+        input.summary ?? "",
+        input.stage ?? "backlog",
+        position,
+        input.repo ?? "",
+        input.flag ?? "",
+        now,
+      );
+    return this.getFeature(Number(result.lastInsertRowid))!;
+  }
+
+  listFeatures(): Feature[] {
+    return this.db
+      .query<Feature, []>(
+        `SELECT id, title, summary, stage, position, repo, flag, updated_at AS updatedAt
+         FROM features ORDER BY position ASC, id ASC`,
+      )
+      .all();
+  }
+
+  getFeature(id: number): Feature | null {
+    return (
+      this.db
+        .query<Feature, [number]>(
+          `SELECT id, title, summary, stage, position, repo, flag, updated_at AS updatedAt
+           FROM features WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  findFeatureByText(text: string): Feature | null {
+    const needle = text.trim().toLowerCase();
+    if (!needle) return null;
+    const features = this.listFeatures();
+    return (
+      features.find((feature) => feature.title.toLowerCase() === needle) ??
+      features.find((feature) => feature.title.toLowerCase().includes(needle)) ??
+      features.find((feature) => needle.includes(feature.title.toLowerCase())) ??
+      null
+    );
+  }
+
+  moveFeatureToTop(id: number): Feature | null {
+    const feature = this.getFeature(id);
+    if (!feature) return null;
+    const now = new Date().toISOString();
+    const tx = this.db.transaction(() => {
+      this.db
+        .query("UPDATE features SET position = position + 1, updated_at = ? WHERE position < ?")
+        .run(now, feature.position);
+      this.db.query("UPDATE features SET position = 1, updated_at = ? WHERE id = ?").run(now, id);
+    });
+    tx();
+    this.addEvent(
+      "kanban",
+      `Feature priorizada: ${feature.title}`,
+      "Movida para o topo da fila; o Agente Gerente reescala os workers.",
+    );
+    return this.getFeature(id);
+  }
+
+  setFeatureStage(id: number, stage: FeatureStage): Feature | null {
+    const feature = this.getFeature(id);
+    if (!feature) return null;
+    this.db
+      .query("UPDATE features SET stage = ?, updated_at = ? WHERE id = ?")
+      .run(stage, new Date().toISOString(), id);
+    return this.getFeature(id);
+  }
+
+  createTask(input: {
+    title: string;
+    featureId?: number;
+    workspaceId?: number;
+    workspaceName?: string;
+    role?: string;
+    repo?: string;
+    prUrl?: string;
+    status?: TaskStatus;
+  }): Task {
+    const status = input.status ?? "todo";
+    const result = this.db
+      .query(
+        `INSERT INTO tasks (feature_id, workspace_id, workspace_name, title, role, repo, status, pr_url, worktree, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)`,
+      )
+      .run(
+        input.featureId ?? 0,
+        input.workspaceId ?? 0,
+        input.workspaceName ?? "",
+        input.title,
+        input.role ?? "agent",
+        input.repo ?? "",
+        status,
+        input.prUrl ?? "",
+        new Date().toISOString(),
+      );
+    return this.getTask(Number(result.lastInsertRowid))!;
+  }
+
+  getTask(id: number): Task | null {
+    return (
+      this.db
+        .query<Task, [number]>(
+          `SELECT id, feature_id AS featureId, workspace_id AS workspaceId,
+                  workspace_name AS workspaceName, title, role, repo, status,
+                  pr_url AS prUrl, worktree, updated_at AS updatedAt
+           FROM tasks WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  deleteTask(id: number): boolean {
+    const result = this.db.query("DELETE FROM tasks WHERE id = ?").run(id);
+    return result.changes > 0;
+  }
+
+  updateTaskStatus(id: number, status: TaskStatus): Task | null {
+    this.db
+      .query("UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?")
+      .run(status, new Date().toISOString(), id);
+    return this.getTask(id);
+  }
+
+  listTasks(workspaceId?: number): Task[] {
+    if (workspaceId === undefined) {
+      return this.db
+        .query<Task, []>(
+          `SELECT id, feature_id AS featureId, workspace_id AS workspaceId,
+                  workspace_name AS workspaceName, title, role, repo, status,
+                  pr_url AS prUrl, worktree, updated_at AS updatedAt
+           FROM tasks ORDER BY id ASC`,
+        )
+        .all();
+    }
+    return this.db
+      .query<Task, [number]>(
+        `SELECT id, feature_id AS featureId, workspace_id AS workspaceId,
+                workspace_name AS workspaceName, title, role, repo, status,
+                pr_url AS prUrl, worktree, updated_at AS updatedAt
+         FROM tasks WHERE workspace_id = ? ORDER BY id ASC`,
+      )
+      .all(workspaceId);
+  }
+
+  listEvents(limit = 30): EventRecord[] {
+    return this.db
+      .query<EventRecord, [number]>(
+        "SELECT id, at, kind, title, detail FROM events ORDER BY id DESC LIMIT ?",
+      )
+      .all(limit);
+  }
+
+  addEvent(kind: string, title: string, detail: string): EventRecord {
+    const at = new Date().toISOString();
+    const result = this.db
+      .query("INSERT INTO events (at, kind, title, detail) VALUES (?, ?, ?, ?)")
+      .run(at, kind, title, detail);
+    return { id: Number(result.lastInsertRowid), at, kind, title, detail };
+  }
+
+  listVersions(): VersionRecord[] {
+    return this.db
+      .query<VersionRecord, []>(
+        `SELECT id, tag, env, status, created_at AS createdAt
+         FROM versions ORDER BY created_at DESC`,
+      )
+      .all();
+  }
+
+  promoteVersion(tag: string, env: "beta" | "producao"): VersionRecord | null {
+    const existing = this.db
+      .query<VersionRecord, [string, string]>(
+        `SELECT id, tag, env, status, created_at AS createdAt FROM versions WHERE tag = ? AND env = ?`,
+      )
+      .get(tag, env);
+    if (existing) return existing;
+    const now = new Date().toISOString();
+    const status = env === "producao" ? "aguardando aprovação do PO" : "aguardando aprovação do PO";
+    const result = this.db
+      .query("INSERT INTO versions (tag, env, status, created_at) VALUES (?, ?, ?, ?)")
+      .run(tag, env, status, now);
+    this.addEvent(
+      "deploy",
+      `Promoção solicitada: ${tag} para ${env}`,
+      "Artefato imutável reservado; deploy manual aguarda aprovação explícita do PO.",
+    );
+    return {
+      id: Number(result.lastInsertRowid),
+      tag,
+      env,
+      status,
+      createdAt: now,
+    };
+  }
+
+  addAttachment(input: Omit<AttachmentRecord, "id" | "createdAt">): AttachmentRecord {
+    const createdAt = new Date().toISOString();
+    const result = this.db
+      .query(
+        `INSERT INTO attachments (name, mime, size, phase, path, text, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(input.name, input.mime, input.size, input.phase, input.path, input.text, createdAt);
+    return { ...input, id: Number(result.lastInsertRowid), createdAt };
+  }
+
+  listAttachments(phase?: string): AttachmentRecord[] {
+    const sql = `SELECT id, name, mime, size, phase, path, text, created_at AS createdAt
+                 FROM attachments ${phase ? "WHERE phase = ?" : ""} ORDER BY id DESC`;
+    return phase
+      ? this.db.query<AttachmentRecord, [string]>(sql).all(phase)
+      : this.db.query<AttachmentRecord, []>(sql).all();
+  }
+
+  getAttachment(id: number): AttachmentRecord | null {
+    return (
+      this.db
+        .query<AttachmentRecord, [number]>(
+          `SELECT id, name, mime, size, phase, path, text, created_at AS createdAt
+           FROM attachments WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  deleteAttachment(id: number): void {
+    this.db.query("DELETE FROM attachments WHERE id = ?").run(id);
+  }
+
+  addGeneratedPrototype(
+    input: Omit<GeneratedPrototypeRecord, "id" | "createdAt">,
+  ): GeneratedPrototypeRecord {
+    const createdAt = new Date().toISOString();
+    const result = this.db
+      .query(
+        `INSERT INTO generated_prototypes (title, prompt, source, attachment_ids, path, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(input.title, input.prompt, input.source, input.attachmentIds, input.path, createdAt);
+    return { ...input, id: Number(result.lastInsertRowid), createdAt };
+  }
+
+  listGeneratedPrototypes(): GeneratedPrototypeRecord[] {
+    return this.db
+      .query<GeneratedPrototypeRecord, []>(
+        `SELECT id, title, prompt, source, attachment_ids AS attachmentIds, path,
+                created_at AS createdAt
+         FROM generated_prototypes ORDER BY id DESC`,
+      )
+      .all();
+  }
+
+  getGeneratedPrototype(id: number): GeneratedPrototypeRecord | null {
+    return (
+      this.db
+        .query<GeneratedPrototypeRecord, [number]>(
+          `SELECT id, title, prompt, source, attachment_ids AS attachmentIds, path,
+                  created_at AS createdAt
+           FROM generated_prototypes WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  deleteGeneratedPrototype(id: number): void {
+    this.db.query("DELETE FROM generated_prototypes WHERE id = ?").run(id);
+  }
+
+  getPendingSession(workspaceId: number): PendingSessionRecord | null {
+    return (
+      this.db
+        .query<PendingSessionRecord, [number]>(
+          `SELECT id, workspace_id AS workspaceId, current_task_id AS currentTaskId,
+                  created_at AS createdAt, updated_at AS updatedAt
+           FROM pending_sessions WHERE workspace_id = ?`,
+        )
+        .get(workspaceId) ?? null
+    );
+  }
+
+  savePendingSession(workspaceId: number, currentTaskId: number): PendingSessionRecord {
+    const now = new Date().toISOString();
+    this.db
+      .query(
+        `INSERT INTO pending_sessions (workspace_id, current_task_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(workspace_id) DO UPDATE SET current_task_id = excluded.current_task_id,
+           updated_at = excluded.updated_at`,
+      )
+      .run(workspaceId, currentTaskId, now, now);
+    return this.getPendingSession(workspaceId)!;
+  }
+
+  createReviewSession(input: {
+    workspaceId: number;
+    taskId: number;
+    prUrl: string;
+    owner: string;
+    repo: string;
+    number: number;
+    title: string;
+  }): ReviewSessionRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query(
+        `INSERT INTO review_sessions
+          (workspace_id, task_id, pr_url, owner, repo, number, title, status, current_index, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 0, ?, ?)`,
+      )
+      .run(
+        input.workspaceId,
+        input.taskId,
+        input.prUrl,
+        input.owner,
+        input.repo,
+        input.number,
+        input.title,
+        now,
+        now,
+      );
+    return this.getReviewSession(Number(result.lastInsertRowid))!;
+  }
+
+  getReviewSession(id: number): ReviewSessionRecord | null {
+    return (
+      this.db
+        .query<ReviewSessionRecord, [number]>(
+          `SELECT id, workspace_id AS workspaceId, task_id AS taskId, pr_url AS prUrl,
+                  owner, repo, number, title, status, current_index AS currentIndex,
+                  created_at AS createdAt, updated_at AS updatedAt
+           FROM review_sessions WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  getActiveReviewForTask(taskId: number): ReviewSessionRecord | null {
+    return (
+      this.db
+        .query<ReviewSessionRecord, [number]>(
+          `SELECT id, workspace_id AS workspaceId, task_id AS taskId, pr_url AS prUrl,
+                  owner, repo, number, title, status, current_index AS currentIndex,
+                  created_at AS createdAt, updated_at AS updatedAt
+           FROM review_sessions WHERE task_id = ? AND status IN ('active','ready')
+           ORDER BY id DESC LIMIT 1`,
+        )
+        .get(taskId) ?? null
+    );
+  }
+
+  addReviewFile(input: {
+    sessionId: number;
+    filename: string;
+    status: string;
+    additions: number;
+    deletions: number;
+    patch: string;
+    summary: string;
+  }): ReviewFileRecord {
+    const result = this.db
+      .query(
+        `INSERT INTO review_files (session_id, filename, status, additions, deletions, patch, summary, approved_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, '')`,
+      )
+      .run(
+        input.sessionId,
+        input.filename,
+        input.status,
+        input.additions,
+        input.deletions,
+        input.patch,
+        input.summary,
+      );
+    return this.getReviewFile(Number(result.lastInsertRowid))!;
+  }
+
+  getReviewFile(id: number): ReviewFileRecord | null {
+    return (
+      this.db
+        .query<ReviewFileRecord, [number]>(
+          `SELECT id, session_id AS sessionId, filename, status, additions, deletions,
+                  patch, summary, approved_at AS approvedAt
+           FROM review_files WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  listReviewFiles(sessionId: number): ReviewFileRecord[] {
+    return this.db
+      .query<ReviewFileRecord, [number]>(
+        `SELECT id, session_id AS sessionId, filename, status, additions, deletions,
+                patch, summary, approved_at AS approvedAt
+         FROM review_files WHERE session_id = ? ORDER BY id ASC`,
+      )
+      .all(sessionId);
+  }
+
+  approveReviewFile(id: number): ReviewFileRecord | null {
+    this.db
+      .query("UPDATE review_files SET approved_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), id);
+    return this.getReviewFile(id);
+  }
+
+  updateReviewSession(
+    id: number,
+    input: { status?: ReviewSessionStatus; currentIndex?: number },
+  ): ReviewSessionRecord | null {
+    const session = this.getReviewSession(id);
+    if (!session) return null;
+    this.db
+      .query(
+        "UPDATE review_sessions SET status = ?, current_index = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(
+        input.status ?? session.status,
+        input.currentIndex ?? session.currentIndex,
+        new Date().toISOString(),
+        id,
+      );
+    return this.getReviewSession(id);
+  }
+
+  addReviewNote(sessionId: number, content: string): ReviewNoteRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query("INSERT INTO review_notes (session_id, content, created_at) VALUES (?, ?, ?)")
+      .run(sessionId, content, now);
+    return { id: Number(result.lastInsertRowid), sessionId, content, createdAt: now };
+  }
+
+  listReviewNotes(sessionId: number): ReviewNoteRecord[] {
+    return this.db
+      .query<ReviewNoteRecord, [number]>(
+        `SELECT id, session_id AS sessionId, content, created_at AS createdAt
+         FROM review_notes WHERE session_id = ? ORDER BY id ASC`,
+      )
+      .all(sessionId);
+  }
+
+  addConversationMessage(input: {
+    role: ConversationRole;
+    content: string;
+    mode: string;
+    intent?: string;
+  }): ConversationMessageRecord {
+    const result = this.db
+      .query(
+        `INSERT INTO conversation_messages (role, content, mode, intent, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(input.role, input.content, input.mode, input.intent ?? "", new Date().toISOString());
+    return {
+      id: Number(result.lastInsertRowid),
+      role: input.role,
+      content: input.content,
+      mode: input.mode,
+      intent: input.intent ?? "",
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  listConversationMessages(limit = 80): ConversationMessageRecord[] {
+    return this.db
+      .query<ConversationMessageRecord, [number]>(
+        `SELECT id, role, content, mode, intent, created_at AS createdAt
+         FROM conversation_messages ORDER BY id DESC LIMIT ?`,
+      )
+      .all(limit)
+      .reverse();
+  }
+
+  createBrainstormSession(input: {
+    title: string;
+    workspaceId: number;
+    workspaceName: string;
+  }): BrainstormSessionRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query(
+        `INSERT INTO brainstorm_sessions (title, workspace_id, workspace_name, status, created_at, updated_at)
+         VALUES (?, ?, ?, 'active', ?, ?)`,
+      )
+      .run(input.title, input.workspaceId, input.workspaceName, now, now);
+    return this.getBrainstormSession(Number(result.lastInsertRowid))!;
+  }
+
+  listBrainstormSessions(workspaceId?: number): BrainstormSessionRecord[] {
+    const rows =
+      workspaceId === undefined
+        ? this.db
+            .query<BrainstormSessionRecord, []>(
+              `SELECT id, title, workspace_id AS workspaceId, workspace_name AS workspaceName,
+                      status, created_at AS createdAt, updated_at AS updatedAt
+               FROM brainstorm_sessions ORDER BY updated_at DESC, id DESC`,
+            )
+            .all()
+        : this.db
+            .query<BrainstormSessionRecord, [number]>(
+              `SELECT id, title, workspace_id AS workspaceId, workspace_name AS workspaceName,
+                      status, created_at AS createdAt, updated_at AS updatedAt
+               FROM brainstorm_sessions WHERE workspace_id = ? ORDER BY updated_at DESC, id DESC`,
+            )
+            .all(workspaceId);
+    return rows;
+  }
+
+  getBrainstormSession(id: number): BrainstormSessionRecord | null {
+    return (
+      this.db
+        .query<BrainstormSessionRecord, [number]>(
+          `SELECT id, title, workspace_id AS workspaceId, workspace_name AS workspaceName,
+                  status, created_at AS createdAt, updated_at AS updatedAt
+           FROM brainstorm_sessions WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  latestActiveBrainstorm(workspaceId: number): BrainstormSessionRecord | null {
+    return (
+      this.db
+        .query<BrainstormSessionRecord, [number]>(
+          `SELECT id, title, workspace_id AS workspaceId, workspace_name AS workspaceName,
+                  status, created_at AS createdAt, updated_at AS updatedAt
+           FROM brainstorm_sessions WHERE workspace_id = ? AND status = 'active'
+           ORDER BY updated_at DESC, id DESC LIMIT 1`,
+        )
+        .get(workspaceId) ?? null
+    );
+  }
+
+  addBrainstormNote(sessionId: number, content: string): BrainstormNoteRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query("INSERT INTO brainstorm_notes (session_id, content, created_at) VALUES (?, ?, ?)")
+      .run(sessionId, content, now);
+    this.db
+      .query("UPDATE brainstorm_sessions SET updated_at = ? WHERE id = ?")
+      .run(now, sessionId);
+    return {
+      id: Number(result.lastInsertRowid),
+      sessionId,
+      content,
+      createdAt: now,
+    };
+  }
+
+  listBrainstormNotes(sessionId: number): BrainstormNoteRecord[] {
+    return this.db
+      .query<BrainstormNoteRecord, [number]>(
+        `SELECT id, session_id AS sessionId, content, created_at AS createdAt
+         FROM brainstorm_notes WHERE session_id = ? ORDER BY id ASC`,
+      )
+      .all(sessionId);
+  }
+
+  closeBrainstormSession(id: number): BrainstormSessionRecord | null {
+    this.db
+      .query("UPDATE brainstorm_sessions SET status = 'closed', updated_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), id);
+    return this.getBrainstormSession(id);
+  }
+
+  addWorkspace(input: {
+    name: string;
+    rootUrl: string;
+    branch: string;
+    path: string;
+    status: WorkspaceStatus;
+  }): WorkspaceRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query(
+        `INSERT INTO workspaces (name, root_url, branch, path, status, error, active, created_at, last_synced_at)
+         VALUES (?, ?, ?, ?, ?, '', 0, ?, '')`,
+      )
+      .run(input.name, input.rootUrl, input.branch, input.path, input.status, now);
+    return this.getWorkspace(Number(result.lastInsertRowid))!;
+  }
+
+  listWorkspaces(): WorkspaceRecord[] {
+    return this.db
+      .query<WorkspaceRecord, []>(
+        `SELECT id, name, root_url AS rootUrl, branch, path, status, error, active,
+                created_at AS createdAt, last_synced_at AS lastSyncedAt
+         FROM workspaces ORDER BY id ASC`,
+      )
+      .all();
+  }
+
+  getWorkspace(id: number): WorkspaceRecord | null {
+    return (
+      this.db
+        .query<WorkspaceRecord, [number]>(
+          `SELECT id, name, root_url AS rootUrl, branch, path, status, error, active,
+                  created_at AS createdAt, last_synced_at AS lastSyncedAt
+           FROM workspaces WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  activeWorkspace(): WorkspaceRecord | null {
+    return (
+      this.db
+        .query<WorkspaceRecord, []>(
+          `SELECT id, name, root_url AS rootUrl, branch, path, status, error, active,
+                  created_at AS createdAt, last_synced_at AS lastSyncedAt
+           FROM workspaces WHERE active = 1 LIMIT 1`,
+        )
+        .get() ?? null
+    );
+  }
+
+  setWorkspaceStatus(id: number, status: WorkspaceStatus, error = ""): void {
+    this.db.query("UPDATE workspaces SET status = ?, error = ? WHERE id = ?").run(status, error, id);
+  }
+
+  markWorkspaceSynced(id: number): void {
+    this.db
+      .query("UPDATE workspaces SET status = 'ready', error = '', last_synced_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), id);
+  }
+
+  setActiveWorkspace(id: number): void {
+    const tx = this.db.transaction(() => {
+      this.db.query("UPDATE workspaces SET active = 0").run();
+      this.db.query("UPDATE workspaces SET active = 1 WHERE id = ?").run(id);
+    });
+    tx();
+  }
+
+  deleteWorkspace(id: number): void {
+    const tx = this.db.transaction(() => {
+      this.db.query("DELETE FROM workspace_repos WHERE workspace_id = ?").run(id);
+      this.db.query("DELETE FROM workspaces WHERE id = ?").run(id);
+    });
+    tx();
+  }
+
+  addWorkspaceRepo(input: {
+    workspaceId: number;
+    name: string;
+    url: string;
+    path: string;
+    branch: string;
+  }): WorkspaceRepoRecord {
+    const result = this.db
+      .query(
+        `INSERT INTO workspace_repos (workspace_id, name, url, path, branch, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.workspaceId,
+        input.name,
+        input.url,
+        input.path,
+        input.branch,
+        new Date().toISOString(),
+      );
+    return this.listWorkspaceRepos(input.workspaceId).find(
+      (repo) => repo.id === Number(result.lastInsertRowid),
+    )!;
+  }
+
+  listWorkspaceRepos(workspaceId: number): WorkspaceRepoRecord[] {
+    return this.db
+      .query<WorkspaceRepoRecord, [number]>(
+        `SELECT id, workspace_id AS workspaceId, name, url, path, branch,
+                created_at AS createdAt
+         FROM workspace_repos WHERE workspace_id = ? ORDER BY id ASC`,
+      )
+      .all(workspaceId);
+  }
+
+  deleteWorkspaceRepo(id: number): void {
+    this.db.query("DELETE FROM workspace_repos WHERE id = ?").run(id);
+  }
+
+  getSetting(key: string): string | null {
+    const row = this.db
+      .query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?")
+      .get(key);
+    return row?.value ?? null;
+  }
+
+  setSetting(key: string, value: string): void {
+    this.db
+      .query(
+        `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      )
+      .run(key, value, new Date().toISOString());
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}

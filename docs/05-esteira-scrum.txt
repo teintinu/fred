@@ -1,0 +1,346 @@
+1. OBJETIVO
+
+1.1 Descrever a esteira SCRUM autônoma que o Fred governa: fases, portões de
+aprovação por pedido de incorporação, kanbans, worktrees, skills, revisão e
+promoção de versões.
+
+1.2 O Fred não substitui a squad. Ele organiza o trabalho, mostra o estado e
+leva a decisão do PO.
+
+2. PRINCÍPIO DO PORTÃO DE APROVAÇÃO
+
+2.1 Nenhuma fase de concepção é aprovada por conversa.
+
+2.2 O agente consolida o resultado em uma branch e abre um pedido de
+incorporação no repositório raiz.
+
+2.3 A transição oficial acontece quando o PO faz o merge.
+
+2.4 O merge libera a próxima fase e registra o evento no Fred.
+
+2.5 Se o PO pedir ajuste, o agente corrige na mesma branch e o portão continua
+fechado até o merge.
+
+3. FLUXO COMPLETO
+
++---------------------------+
+| PO: ideia por voz ou texto|
++-------------+-------------+
+              |
+              v
++---------------------------+     +------------------------------+
+| FASE 1: BRAINSTORM        | --> | PR no repositório raiz       |
+| debate de negócio         |     | aguarda merge do PO          |
++---------------------------+     +--------------+---------------+
+                                                |
+                                                v
++---------------------------+     +------------------------------+
+| FASE 2: PROTOTIPAÇÃO      | --> | PR com protótipos gerados    |
+| código descartável        |     | aguarda escolha e merge      |
++---------------------------+     +--------------+---------------+
+                                                |
+                                                v
++---------------------------+     +------------------------------+
+| FASE 3: ARQUITETURA       | --> | PR com níveis B e C, deps    |
+| três níveis de documento  |     | aguarda merge do PO          |
++---------------------------+     +--------------+---------------+
+                                                |
+                                                v
++---------------------------+     +------------------------------+
+| FASE 4: PLANEJAMENTO      | --> | issues, milestones, kanban   |
+| automático após merge     |     | etiquetas por papel e repo   |
++---------------------------+     +--------------+---------------+
+                                                |
+                                                v
++---------------------------+     +------------------------------+
+| FASE 5: EXECUÇÃO DA SQUAD | --> | worktrees, código, testes,   |
+| workers em paralelo       |     | documentação e PRs           |
++---------------------------+     +--------------+---------------+
+                                                |
+                                                v
++---------------------------+     +------------------------------+
+| FASE 6: TAGS E DEPLOY     | --> | alfa automática; beta e      |
+| versão por tag semântica  |     | produção manuais do PO       |
++---------------------------+     +------------------------------+
+
+4. FASE 1, BRAINSTORM
+
+4.1 Lê apenas o Nível A e o glossário de negócio.
+
+4.2 Pesquisa alternativas de mercado e registra o que encontrou.
+
+4.3 Identifica repositórios impactados.
+
+4.4 Sugere skills de domínio, por exemplo medicina, direito, logística ou
+finanças.
+
+4.5 Termina com painel de status contendo:
+
+a) problema central;
+b) repositórios e skills sugeridas;
+c) pontos decididos;
+d) pontos em análise com prós e contras;
+e) ideias descartadas;
+f) dúvidas em aberto.
+
+4.6 O PO aprova com merge do pedido de incorporação.
+
+5. FASE 2, PROTOTIPAÇÃO RÁPIDA
+
+5.1 Gera código simples, descartável e funcional com dados mockados.
+
+5.2 Cada alternativa fica em prototypes/vA, vB e vC.
+
+5.3 Define interfaces, formulários, relatórios, microanimações e comportamentos
+interativos.
+
+5.4 Gera TEST-SCENARIOS.txt no formato Dado, Quando, Então, com casos complexos
+e integrados.
+
+5.5 O PO escolhe a versão. O merge do pedido de incorporação descarta as
+rejeitadas e libera a fase de arquitetura.
+
+6. FASE 3, ARQUITETURA EM TRÊS NÍVEIS
+
+6.1 Carrega a skill externa de arquitetura limpa em modo completo.
+
+6.2 Analisa a stack de cada repositório e sugere skills de linguagem, framework
+e banco.
+
+6.3 Revisa o Nível A e escreve:
+
+a) Nível B: entidades, regras, casos de uso, DTOs, ports e adapters;
+b) Nível C: dados, índices, mensageria, topologia, deploy, tags e flags.
+
+6.4 Atualiza workspace-deps.json com o grafo de dependências locais.
+
+6.5 O merge aciona o planejamento.
+
+7. FASE 4, PLANEJAMENTO SCRUM
+
+7.1 Quebra a arquitetura em milestones e issues.
+
+7.2 Etiqueta cada issue com:
+
+a) papel: dba, backend, frontend, designer, qa, arquiteto, devops;
+b) repositório alvo;
+c) dependências do tipo Blocked by.
+
+7.3 Vincula critérios de aceite aos cenários de teste do protótipo.
+
+7.4 Cria os cartões nos dois níveis de kanban.
+
+8. FASE 5, EXECUÇÃO PARALELA
+
+8.1 O Agente Gerente lê a ordem da coluna Pronto para Squad e escala workers.
+
+8.2 A posição um recebe alocação máxima. As demais recebem workers quando há
+capacidade ociosa.
+
+8.3 Cada worker recebe uma worktree isolada, fora da árvore principal.
+
+8.4 O worker:
+
+a) inicializa apenas os submodules necessários, com checkout raso;
+b) carrega as skills de código limpo e as skills locais do repositório;
+c) implementa o código;
+d) executa os testes;
+e) atualiza a documentação consolidada e o histórico do repositório;
+f) traduz apenas as linhas alteradas quando o projeto mantém segundo idioma;
+g) abre o pedido de incorporação com resumo, flag e roteiro de teste.
+
+8.5 O loop de revisão monitora comentários. Quando o PO comenta, o agente
+responsável responde tecnicamente ou aplica a correção.
+
+8.6 Merge ou fechamento do pedido dispara a limpeza:
+
+a) remove a worktree;
+b) executa poda de referências;
+c) apaga a branch local e remota;
+d) libera o slot no Agente Gerente.
+
+9. KANBAN DE DOIS NÍVEIS
+
+9.1 Nível 1, portfólio de features:
+
++-------------+-------------+---------------+-------------+----------------+
+| Backlog     | Brainstorm  | Prototipação  | Arquitetura | Pronto Squad   |
++-------------+-------------+---------------+-------------+----------------+
+| Em desenv.  | Homologação | Produção      |             |                |
++-------------+-------------+---------------+-------------+----------------+
+
+9.2 A coluna Pronto Squad é ordenada. A posição vertical é a prioridade.
+
+9.3 Nível 2, tarefas técnicas:
+
++----------+--------+-------------+-----------+----------+------+
+| Blocked  | To Do  | In Progress | In Review | Testing  | Done |
++----------+--------+-------------+-----------+----------+------+
+
+9.4 Cada cartão mostra papel, repositório, pedido de incorporação e feature
+pai.
+
+9.5 O Fred mostra os dois quadros no palco visual e permite priorizar por voz.
+
+10. WORKTREES E SUBMODULES
+
+10.1 O repositório raiz centraliza documentação macro, issues, kanbans e
+protótipos.
+
+10.2 O código vive em submódulos dentro de repos/.
+
+10.3 Os agentes nunca baixam todos os submódulos. Cada tarefa declara os
+repositórios afetados.
+
+10.4 A worktree fica fora da árvore principal, em ../.worktrees/repositorio-issue.
+
+10.5 O agente recebe como raiz exclusiva a pasta da sua worktree. Ele não lê
+documentação de outros repositórios.
+
+11. DEPENDÊNCIAS LOCAIS
+
+11.1 workspace-deps.json descreve quem produz e quem consome pacote local.
+
+11.2 Quando uma tarefa mexe no produtor e no consumidor, o sistema:
+
+a) compila o produtor;
+b) publica o artefato em .local-packages/;
+c) executa o vínculo local no consumidor, como npm link, pnpm workspace ou
+   pip install -e.
+
+11.3 O vínculo é local ao ambiente do agente. Ele não vaza para o pedido de
+incorporação.
+
+12. SKILLS
+
+12.1 Formato: .agents/skills/nome/SKILL.md.
+
+12.2 Skills externas obrigatórias:
+
+a) arquitetura limpa;
+b) código limpo;
+c) refatoração e sistemas intensivos em dados;
+d) revisão de código.
+
+12.3 Skills locais entram em repos/repositorio/.agents/skills/ quando a
+tecnologia exige.
+
+12.4 O agente sugere skill nova quando identifica domínio ou tecnologia sem
+cobertura.
+
+13. TAGS, VERSÕES E FLAGS
+
+13.1 A versão nasce de tag semântica, nunca de package.json.
+
+13.2 Alfa: vX.Y.Z-alpha.N, automática a cada merge na branch de integração.
+
+13.3 Beta: vX.Y.Z-beta.N, manual e aprovada pelo PO.
+
+13.4 Produção: vX.Y.Z, manual e aprovada pelo PO.
+
+13.5 O artefato é imutável. Beta e produção usam o mesmo artefato da tag, sem
+recompilar.
+
+13.6 Flag: ff.nome-da-mudanca. Nasce desligada em produção.
+
+13.7 Modos de operação em produção:
+
+a) segmentação por grupo de usuários ou percentual de tráfego;
+b) escolha do próprio usuário em painel de recursos experimentais.
+
+14. DEFINIÇÃO DE PRONTO DE CADA ENTREGA
+
+a) Código implementado na worktree.
+b) Testes automatizados passando.
+c) Documentação consolidada do repositório atualizada.
+d) Histórico do repositório atualizado.
+e) Flag vinculada.
+f) Roteiro de teste passo a passo no pedido de incorporação.
+g) Sem segredo no diff.
+h) Menos de aproximadamente 400 linhas e 15 arquivos por pedido.
+i) Evento no Fred atualizado.
+
+
+15. DOCUMENTAÇÃO POR REPOSITÓRIO E INTERNACIONALIZAÇÃO
+
+15.1 O repositório raiz concentra a documentação macro: níveis A, B e C,
+glossário, protótipos e decisões.
+
+15.2 Cada repositório de código mantém a própria pasta docs/ com:
+
+a) nível A do domínio daquele repositório;
+b) nível B da aplicação;
+c) nível C de dados e infraestrutura;
+d) glossário local;
+e) histórico de decisões local.
+
+15.3 O worker que implementa uma tarefa atualiza a documentação do repositório
+antes de abrir o pedido de incorporação.
+
+15.4 O PO conversa em um idioma por vez. Os agentes discutem e editam no idioma
+da conversa.
+
+15.5 Quando o projeto mantém segundo idioma, a tradução acontece uma única vez,
+ao preparar o commit final do pedido de incorporação.
+
+15.6 A tradução usa o diff: extrai apenas linhas adicionadas ou alteradas,
+traduz essas linhas e sincroniza o arquivo secundário sem reprocessar o
+documento inteiro.
+
+15.7 O histórico de decisões não é lido durante a discussão normal. Ele só é
+consultado quando o PO pede ou quando há dúvida explícita sobre uma decisão
+antiga.
+
+15.8 A documentação consolidada nunca narra o passado. Mudança de decisão entra
+no histórico com data, hora, antes, agora e motivo.
+
+
+16. CICLO DE CHECKPOINT E PULL REQUEST
+
+16.1 A cada aproximadamente dez minutos de trabalho, o agente faz um checkpoint:
+commit, push da branch e criação ou atualização de um Pull Request em draft.
+
+16.2 O PR nasce em draft e permanece assim até o trabalho estar pronto para
+merge. Quem marca como pronto e faz o merge é o PO.
+
+16.3 O script scripts/checkpoint.sh faz o ciclo. Ele não faz merge, não marca o
+PR como pronto e não faz deploy.
+
+16.4 O checkpoint bloqueia segredo, banco local, upload, build e dependências.
+
+16.5 Comentários de review no PR são parte da conversa:
+
+a) PR de brainstorm recebe resposta direta na thread;
+b) PR de código recebe resposta e correção na mesma branch;
+c) o agente nunca aprova o próprio PR nem faz merge.
+
+16.6 Se a branch ainda não tem remote, o agente registra o bloqueio e pede ao
+PO o destino do PR. Nunca faz force push.
+
+17. PROMPT LONGO E TÓPICOS
+
+17.1 Pedido acima de aproximadamente 800 caracteres é dividido em tópicos.
+
+17.2 O PO discute um por vez. O brainstorm é o fluxo que mais usa tópicos,
+seguido da prototipação.
+
+17.3 Cada tópico termina com a documentação consolidada atualizada no idioma da
+conversa, antes de passar ao próximo.
+
+17.4 Nenhuma decisão pode ficar só na conversa. Se não está em docs/ ou no PR,
+não está preservada.
+
+17.5 Quando o projeto mantém segundo idioma, a tradução acontece apenas no
+commit final do PR e apenas nas linhas alteradas.
+
+18. ATUALIZAÇÃO CONTÍNUA DA DOCUMENTAÇÃO
+
+18.1 O agente atualiza a documentação durante a conversa, não no fim do dia.
+
+18.2 A atualização usa o idioma em que o PO está falando.
+
+18.3 A documentação consolidada descreve o estado atual. O histórico registra
+a mudança com data, hora, antes, agora e motivo.
+
+18.4 O worker que implementa atualiza a documentação do repositório antes de
+abrir ou atualizar o PR.

@@ -1,0 +1,426 @@
+1. OBJETIVO
+
+1.1 Consolidar a arquitetura de experiência e de interface do Fred: princípios,
+tokens, estrutura de navegação, componentes, fluxos, acessibilidade e governança
+visual.
+
+1.2 Este documento complementa docs/04-interface-dual-mode.txt. O documento 04
+descreve o comportamento funcional; este descreve o sistema de design e a
+experiência do PO.
+
+2. PRINCÍPIOS DE EXPERIÊNCIA
+
+2.1 Uma decisão por gesto. O PO fala, olha, decide e aprova. A interface não
+pede configuração no meio do fluxo.
+
+2.2 Voz primeiro, texto sempre. Todo caminho falado tem equivalente escrito.
+
+2.3 O visual aparece quando ajuda. O palco cobre a tela apenas enquanto o PO
+precisa ver diff, gráfico, kanban, protótipo ou configuração.
+
+2.4 Curto na fala, completo na tela. A resposta falada tem no máximo três
+frases; o detalhe vive no canvas e nos documentos.
+
+2.5 Nada silencioso. Toda ação tem sinal visual, evento de atividade e, quando
+couber, narração.
+
+2.6 Controle visível. Microfone, parar, anexar, modo e configuração ficam
+sempre ao alcance.
+
+2.7 Estado vazio é explícito. A interface não inventa dado: sem workspace,
+métrica, feature, versão ou protótipo, mostra o estado vazio e o próximo passo.
+
+2.8 Configuração segura. O configurador nunca devolve uma chave já gravada; ele
+mostra apenas se o campo está configurado.
+
+3. LINGUAGEM VISUAL
+
+3.1 Tema escuro, calmo, técnico e noturno. O brilho principal é o orbe; o resto
+é baixo contraste.
+
+3.2 Cores de token:
+
++---------------------+------------------------------------------+----------------+
+| Token               | Uso                                      | Valor          |
++---------------------+------------------------------------------+----------------+
+| fundo               | plano de fundo                           | 06090c         |
+| painel              | cards e canvas                           | 0d151d         |
+| painel claro        | campos e superfícies                     | 101a24         |
+| linha               | borda discreta                           | branco 8 por cento |
+| linha forte         | borda interativa                         | branco 16 por cento |
+| texto               | conteúdo principal                       | e9f2f6         |
+| texto secundário    | apoio e ajuda                            | 8ea3b0         |
+| texto terciário     | metadados                                | 6b7f8c         |
+| acento              | ação, sucesso e orbe                     | 7cf7a0         |
+| acento frio         | orbe e gráficos                          | 66e3d2         |
+| alerta              | atenção                                  | f7c77c         |
+| perigo              | erro e interrupção                       | ff8585         |
++---------------------+------------------------------------------+----------------+
+
+3.3 Tipografia:
+
+a) família sem serifa do sistema, com Inter como primeira preferência;
+b) títulos de painel entre 18 e 21 pixels;
+c) corpo entre 12 e 14 pixels;
+d) metadados entre 10 e 11 pixels;
+e) monoespaçada apenas para código, diff, versão e tempo.
+
+3.4 Espaçamento em múltiplos de quatro pixels. Cartões usam 12 a 16 pixels de
+respiro; painéis usam 20 a 22 pixels.
+
+3.5 Raios: 8 a 10 pixels para campos, 12 para cartões, 16 para painéis e 999
+para selos e chips.
+
+3.6 Movimento:
+
+a) entrada do canvas em 260 milissegundos;
+b) orbe em ciclo contínuo, com amplitude ligada ao microfone;
+c) transições de botão em 150 a 200 milissegundos;
+d) respeito absoluto a prefers-reduced-motion.
+
+4. ARQUITETURA DE INFORMAÇÃO
+
+4.1 Nível zero: barra superior fixa com marca, botão de modo e configurador.
+Sem selo de provedor e sem instalação na barra.
+
+4.2 Nível um: dois palcos mutuamente exclusivos.
+
+a) palco de voz: orbe, status, transcrição, microfone, parar, anexos e som;
+b) palco de texto: projetos, fila, conversa, aba OpenHands e atividade.
+
+4.3 Nível dois: canvas lateral com diff, gráfico, kanban, protótipo, anexos,
+tópicos, versões, ajuda, OpenHands, escrita e configurador.
+
+4.4 Nível três: diálogos de instalação e confirmação de promoção, sempre com
+texto explícito de que nada foi publicado.
+
+5. EXPERIÊNCIA DE VOZ EM CASCATA
+
+5.1 O microfone só abre enquanto o botão de falar estiver pressionado. O PO vê
+o estado Ouvindo e solta quando termina.
+
+5.2 O fluxo é dividido em três etapas visíveis:
+
++-------------+     +-------------+     +-------------+     +-------------+
+| SEGURAR     | --> | TRANSCREVER | --> | PENSAR      | --> | FALAR       |
+| microfone   |     | STT         |     | LLM + tools |     | TTS         |
++-------------+     +-------------+     +-------------+     +-------------+
+
+5.3 Durante a fala, o botão Parar fica visível. Ele interrompe o áudio, a
+síntese, o pedido em andamento e a gravação.
+
+5.4 Durante o raciocínio, o botão Parar cancela o pedido. O Fred não deve
+continuar falando depois de interrompido.
+
+5.5 O TTS de servidor reproduz áudio em elemento próprio. Se o provedor falhar,
+o Fred volta à voz do dispositivo e avisa.
+
+5.6 O STT de servidor envia o áudio gravado para o provedor escolhido. Antes do
+envio, o cliente remove silêncio de borda e encurta pausas longas. O STT de
+navegador transcreve no dispositivo.
+
+5.7 O modo live continua disponível como experimento, mas a cascata é o padrão
+por custo previsível e por não reenviar áudio antigo a cada turno.
+
+5.8 Contexto longo em voz: a resposta falada é curta; o canvas guarda o
+detalhe. O prompt de voz orienta o modelo a ser conciso.
+
+6. PADRÕES DE CANVAS
+
+6.1 Todo canvas tem cabeçalho com rótulo Palco visual, título, fechar e corpo
+rolável.
+
+6.2 Abrir um canvas nunca interrompe a fala. Fechar nunca perde estado.
+
+6.3 No computador, o canvas ocupa a direita e o orbe fica no canto inferior
+esquerdo. No celular, vira folha inferior de 84 por cento da altura e o orbe é
+ocultado.
+
+6.4 Cada canvas tem um estado de carregamento, um estado vazio e um estado de
+erro com a ação de tentar de novo.
+
+6.5 Listas longas paginam por rolagem e mantêm o cabeçalho visível.
+
+6.6 O diff usa três cores de linha; o gráfico usa barras com o último ponto
+destacado; o kanban usa posição numérica e selo de fase.
+
+7. TELA DE TEXTO
+
+7.1 No computador: 252 pixels para projetos e fila, espaço elástico para a
+conversa e 300 pixels para atividade.
+
+7.2 No celular: apenas a conversa, com projetos e atividade atrás do menu de
+canvas quando necessário.
+
+7.3 A conversa mostra avatar, papel, mensagem, origem e horário relativo.
+
+7.4 O compositor tem anexar, campo com crescimento automático e enviar. Enter
+envia; Shift e Enter quebra linha.
+
+7.5 Anexos selecionados aparecem em chips acima do compositor.
+
+7.6 A aba OpenHands carrega a interface oficial em iframe ou explica como
+conectar.
+
+8. ANEXOS E BRIEFING
+
+8.1 O mesmo componente atende brainstorm e prototipação, com abas de fase.
+
+8.2 Formatos: imagem, vídeo, PDF, documento de escritório, texto, Markdown,
+CSV e JSON.
+
+8.3 Limite padrão: 25 MB por arquivo, configurável.
+
+8.4 Imagens entram no contexto do LLM quando o modelo escolhido tem visão.
+Textos são extraídos; vídeos ficam disponíveis para prévia e citação.
+
+8.5 O cartão de anexo mostra miniatura, nome, tipo, tamanho, trecho extraído e
+ação de remover.
+
+8.6 Anexos são marcados para a próxima mensagem; depois do envio, a seleção é
+limpa.
+
+9. PROMPT LONGO E TÓPICOS
+
+9.1 Pedido com mais de aproximadamente 800 caracteres é dividido em tópicos
+antes de chegar ao LLM.
+
+9.2 O canvas de tópicos mostra número, título, trecho e ação Discutir este
+tópico.
+
+9.3 O PO discute um tópico por vez. Cada tópico deve terminar com a
+documentação consolidada atualizada no idioma da conversa.
+
+9.4 A interface registra quais tópicos já foram discutidos, sem apagar o
+histórico da conversa.
+
+9.5 O brainstorm é o fluxo que mais usa tópicos, seguido da prototipação.
+
+10. CONFIGURADOR
+
+10.1 O configurador é um canvas com quatro abas: Voz e LLM, Integrações,
+Aplicativo e Sessão.
+
+10.2 Voz e LLM mostra diagnóstico, LLM ativo, modo de voz, STT, TTS, DeepSeek
+como prioridade, demais modelos, modelos de voz e OpenHands.
+
+10.3 Integrações mostra Git, issues, teintinu-net e workspace.
+
+10.4 Cada campo tem rótulo, controle, ajuda e estado de configuração.
+
+10.5 Chaves ficam mascaradas. O campo vazio com aviso configurado significa que
+existe chave gravada.
+
+10.6 Limpar remove a chave. Salvar aplica sem reiniciar.
+
+10.7 Botões de teste consultam integrações de verdade e mostram o resultado.
+
+10.8 O diagnóstico aponta o que falta para o modo cascata, para o OpenHands e
+para o teintinu-net.
+
+11. CONTEÚDO E TOM
+
+11.1 Português do Brasil direto, sem jargão desnecessário.
+
+11.2 Voz ativa e curta: Abrindo o diff, Interrompido, Anexos prontos.
+
+11.3 Nunca prometer ação que não aconteceu. Promoção de versão aparece como
+registrada e aguardando aprovação.
+
+11.4 Erros dizem o que fazer, não apenas o que falhou.
+
+11.5 Números e versões em monoespaçada.
+
+12. ACESSIBILIDADE
+
+12.1 Contraste mínimo de 4,5 para texto e 3 para elementos interativos.
+
+12.2 Foco visível em todos os controles.
+
+12.3 Rótulos acessíveis em botões de ícone.
+
+12.4 aria-live na transcrição, no status e nos avisos.
+
+12.5 O microfone funciona com teclado: espaço ou Enter pressionam e soltam.
+
+12.6 O botão Parar é alcançável por teclado e tem rótulo explícito.
+
+12.7 Nenhuma informação depende apenas de cor. O diff usa sinal de mais e de
+menos; o kanban usa texto de fase.
+
+12.8 Movimento reduzido respeitado.
+
+13. RESPONSIVIDADE
+
+13.1 Ponto de quebra principal em 780 pixels.
+
+13.2 Barra superior enxuta no celular: marca, instalar, modo e configuração.
+
+13.3 O canvas vira folha inferior e nunca cobre o botão de microfone.
+
+13.4 Chips quebram linha; nada de rolagem horizontal na página.
+
+13.5 Alvos de toque com pelo menos 44 pixels de altura nas ações principais.
+
+14. ESTADOS
+
+14.1 Carregando: texto curto e discreto no lugar do conteúdo.
+
+14.2 Vazio: explica o que fazer, não apenas que está vazio.
+
+14.3 Erro: mensagem, causa provável e ação de recuperação.
+
+14.4 Offline: shell aberto, comandos desabilitados com aviso.
+
+14.5 Sem permissão de microfone: instrução clara e alternativa de digitar.
+
+14.6 Sem chave: o provedor aparece desabilitado com o motivo.
+
+14.7 Interrompido: status explícito, sem deixar áudio residual.
+
+15. FLUXOS DE REFERÊNCIA
+
+15.1 Decisão rápida: voz, diff, narração, fechar, decidir.
+
+15.2 Brainstorm com anexos: enviar documento, discutir tópico, atualizar
+documentação, próximo tópico.
+
+15.3 Prototipação: anexar imagem, gerar um protótipo com o briefing, comparar
+os gerados e escolher.
+
+15.4 Revisão de PR: modo texto, conversa, atividade, diff, comentário.
+
+15.5 Configuração: abrir configurador, colar chave, testar, salvar.
+
+15.6 Instalação: configurador, seção Aplicativo, instruções por plataforma.
+
+16. MÉTRICAS DE EXPERIÊNCIA
+
+16.1 Tempo até a primeira ação por voz.
+
+16.2 Percentual de comandos resolvidos sem digitar.
+
+16.3 Tempo médio para abrir o diff depois do pedido.
+
+16.4 Número de interrupções por sessão, como sinal de respostas longas demais.
+
+16.5 Falhas de provedor por sessão.
+
+16.6 Conclusão do configurador sem erro.
+
+17. GOVERNANÇA DE DESIGN
+
+17.1 Tokens ficam em public/app.css no bloco de variáveis. Não criar cor
+solta no componente.
+
+17.2 Componente novo exige estado vazio, carregando, erro e acessibilidade.
+
+17.3 Mudança visual relevante entra no histórico de decisões.
+
+17.4 A interface é a garantia do produto: trocar LLM, STT, TTS ou runtime não
+pode mudar o fluxo do PO.
+
+17.5 O configurador é a única porta para chave de fornecedor. Não criar campo
+de chave em outro lugar.
+
+18. ANTI-PADRÕES PROIBIDOS
+
+18.1 Pedir ao PO para editar arquivo de ambiente para uma configuração comum.
+
+18.2 Esconder o botão de instalar do PWA.
+
+18.3 Abrir canvas sem pedido do PO.
+
+18.4 Deixar áudio tocando depois de Parar.
+
+18.5 Mostrar chave, token ou segredo em texto claro na interface.
+
+18.6 Dividir um prompt longo em vários envios automáticos sem mostrar os
+tópicos.
+
+18.7 Publicar versão sem confirmação explícita.
+
+18.8 Usar Markdown na documentação.
+
+19. ARQUIVOS DE REFERÊNCIA
+
+19.1 public/app.css: tokens, componentes e responsividade.
+
+19.2 public/app.js: orbe, voz em cascata, canvas, configurador e anexos.
+
+19.3 public/index.html: barra superior, palcos e canvas.
+
+19.4 public/manifest.webmanifest e public/sw.js: instalação e offline.
+
+19.5 docs/04-interface-dual-mode.txt: comportamento funcional.
+
+19.6 docs/07-pwa-instalacao.txt: instalação e offline.
+
+
+20. WORKSPACES NA EXPERIÊNCIA
+
+20.1 O caminho para criar workspace fica visível no rodapé da barra lateral e no
+estado vazio de projetos.
+
+20.2 O formulário pede nome opcional, URL Git da raiz e branch opcional.
+
+20.3 Cada workspace exibe status, raiz, branch, submódulos e as ações Usar para
+diff, Atualizar e Remover.
+
+20.4 O workspace ativo aparece em Projetos, junto com os submódulos.
+
+21. TOKENS NO CONFIGURADOR
+
+21.1 Cada campo de token tem um botão de ajuda ao lado do rótulo.
+
+21.2 O botão abre um tooltip com a dica de escopo e um link para a página do
+provedor onde a chave é criada.
+
+21.3 O tooltip fecha ao clicar fora, ao trocar de aba ou com Esc.
+
+
+22. PROGRAMAÇÃO DE LLMS
+
+22.1 O canvas mostra a faixa atual em destaque, a tabela de preços com links e o
+editor JSON da sugestão.
+
+22.2 Aprovar e salvar é uma ação explícita. Gerar sugestão não grava nada.
+
+22.3 O texto deixa claro que o assistente pesquisa o OpenRouter, pode cair para
+a tabela local e não envia tokens do PO ao LLM.
+
+23. NOTIFICAÇÕES
+
+23.1 A permissão é pedida apenas no configurador, por gesto do PO.
+
+23.2 A notificação do sistema mostra Tarefa concluída ou Tarefa bloqueada, o
+título e um toque que abre o kanban.
+
+23.3 Sem permissão, o Fred explica o caminho e mantém o registro na atividade.
+
+
+24. MODO, CONFIGURAÇÃO E WORKSPACE
+
+24.1 O botão de configuração só existe no modo texto.
+
+24.2 O botão de modo é um ícone de troca, sem texto visível.
+
+24.3 A tela de voz mostra o workspace ativo em linha discreta e aceita comandos
+para trocar, alternar ou consultar.
+
+24.4 Laya é uma camada opcional de escolha: quando disponível, decide workspace
+ambíguo e intenção simples; quando não, as regras locais mantêm o fluxo.
+
+24.5 OpenHands é selecionado automaticamente quando a URL existe; a descoberta
+tenta serviços conhecidos, sem impedir o uso local quando não há instância.
+
+
+25. ANOTAÇÃO RÁPIDA
+
+25.1 O modo voz aceita "anotar ... no workspace nome" sem abrir formulário.
+
+25.2 O canvas Brainstorm é a continuação visual: sessões, notas e status.
+
+25.3 A conversa de voz entra no histórico do modo texto com o rótulo voz.
+
+25.4 Correções do tipo "ou melhor" são consolidadas em uma linha separada.

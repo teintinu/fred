@@ -1,0 +1,368 @@
+1. OBJETIVO E ESCOPO
+
+1.1 Descrever a infraestrutura de execução, a topologia do cluster, o modelo de
+dados persistido, o pipeline de deploy manual, o DNS e a operação do Fred em
+produção.
+
+1.2 Este é o Nível C da documentação. Ele não repete a arquitetura de aplicação,
+que fica em docs/02-arquitetura-aplicacao.txt.
+
+2. TOPOLOGIA GERAL
+
++------------------+        HTTPS         +----------------------------+
+| Navegador do PO  | -------------------> | Traefik no k3s             |
+| celular ou PC    |                      | fred.teintinu.com          |
++------------------+                      +-------------+--------------+
+                                                        |
+                                                        v
+                                          +----------------------------+
+                                          | Namespace fred             |
+                                          | Service fred:80            |
+                                          | Deployment fred            |
+                                          | Pod Bun 1.3 + bundle       |
+                                          +------+---------------+-----+
+                                                 |               |
+                                                 v               v
+                                       +------------------+  +-------------------+
+                                       | hostPath         |  | Provedores        |
+                                       | /srv/fred        |  | externos por HTTPS|
+                                       | bundle e data    |  | ou WSS            |
+                                       +------------------+  +-------------------+
+
+2.1 O cluster é o k3s de teintinu-net, com dois nós:
+
++---------------------------+----------------+-------------------------------+
+| Nó                        | IPv4           | Papel                         |
++---------------------------+----------------+-------------------------------+
+| srv1550081.hstgr.cloud    | 187.124.248.88 | Control plane e nó do Pod     |
+| srv1159895.hstgr.cloud    | 187.41.110.244 | Worker e nameserver primário  |
++---------------------------+----------------+-------------------------------+
+
+2.2 O Ingress responde nos dois IPs. Os registros DNS de fred.teintinu.com
+apontam para os dois para garantir continuidade.
+
+3. DOMÍNIO E DNS
+
+3.1 Domínio de produção: fred.teintinu.com.
+
+3.2 A zona teintinu.com é servida por ns1.hoda5.com e ns2.hoda5.com.
+
+a) ns1.hoda5.com é o primário da zona teintinu.com, no nó 187.41.110.244.
+b) ns2.hoda5.com é o secundário, no nó 187.124.248.88.
+c) A transferência entre primário e secundário usa chave TSIG configurada pelo
+   gerenciador teintinu-net.
+d) O arquivo de zona do primário fica em /var/lib/bind/db.teintinu.com.
+
+3.3 Registros do Fred:
+
++---------------------+----------------+---------+
+| Nome                | Tipo           | Valor   |
++---------------------+----------------+---------+
+| fred.teintinu.com   | A              | 187.124.248.88 |
+| fred.teintinu.com   | A              | 187.41.110.244 |
++---------------------+----------------+---------+
+
+3.4 O registro foi inserido manualmente no primário e o serial foi incrementado.
+O gerenciador teintinu-net ainda não conhece o projeto Fred no inventário dele.
+Consequência: uma convergência de DNS do gerenciador pode remover o registro.
+Mitigação atual: schedulers do gerenciador publicado estão desligados; se o PO
+usar "Preparar projeto" no gerenciador, cadastre o Fred antes.
+
+3.5 Procedimento de recriação do registro:
+
+a) abrir sessão no primário 187.41.110.244;
+b) editar /var/lib/bind/db.teintinu.com;
+c) adicionar as duas linhas A do Fred;
+d) incrementar o serial no formato AAAAMMDDNN;
+e) executar rndc reload teintinu.com;
+f) conferir com dig fred.teintinu.com em 187.41.110.244 e em 187.124.248.88;
+g) aguardar a transferência para o secundário.
+
+4. NAMESPACE E CARGAS
+
+4.1 Namespace: fred.
+
+4.2 Deployment: fred, uma réplica, estratégia RollingUpdate com maxUnavailable
+zero e maxSurge um. O Pod novo só recebe tráfego depois de /ready responder 200.
+O Pod tem preStop de cinco segundos e terminationGracePeriodSeconds de vinte
+segundos para drenar conexões sem derrubar o serviço.
+
+4.3 Imagem: fred-runtime:1.3-git, construída a partir de oven/bun:1.3-alpine
+com git instalado e arquitetura linux/amd64, que é a dos nós. Ela é importada
+no containerd do nó por scripts/build-runtime-image.sh; o deploy não depende de
+registry externo.
+
+4.4 O bundle da aplicação fica fora da imagem, em hostPath, e é extraído na
+inicialização:
+
+a) /srv/fred/fred-app.tgz contém server.js e public/.
+b) O container cria /app, extrai o pacote e executa bun run server.js.
+c) /srv/fred/data é montado em /data e guarda o SQLite.
+d) Reiniciar o Deployment é obrigatório para carregar bundle novo, porque a
+   extração acontece no start.
+
+4.5 Sondas:
+
+a) liveness em /health a cada 20 segundos;
+b) readiness em /ready a cada 10 segundos;
+c) ambos sem autenticação e sem cache.
+
+4.6 Recursos:
+
+a) requisição de 50 milicores e 128 MiB;
+b) limite de 500 milicores e 512 MiB.
+
+4.7 Segurança do Pod:
+
+a) usuário 1000 e grupo 1000;
+b) fsGroup 1000 para escrita em /data e em /app;
+c) allowPrivilegeEscalation desligado;
+d) todas as capacidades removidas;
+e) /app é volume temporário vazio, para que a extração do bundle funcione sem
+   privilégio de root.
+
+5. INGRESS E TLS
+
+5.1 Ingress com classe traefik e anotação de redirect para HTTPS.
+
+5.2 Certificado emitido por cert-manager com o ClusterIssuer letsencrypt-prod,
+salvo no Secret fred-teintinu-tls.
+
+5.3 Regra única: host fred.teintinu.com, caminho /, backend Service fred na porta
+80, apontando para a porta 17010 do container.
+
+5.4 Cabeçalhos de segurança são emitidos pela aplicação, não pelo Traefik. Isso
+mantém o comportamento igual em desenvolvimento e produção.
+
+6. CONFIGURAÇÃO E SEGREDOS
+
+6.1 O Deployment lê o Secret fred-env. Chaves esperadas:
+
++-----------------------------+----------------------------------------------+
+| Variável                    | Uso                                          |
++-----------------------------+----------------------------------------------+
+| FRED_ENV                    | production                                   |
+| FRED_ACCESS_CODE            | Código do dono, obrigatório                  |
+| FRED_SESSION_SECRET         | Chave HMAC da sessão                         |
+| FRED_SECRETS_KEY            | Material da cifra do configurador            |
+| FRED_PUBLIC_ORIGIN          | https://fred.teintinu.com                    |
+| FRED_OPENHANDS_URL          | URL opcional do runtime OpenHands            |
+| FRED_VOICE_MODE              | cascade ou live                              |
+| FRED_STT_PROVIDER            | browser, openai, grok ou gemini              |
+| FRED_TTS_PROVIDER            | browser, openai ou gemini                    |
+| FRED_TEINTINU_URL            | URL do gerenciador teintinu-net              |
+| FRED_TEINTINU_TOKEN          | Token do gerenciador                         |
+| FRED_MAX_UPLOAD_MB           | Limite de anexo, padrão 25                   |
+| FRED_WORKSPACE_ROOT         | Raiz avançada de diff sem workspace          |
+| DEEPSEEK_API_KEY            | Opcional                                     |
+| OPENAI_API_KEY              | Opcional                                     |
+| GEMINI_API_KEY              | Opcional                                     |
+| XAI_API_KEY                 | Opcional                                     |
+| GITHUB_TOKEN                | Opcional                                     |
+| GITHUB_API_URL              | Opcional                                     |
+| GITLAB_TOKEN                | Opcional                                     |
+| GITLAB_API_URL              | Opcional                                     |
+| LINEAR_API_KEY              | Opcional                                     |
+| JIRA_BASE_URL               | Opcional                                     |
+| JIRA_EMAIL                  | Opcional                                     |
+| JIRA_API_TOKEN              | Opcional                                     |
++-----------------------------+----------------------------------------------+
+
+6.2 O Secret é criado pelo script de deploy. Ele nunca é escrito no manifesto,
+no Git ou na imagem.
+
+6.3 O código de acesso e a chave de sessão são gerados com openssl rand quando
+não existem e ficam em .fred-secrets.env na máquina do operador, arquivo
+ignorado pelo Git.
+
+6.4 Rotação: alterar FRED_ACCESS_CODE invalida apenas novos logins; sessões
+antigas continuam válidas até expirar. Alterar FRED_SESSION_SECRET invalida
+todas as sessões imediatamente. Rotacione a chave quando houver suspeita de
+vazamento.
+
+7. MODELO DE DADOS PERSISTIDO
+
+7.1 SQLite em /srv/fred/data/fred.db, com arquivos auxiliares WAL e SHM.
+
+7.2 Tabelas e índices:
+
++-------------+---------------------------------------------+-------------------+
+| Tabela      | Colunas principais                          | Índice            |
++-------------+---------------------------------------------+-------------------+
+| settings    | key, value, updated_at                      | chave primária    |
+| features    | id, title, stage, position, repo, flag      | position          |
+| tasks       | id, feature_id, role, status, pr_url        | feature_id        |
+| events      | id, at, kind, title, detail                 | id                |
+| versions    | id, tag, env, status, created_at            | id                |
++-------------+---------------------------------------------+-------------------+
+
+7.3 O banco não guarda segredo de fornecedor. Chaves ficam apenas em variável de
+ambiente.
+
+7.4 Backup manual:
+
+a) parar o Deployment por alguns segundos ou aceitar cópia com WAL;
+b) copiar /srv/fred/data/fred.db e os arquivos WAL em conjunto;
+c) guardar com data no nome;
+d) restaurar com o Deployment parado;
+e) verificar /ready depois de subir.
+
+7.5 Nunca apague /srv/fred/data em produção sem backup verificado.
+
+8. PIPELINE DE DEPLOY
+
+8.1 O deploy é manual e explícito. O script scripts/deploy-k8s.sh não executa
+Git e não publica por merge.
+
++--------------------+     +--------------------+     +--------------------+
+| bun install?       |     | bun build          |     | empacotar public   |
+| nao ha dependencia | --> | src/server.ts      | --> | e server.js em tgz |
++--------------------+     +--------------------+     +----------+---------+
+                                                                  |
+                                                                  v
++--------------------+     +--------------------+     +--------------------+
+| rollout restart    | <-- | apply do manifesto | <-- | upload via SSH     |
+| e rollout status   |     | no k3s             |     | para /srv/fred     |
++----------+---------+     +--------------------+     +--------------------+
+           |
+           v
++--------------------+     +--------------------+
+| verificar /health  | --> | verificar login    |
+| por HTTPS          |     | e versao           |
++--------------------+     +--------------------+
+
+8.2 O script usa SSH direto para root@srv1550081.hstgr.cloud e executa
+/usr/local/bin/k3s kubectl. Também aceita o modo container, quando a chave está
+no container teintinu-net-app-1.
+
+8.3 Etapas do script:
+
+a) validar pré-requisitos;
+b) construir build/server.js;
+c) copiar public/ para build/;
+d) gerar build/fred-app.tgz;
+e) criar /srv/fred e /srv/fred/data;
+f) garantir o Secret fred-env;
+g) enviar o bundle;
+h) aplicar deploy/kubernetes.yaml;
+i) reiniciar o Deployment;
+j) aguardar rollout;
+k) verificar /health e /api/health em HTTPS.
+
+8.4 Variáveis do script: SERVER_HOST, SERVER_USER, REMOTE_DIR, NAMESPACE,
+DEPLOYMENT, SITE_URL, SSH_MODE, SSH_CONTAINER, SSH_KEY, MANIFEST.
+
+9. AMBIENTE ALFA, BETA E PRODUÇÃO
+
+9.1 Alfa: publicação automática a partir de tag alpha. Nesta fase, a alfa é o
+próprio fred.teintinu.com, com todas as flags ativas e banco vazio.
+
+9.2 Beta e produção: promoção manual do PO. O Fred registra a intenção, mas não
+executa o rollout. O pipeline do projeto é responsável pelo deploy do artefato
+imutável.
+
+9.3 A versão exibida na interface vem de APP_VERSION, injetada no ambiente.
+
+10. OBSERVABILIDADE E OPERAÇÃO
+
+10.1 Health e readiness são públicos e sem cache.
+
+10.2 Logs em stdout, coletados por kubectl logs. Não há agente de métricas
+dedicado nesta fase.
+
+10.3 Comandos de diagnóstico:
+
+a) kubectl -n fred get pods,deploy,svc,ingress
+b) kubectl -n fred logs deploy/fred --tail=200
+c) kubectl -n fred rollout status deploy/fred
+d) kubectl -n fred describe ingress fred
+e) kubectl -n fred get certificate
+f) curl -sS https://fred.teintinu.com/health
+g) curl -sS https://fred.teintinu.com/ready
+
+10.4 Sintomas e causas prováveis:
+
++---------------------------+------------------------------------------------+
+| Sintoma                   | Causa provável e ação                          |
++---------------------------+------------------------------------------------+
+| 502 no Ingress            | Pod não pronto; ver readiness e logs           |
+| 404 no Ingress            | Regra de host errada; conferir Ingress         |
+| Certificado pendente      | DNS ainda não propagou; conferir A e issuer    |
+| Login recusado            | Código divergente do Secret; recriar Secret    |
+| Página antiga após deploy | Service worker ou cache; recarregar com bypass |
+| SQLite somente leitura    | Dono do hostPath; ajustar para 1000:1000       |
+| OpenHands em branco       | URL, certificado ou bloqueio de frame          |
++---------------------------+------------------------------------------------+
+
+11. RECUPERAÇÃO E ROLLBACK
+
+11.1 Rollback de aplicação: kubectl -n fred rollout undo deploy/fred e verificar
+/health.
+
+11.2 Rollback de dados: restaurar o backup do SQLite com o Deployment parado.
+
+11.3 Rollback de DNS: remover os registros A do Fred no primário, incrementar
+serial e recarregar.
+
+11.4 Rollback de TLS: apagar o Secret fred-teintinu-tls força nova emissão pelo
+cert-manager.
+
+12. LIMITES E RISCOS DE INFRAESTRUTURA
+
+12.1 O bundle em hostPath prende o Pod ao nó do control plane. Se o nó cair, o
+Fred fica indisponível até o nó voltar.
+
+12.2 O SQLite é local ao nó. Não há replicação. Backup manual é obrigatório.
+
+12.3 O OpenHands consome Docker para criar sandboxes. Por isso ele não é
+executado dentro deste cluster nesta fase; roda externo e o Fred apenas embute a
+interface.
+
+12.4 O domínio não está no inventário do gerenciador teintinu-net. Uma
+convergência pode remover o registro DNS.
+
+12.5 O acesso por código do dono é mais simples, porém menos auditável que OIDC.
+A troca está no backlog.
+
+13. CAPACIDADE E CUSTO
+
+13.1 O Fred é leve: uma réplica, sem banco externo e sem cache dedicado.
+
+13.2 O custo real está nas chamadas aos provedores de voz e linguagem, que só
+acontecem quando o PO usa o modo voz em provedor realtime ou quando há pergunta
+livre para o LLM.
+
+13.3 Sem chave configurada, o custo de terceiros é zero: o modo voz usa o
+dispositivo e o fallback de linguagem é local.
+
+
+14. CONFIGURADOR E ANEXOS
+
+14.1 O configurador grava valores cifrados em AES-256-GCM na tabela settings,
+chave secure.config.
+
+14.2 A chave de cifra é derivada de FRED_SECRETS_KEY. Se ela não existir, o
+sistema usa FRED_SESSION_SECRET como material. Trocar o material sem migrar os
+dados perde a configuração gravada.
+
+14.3 A configuração do configurador sobrepõe variáveis de ambiente. O ambiente
+continua sendo o padrão de bootstrap.
+
+14.4 Anexos ficam em /srv/fred/data/uploads, com nome aleatório no disco e nome
+original apenas na tabela attachments.
+
+14.5 O limite de tamanho é FRED_MAX_UPLOAD_MB, padrão 25.
+
+14.6 O conteúdo de anexo é servido apenas com sessão autenticada. Imagens e
+vídeos usam disposição inline; documentos usam attachment.
+
+14.8 Workspaces ficam em /srv/fred/data/workspaces/<uuid>/root. O SQLite guarda
+a URL da raiz, branch, status e os submódulos. O clone é descartável: backupe o
+banco e os anexos; o clone pode ser recriado pelo link Git.
+
+14.9 O backup do Fred inclui:
+
+a) /srv/fred/data/fred.db e arquivos WAL;
+b) /srv/fred/data/uploads e /srv/fred/data/generated;
+c) o Secret fred-env e o arquivo local .fred-secrets.env;
+d) a chave FRED_SECRETS_KEY, sem a qual o configurador não abre.

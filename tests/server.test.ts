@@ -1,0 +1,561 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { loadConfig } from "../src/config";
+import { Store } from "../src/store";
+import { createApp } from "../src/server";
+import { buildCatalog } from "../src/providers/registry";
+import { LoginThrottle } from "../src/auth";
+import { SettingsService } from "../src/settings";
+import { AttachmentService } from "../src/attachments";
+import { PrototypeService } from "../src/prototypes";
+import { WorkspaceService } from "../src/workspaces";
+import { LayaService } from "../src/laya";
+import { OpenHandsService } from "../src/openhands";
+
+let dir = "";
+let store: Store;
+let server: ReturnType<typeof Bun.serve>;
+let base = "";
+let cookie = "";
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), "fred-server-"));
+  const config = loadConfig({
+    dataDir: dir,
+    accessCode: "codigo-de-teste",
+    sessionSecret: "segredo-de-teste",
+    publicDir: resolve(import.meta.dir, "../public"),
+    port: 0,
+    env: "development",
+  });
+  store = new Store(dir);
+  const settings = new SettingsService(store, config);
+  const effective = settings.apply();
+  const catalog = buildCatalog(effective);
+  const handler = createApp({
+    config: effective,
+    baseConfig: config,
+    settings,
+    store,
+    catalog,
+    attachments: new AttachmentService(store, effective),
+    prototypes: new PrototypeService(store, effective.dataDir),
+    workspaces: new WorkspaceService(store, effective),
+    laya: new LayaService(effective),
+    openhands: new OpenHandsService(effective),
+    throttle: new LoginThrottle(),
+  });
+  server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (request, ref) => handler(request, ref),
+  });
+  base = `http://127.0.0.1:${server.port}`;
+});
+
+afterAll(() => {
+  server.stop(true);
+  store.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function login(): Promise<string> {
+  const response = await fetch(`${base}/api/session`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code: "codigo-de-teste" }),
+  });
+  expect(response.status).toBe(200);
+  const setCookie = response.headers.get("set-cookie") ?? "";
+  return setCookie.split(";")[0] ?? "";
+}
+
+describe("servidor HTTP", () => {
+  test("health e ready são públicos", async () => {
+    const health = await fetch(`${base}/health`);
+    expect(health.status).toBe(200);
+    const ready = await fetch(`${base}/ready`);
+    expect(ready.status).toBe(200);
+  });
+
+  test("estado exige sessão", async () => {
+    const response = await fetch(`${base}/api/state`);
+    expect(response.status).toBe(401);
+  });
+
+  test("código errado é recusado", async () => {
+    const response = await fetch(`${base}/api/session`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: "errado" }),
+    });
+    expect(response.status).toBe(401);
+  });
+
+  test("login cria cookie e libera o estado", async () => {
+    cookie = await login();
+    expect(cookie).toContain("fred_session=");
+    const state = await fetch(`${base}/api/state`, { headers: { cookie } });
+    expect(state.status).toBe(200);
+    const payload = (await state.json()) as { features: unknown[]; providers: unknown };
+    expect(Array.isArray(payload.features)).toBe(true);
+    expect(payload.providers).toBeTruthy();
+  });
+
+  test("raiz autenticada entrega o shell PWA", async () => {
+    const response = await fetch(`${base}/`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("FRED");
+    expect(html).toContain("manifest.webmanifest");
+  });
+
+  test("login recebe CSS e JS sem sessão", async () => {
+    const css = await fetch(`${base}/app.css`);
+    expect(css.status).toBe(200);
+    expect(css.headers.get("content-type")).toContain("text/css");
+    const js = await fetch(`${base}/app.js`);
+    expect(js.status).toBe(200);
+    expect(js.headers.get("content-type")).toContain("javascript");
+  });
+
+  test("manifesto e service worker são públicos", async () => {
+    const manifest = await fetch(`${base}/manifest.webmanifest`);
+    expect(manifest.status).toBe(200);
+    const sw = await fetch(`${base}/sw.js`);
+    expect(sw.status).toBe(200);
+  });
+
+  test("comando de voz retorna ações", async () => {
+    const response = await fetch(`${base}/api/command`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ text: "mostre o diff" }),
+    });
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { intent: string; actions: unknown[] };
+    expect(payload.intent).toBe("canvas.diff");
+    expect(payload.actions).toHaveLength(1);
+  });
+
+  test("troca de provedor persiste", async () => {
+    const response = await fetch(`${base}/api/providers`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ capability: "voice", id: "gemini-live" }),
+    });
+    expect(response.status).toBe(200);
+    const state = await fetch(`${base}/api/state`, { headers: { cookie } });
+    const payload = (await state.json()) as { providers: { active: { voice: string } } };
+    expect(payload.providers.active.voice).toBe("gemini-live");
+  });
+
+  test("promoção de versão exige aprovação e não faz rollout", async () => {
+    const response = await fetch(`${base}/api/deploy/promote`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ tag: "v0.4.0-beta.2", env: "beta" }),
+    });
+    expect(response.status).toBe(202);
+    const payload = (await response.json()) as { approvalRequired: boolean; message: string };
+    expect(payload.approvalRequired).toBe(true);
+    expect(payload.message).toContain("manual");
+  });
+
+  test("prioridade de feature reordena a fila", async () => {
+    const first = store.createFeature({ title: "Primeira feature real", repo: "repo" });
+    const second = store.createFeature({ title: "Segunda feature real", repo: "repo" });
+    const response = await fetch(`${base}/api/features/${second.id}/priority`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(response.status).toBe(200);
+    expect(store.listFeatures()[0]?.id).toBe(second.id);
+    expect(first.id).not.toBe(second.id);
+  });
+
+  test("rota desconhecida da API devolve 404", async () => {
+    const response = await fetch(`${base}/api/inexistente`, { headers: { cookie } });
+    expect(response.status).toBe(404);
+  });
+
+
+  test("workspaces começam vazios e recusam URL inválida", async () => {
+    const list = await fetch(`${base}/api/workspaces`, { headers: { cookie } });
+    expect(list.status).toBe(200);
+    const payload = (await list.json()) as { workspaces: unknown[] };
+    expect(payload.workspaces).toHaveLength(0);
+
+    const invalid = await fetch(`${base}/api/workspaces`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ url: "file:///tmp/repo" }),
+    });
+    expect(invalid.status).toBe(400);
+    const error = (await invalid.json()) as { code: string };
+    expect(error.code).toBe("INVALID_URL");
+  });
+
+  test("login GitHub fica desabilitado sem OAuth App e exige configurar", async () => {
+    const auth = await fetch(`${base}/api/auth`);
+    expect(auth.status).toBe(200);
+    const payload = (await auth.json()) as {
+      accessCode: boolean;
+      github: { enabled: boolean; only: boolean };
+    };
+    expect(payload.accessCode).toBe(true);
+    expect(payload.github.enabled).toBe(false);
+    expect(payload.github.only).toBe(false);
+    const start = await fetch(`${base}/auth/github`, { redirect: "manual" });
+    expect(start.status).toBe(302);
+    expect(start.headers.get("location")).toContain("/login?error=github_not_configured");
+  });
+
+  test("fala de voz é persistida e correção é consolidada", async () => {
+    const response = await fetch(`${base}/api/conversation`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        user: "quero isso ou melhor quero aquilo",
+        assistant: "Entendi: quero aquilo.",
+        mode: "voice",
+        intent: "llm.fallback",
+      }),
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as {
+      messages: Array<{ role: string; mode: string; content: string }>;
+      consolidation: { final: string } | null;
+    };
+    expect(payload.consolidation?.final).toBe("quero aquilo");
+    expect(payload.messages.some((message) => message.role === "user" && message.mode === "voice")).toBe(
+      true,
+    );
+    expect(payload.messages.some((message) => message.role === "decision")).toBe(true);
+  });
+
+  test("comando de voz troca o workspace ativo", async () => {
+    store.addWorkspace({
+      name: "Workspace de teste",
+      rootUrl: "https://github.com/octocat/Hello-World.git",
+      branch: "master",
+      path: join(dir, "workspace-test"),
+      status: "ready",
+    });
+    const response = await fetch(`${base}/api/command`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ text: "usar workspace Workspace de teste" }),
+    });
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { intent: string; reply: string };
+    expect(payload.intent).toBe("workspace.switch");
+    expect(payload.reply).toContain("Workspace de teste");
+    expect(store.activeWorkspace()?.name).toBe("Workspace de teste");
+  });
+
+  test("anotação rápida cria e continua um brainstorm", async () => {
+    const first = await fetch(`${base}/api/command`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ text: "anotar no workspace Workspace de teste: primeira ideia" }),
+    });
+    expect(first.status).toBe(200);
+    const start = (await first.json()) as { intent: string; reply: string; speech: string };
+    expect(start.intent).toBe("brainstorm.start");
+    expect(start.reply).toContain("Entendi");
+    expect(start.reply).toContain("primeira ideia");
+    expect(start.speech).toContain("Entendi");
+
+    const second = await fetch(`${base}/api/command`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ text: "anotar no workspace Workspace de teste: segunda ideia" }),
+    });
+    const note = (await second.json()) as { intent: string; reply: string };
+    expect(note.intent).toBe("brainstorm.note");
+    expect(note.reply).toContain("Anotei");
+
+    const list = await fetch(`${base}/api/brainstorms`, { headers: { cookie } });
+    const payload = (await list.json()) as { sessions: Array<{ id: number; noteCount: number }> };
+    expect(payload.sessions[0]?.noteCount).toBe(2);
+  });
+
+  test("programação de LLM inválida é recusada", async () => {
+    const response = await fetch(`${base}/api/llm-schedule`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ schedule: { version: 2 } }),
+    });
+    expect(response.status).toBe(400);
+    const payload = (await response.json()) as { code: string };
+    expect(payload.code).toBe("INVALID_SCHEDULE");
+  });
+
+  test("tarefa concluída atualiza o kanban", async () => {
+    const created = await fetch(`${base}/api/tasks`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ title: "Tarefa de teste", repo: "fred" }),
+    });
+    expect(created.status).toBe(201);
+    const task = ((await created.json()) as {
+      task: { id: number; workspaceId: number; workspaceName: string };
+    }).task;
+    expect(task.workspaceId).toBeGreaterThan(0);
+    expect(task.workspaceName).toBe("Workspace de teste");
+    const updated = await fetch(`${base}/api/tasks/${task.id}/status`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ status: "done" }),
+    });
+    expect(updated.status).toBe(200);
+    const payload = (await updated.json()) as { task: { status: string } };
+    expect(payload.task.status).toBe("done");
+    const removed = await fetch(`${base}/api/tasks/${task.id}`, {
+      method: "DELETE",
+      headers: { cookie },
+    });
+    expect(removed.status).toBe(200);
+  });
+
+  test("JSON dinâmico mascara chaves e esconde Laya interno", async () => {
+    await fetch(`${base}/api/config`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ values: { DEEPSEEK_API_KEY: "test-dynamic-secret" } }),
+    });
+    const response = await fetch(`${base}/api/config/json`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { json: Record<string, string> };
+    expect(payload.json.DEEPSEEK_API_KEY).toBe("***");
+    expect(payload.json.LAYA_URL).toBeUndefined();
+    expect(payload.json.GITHUB_OAUTH_CLIENT_SECRET).toBe("");
+    const proxy = await fetch(`${base}/api/laya/proxy`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ path: "/health" }),
+    });
+    expect([409, 502]).toContain(proxy.status);
+  });
+
+  test("OAuth configurado desliga o código de acesso", async () => {
+    const save = await fetch(`${base}/api/config`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        values: {
+          GITHUB_OAUTH_CLIENT_ID: "test-client",
+          GITHUB_OAUTH_CLIENT_SECRET: "test-secret",
+          GITHUB_OAUTH_CALLBACK_URL: "https://fred.example/auth/github/callback",
+        },
+      }),
+    });
+    expect(save.status).toBe(200);
+    const auth = await fetch(`${base}/api/auth`);
+    const authPayload = (await auth.json()) as {
+      accessCode: boolean;
+      github: { enabled: boolean; only: boolean };
+    };
+    expect(authPayload.accessCode).toBe(false);
+    expect(authPayload.github.enabled).toBe(true);
+    expect(authPayload.github.only).toBe(true);
+    const codeLogin = await fetch(`${base}/api/session`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: "teste123" }),
+    });
+    expect(codeLogin.status).toBe(403);
+    const codePayload = (await codeLogin.json()) as { code: string };
+    expect(codePayload.code).toBe("GITHUB_ONLY");
+  });
+
+  test("SSE /api/live propaga mutação de kanban", async () => {
+    const live = await fetch(`${base}/api/live`, { headers: { cookie } });
+    expect(live.body).not.toBeNull();
+    const reader = live.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    let taskId = 0;
+    try {
+      const created = await fetch(`${base}/api/tasks`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ title: "Tarefa ao vivo" }),
+      });
+      expect(created.status).toBe(201);
+      taskId = ((await created.json()) as { task: { id: number } }).task.id;
+      const deadline = Date.now() + 2_000;
+      while (!text.includes("event: state") && Date.now() < deadline) {
+        const outcome = await Promise.race([
+          reader.read(),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 250)),
+        ]);
+        if (outcome && "value" in outcome && outcome.value) {
+          text += decoder.decode(outcome.value);
+        }
+      }
+      expect(text).toContain("event: state");
+      expect(text).toContain("kanban");
+    } finally {
+      await reader.cancel();
+      if (taskId) {
+        await fetch(`${base}/api/tasks/${taskId}`, { method: "DELETE", headers: { cookie } });
+      }
+    }
+  });
+
+  test("pendências ordenam tarefas e concluem a atual", async () => {
+    const created = await fetch(`${base}/api/tasks`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        title: "Tarefa pendente",
+        prUrl: "https://github.com/teintinu/fred/pull/49",
+      }),
+    });
+    expect(created.status).toBe(201);
+    const task = ((await created.json()) as { task: { id: number; prUrl: string } }).task;
+    expect(task.prUrl).toBe("https://github.com/teintinu/fred/pull/49");
+    const pending = await fetch(`${base}/api/pending`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    const payload = (await pending.json()) as {
+      current: { task: { id: number } } | null;
+      queue: Array<{ task: { id: number } }>;
+    };
+    expect(payload.current?.task.id).toBe(task.id);
+    expect(payload.queue.some((item) => item.task.id === task.id)).toBe(true);
+    const complete = await fetch(`${base}/api/pending/complete`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(complete.status).toBe(200);
+    const after = (await complete.json()) as { current: { task: { id: number } } | null };
+    expect(after.current?.task.id).not.toBe(task.id);
+  });
+
+  test("JSON de provedores inválido é recusado sem gravar", async () => {
+    const response = await fetch(`${base}/api/config`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ values: { LLM_PROVIDER_KEYS_JSON: "{invalido" } }),
+    });
+    expect(response.status).toBe(400);
+    const payload = (await response.json()) as { code: string };
+    expect(payload.code).toBe("INVALID_CONFIG");
+  });
+
+  test("protótipo é gerado localmente, servido com sandbox e removido", async () => {
+    const generate = await fetch(`${base}/api/prototypes/generate`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ prompt: "Painel de aprovação do PO", attachmentIds: [] }),
+    });
+    expect(generate.status).toBe(201);
+    const payload = (await generate.json()) as {
+      prototype: { id: number; source: string; url: string };
+      note: string;
+    };
+    expect(payload.prototype.source).toBe("local");
+    expect(payload.note).toContain("local");
+
+    const content = await fetch(`${base}${payload.prototype.url}`, { headers: { cookie } });
+    expect(content.status).toBe(200);
+    expect(content.headers.get("content-security-policy")).toContain("default-src 'none'");
+    const html = await content.text();
+    expect(html).toContain("<!doctype html>");
+    expect(html).toContain("Painel de aprovação do PO");
+
+    const removed = await fetch(`${base}/api/prototypes/${payload.prototype.id}`, {
+      method: "DELETE",
+      headers: { cookie },
+    });
+    expect(removed.status).toBe(200);
+  });
+
+  test("configurador mascara segredos e aplica a chave DeepSeek", async () => {
+    const viewResponse = await fetch(`${base}/api/config`, { headers: { cookie } });
+    expect(viewResponse.status).toBe(200);
+    const view = (await viewResponse.json()) as {
+      fields: unknown[];
+      configured: Record<string, boolean>;
+      values: Record<string, string>;
+    };
+    expect(view.fields.length).toBeGreaterThan(10);
+    expect(view.values.DEEPSEEK_API_KEY).toBe("");
+
+    const put = await fetch(`${base}/api/config`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        values: {
+          DEEPSEEK_API_KEY: "sk-test-secret-123",
+          DEEPSEEK_MODEL: "deepseek-reasoner",
+          FRED_STT_PROVIDER: "browser",
+        },
+      }),
+    });
+    expect(put.status).toBe(200);
+    const payload = (await put.json()) as {
+      configured: Record<string, boolean>;
+      catalog: { llm: Array<{ id: string; available: boolean }> };
+    };
+    expect(payload.configured.DEEPSEEK_API_KEY).toBe(true);
+    expect(payload.catalog.llm.find((item) => item.id === "deepseek")?.available).toBe(true);
+    expect(JSON.stringify(payload)).not.toContain("sk-test-secret-123");
+  });
+
+  test("anexos aceitam texto, listam, servem conteúdo e removem", async () => {
+    const form = new FormData();
+    form.append("file", new File(["conteudo de teste do briefing"], "briefing.txt", { type: "text/plain" }));
+    form.append("phase", "brainstorm");
+    const upload = await fetch(`${base}/api/attachments`, {
+      method: "POST",
+      headers: { cookie },
+      body: form,
+    });
+    expect(upload.status).toBe(201);
+    const uploaded = (await upload.json()) as { attachment: { id: number; name: string } };
+    expect(uploaded.attachment.name).toBe("briefing.txt");
+
+    const list = await fetch(`${base}/api/attachments`, { headers: { cookie } });
+    const payload = (await list.json()) as { attachments: Array<{ id: number; excerpt: string }> };
+    expect(payload.attachments.some((item) => item.id === uploaded.attachment.id)).toBe(true);
+
+    const content = await fetch(`${base}/api/attachments/${uploaded.attachment.id}/content`, {
+      headers: { cookie },
+    });
+    expect(content.status).toBe(200);
+    expect(await content.text()).toContain("conteudo de teste");
+
+    const removed = await fetch(`${base}/api/attachments/${uploaded.attachment.id}`, {
+      method: "DELETE",
+      headers: { cookie },
+    });
+    expect(removed.status).toBe(200);
+  });
+
+  test("cascata devolve configuração e recusa STT no navegador", async () => {
+    const config = await fetch(`${base}/api/voice/config`, { headers: { cookie } });
+    expect(config.status).toBe(200);
+    const payload = (await config.json()) as { mode: string; holdToTalk: boolean };
+    expect(payload.mode).toBe("cascade");
+    expect(payload.holdToTalk).toBe(true);
+
+    const form = new FormData();
+    form.append("audio", new File(["audio"], "fala.webm", { type: "audio/webm" }));
+    form.append("provider", "browser");
+    const stt = await fetch(`${base}/api/voice/stt`, { method: "POST", headers: { cookie }, body: form });
+    expect(stt.status).toBe(409);
+
+    const tts = await fetch(`${base}/api/voice/tts`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ text: "teste", provider: "browser" }),
+    });
+    expect(tts.status).toBe(409);
+  });});

@@ -1,0 +1,58 @@
+FRED — CONFIGURAÇÃO ASSISTIDA
+
+1. OBJETIVO
+
+1.1 A configuração do Fred é feita por um assistente em linguagem natural e por
+um JSON dinâmico, sem uma tela para cada campo.
+
+1.2 O assistente explica o estado atual, aplica mudanças simples e aponta a
+chave e a página oficial quando falta autorização.
+
+2. ASSISTENTE
+
+2.1 Exemplos de pedido:
+
+a) "mude para voz em cascata com DeepSeek";
+b) "mude para voz ao vivo com Gemini";
+c) "use OpenAI como LLM";
+d) "explique a configuração atual";
+e) "pesquise custos por horário e me ajude a escolher".
+
+2.2 O assistente usa o LLM ativo para responder e um interpretador de intenções
+para as mudanças. Nenhuma chave, token ou segredo é enviado ao LLM.
+
+2.3 Mudanças sem chave disponível não são aplicadas. O assistente devolve o
+nome do campo, o passo para obter a chave e o link oficial.
+
+2.4 A pesquisa de custos consulta o catálogo público do OpenRouter e cai na
+tabela local se a rede falhar.
+
+3. JSON DINÂMICO
+
+3.1 A aba JSON mostra o estado efetivo dos campos usados.
+
+3.2 Segredos aparecem como ***. Para trocar, substitua o valor. Use __clear__
+para remover uma chave.
+
+3.3 Valores *** são ignorados ao salvar; o segredo atual permanece.
+
+3.4 Laya e a raiz antiga de workspace são gerenciados pelo Fred e não aparecem
+no JSON.
+
+4. LAYA INTERNO
+
+4.1 O laya-serve roda no cluster e é acessado pelo servidor do Fred. O PO não
+precisa abrir o endereço interno.
+
+4.2 O configurador mostra apenas o estado interno e o botão Testar Laya pelo
+Fred.
+
+4.3 POST /api/laya/proxy encaminha somente /health e /v1/systemone, com a
+sessão do Fred. Não é um proxy aberto.
+
+5. TELAS
+
+5.1 O configurador tem quatro abas: Assistente, JSON, Aplicativo e Sessão.
+
+5.2 Campos antigos por fornecedor deixam de ser uma tela própria; o
+conhecimento fica no assistente e o estado completo no JSON.
