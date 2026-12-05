@@ -807,6 +807,7 @@ export function createApp(ctx: AppContext) {
 
     if (pathname === "/api/state" && method === "GET") {
       const active = activeProviders(ctx);
+      const activeWorkspace = ctx.workspaces.active();
       return json(
         {
           serverTime: new Date().toISOString(),
@@ -824,19 +825,21 @@ export function createApp(ctx: AppContext) {
             voiceMode: ctx.config.voiceMode,
             maxUploadMb: ctx.config.maxUploadMb,
           },
-          ...ctx.store.snapshot(),
+          ...ctx.store.snapshot(activeWorkspace?.id),
           metrics: listMetrics(),
           attachments: ctx.attachments.list(),
           generatedPrototypes: ctx.prototypes.list(),
           workspaces: ctx.workspaces.list(),
-          activeWorkspace: ctx.workspaces.active(),
+          activeWorkspace,
           llmSchedule: llmScheduleState(ctx),
           conversation: ctx.store.listConversationMessages(),
           openhandsSync: ctx.openhands.lastSync,
-          brainstorms: ctx.store.listBrainstormSessions().map((session) => ({
+          brainstorms: ctx.store
+            .listBrainstormSessions(activeWorkspace?.id)
+            .map((session) => ({
             ...session,
-            noteCount: ctx.store.listBrainstormNotes(session.id).length,
-          })),
+              noteCount: ctx.store.listBrainstormNotes(session.id).length,
+            })),
           voice: voiceRuntimeConfig(ctx.config, active.llm),
           providers: { active, catalog: catalogForClient(ctx.catalog) },
         },
@@ -967,23 +970,35 @@ export function createApp(ctx: AppContext) {
       if (!allowed.includes(status)) {
         return json({ code: "INVALID_STATUS", error: "Status inválido." }, 400, headers);
       }
+      const active = ctx.workspaces.active();
+      if (!active) {
+        return json({ code: "NO_WORKSPACE", error: "Selecione um workspace antes de criar tarefas." }, 409, headers);
+      }
       const task = ctx.store.createTask({
         title: title.slice(0, 300),
         featureId: typeof body.featureId === "number" ? body.featureId : 0,
+        workspaceId: active.id,
+        workspaceName: active.name,
         role: typeof body.role === "string" ? body.role : "agent",
-        repo: typeof body.repo === "string" ? body.repo : "",
+        repo: typeof body.repo === "string" ? body.repo : active.name,
         status,
       });
-      ctx.store.addEvent("kanban", "Tarefa criada", task.title);
-      return json({ task, tasks: ctx.store.listTasks() }, 201, headers);
+      ctx.store.addEvent("kanban", "Tarefa criada", `${active.name}: ${task.title}`);
+      return json({ task, tasks: ctx.store.listTasks(active.id) }, 201, headers);
     }
 
     const taskDeleteMatch = pathname.match(/^\/api\/tasks\/(\d+)$/);
     if (taskDeleteMatch && method === "DELETE") {
-      const removed = ctx.store.deleteTask(Number.parseInt(taskDeleteMatch[1]!, 10));
+      const taskId = Number.parseInt(taskDeleteMatch[1]!, 10);
+      const task = ctx.store.getTask(taskId);
+      const active = ctx.workspaces.active();
+      if (!task || (active && task.workspaceId !== active.id)) {
+        return json({ code: "NOT_FOUND", error: "Tarefa não encontrada neste workspace." }, 404, headers);
+      }
+      const removed = ctx.store.deleteTask(taskId);
       if (!removed) return json({ code: "NOT_FOUND", error: "Tarefa não encontrada." }, 404, headers);
-      ctx.store.addEvent("kanban", "Tarefa removida", "Removida pelo painel.");
-      return json({ removed, tasks: ctx.store.listTasks() }, 200, headers);
+      ctx.store.addEvent("kanban", "Tarefa removida", `${task.workspaceName}: ${task.title}`);
+      return json({ removed, tasks: ctx.store.listTasks(active?.id) }, 200, headers);
     }
 
     const taskStatusMatch = pathname.match(/^\/api\/tasks\/(\d+)\/status$/);
@@ -999,7 +1014,13 @@ export function createApp(ctx: AppContext) {
       if (!allowed.includes(status)) {
         return json({ code: "INVALID_STATUS", error: "Status inválido." }, 400, headers);
       }
-      const task = ctx.store.updateTaskStatus(Number.parseInt(taskStatusMatch[1]!, 10), status);
+      const taskId = Number.parseInt(taskStatusMatch[1]!, 10);
+      const existing = ctx.store.getTask(taskId);
+      const active = ctx.workspaces.active();
+      if (!existing || (active && existing.workspaceId !== active.id)) {
+        return json({ code: "NOT_FOUND", error: "Tarefa não encontrada neste workspace." }, 404, headers);
+      }
+      const task = ctx.store.updateTaskStatus(taskId, status);
       if (!task) return json({ code: "NOT_FOUND", error: "Tarefa não encontrada." }, 404, headers);
       ctx.store.addEvent(
         "kanban",
@@ -1007,7 +1028,7 @@ export function createApp(ctx: AppContext) {
         `Status ${task.status}.`,
       );
       broadcastTask(task);
-      return json({ task, tasks: ctx.store.listTasks() }, 200, headers);
+      return json({ task, tasks: ctx.store.listTasks(active?.id) }, 200, headers);
     }
 
     if (pathname === "/api/conversation" && method === "GET") {
@@ -1055,9 +1076,12 @@ export function createApp(ctx: AppContext) {
     }
 
     if (pathname === "/api/brainstorms" && method === "GET") {
-      const workspaceId = Number.parseInt(url.searchParams.get("workspaceId") ?? "", 10);
+      const requested = Number.parseInt(url.searchParams.get("workspaceId") ?? "", 10);
+      const workspaceId = Number.isInteger(requested)
+        ? requested
+        : ctx.workspaces.active()?.id;
       const sessions = ctx.store
-        .listBrainstormSessions(Number.isInteger(workspaceId) ? workspaceId : undefined)
+        .listBrainstormSessions(workspaceId)
         .map((session) => ({
           ...session,
           noteCount: ctx.store.listBrainstormNotes(session.id).length,

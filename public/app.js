@@ -1409,6 +1409,7 @@ function renderKanbanCanvas() {
   const level = state.kanbanLevel;
   const features = state.data?.features ?? [];
   const tasks = state.data?.tasks ?? [];
+  const activeWorkspace = state.activeWorkspace;
 
   const tabs = `
     <div class="repo-tabs" style="margin-bottom:16px">
@@ -1420,6 +1421,7 @@ function renderKanbanCanvas() {
   if (level === "features") {
     canvasBody.innerHTML = `
       ${tabs}
+      <p class="source-tag">workspace: ${escapeHtml(activeWorkspace?.name ?? "nenhum")}</p>
       ${
         features.length
           ? `<ol class="queue">
@@ -1447,6 +1449,7 @@ function renderKanbanCanvas() {
   } else {
     canvasBody.innerHTML = `
       ${tabs}
+      <p class="source-tag">workspace: ${escapeHtml(activeWorkspace?.name ?? "nenhum")}</p>
       <div class="task-create">
         <input id="new-task-title" placeholder="Nova tarefa real do time..." aria-label="Título da nova tarefa" />
         <button class="btn ghost" type="button" id="create-task">Criar tarefa</button>
@@ -1487,8 +1490,15 @@ function renderKanbanCanvas() {
       toast("Informe o título da tarefa.");
       return;
     }
+    if (!state.activeWorkspace) {
+      toast("Selecione um workspace antes de criar tarefas.");
+      return;
+    }
     try {
-      await api("/api/tasks", { method: "POST", body: JSON.stringify({ title, repo: state.activeWorkspace?.name ?? "" }) });
+      await api("/api/tasks", {
+        method: "POST",
+        body: JSON.stringify({ title, repo: state.activeWorkspace.name }),
+      });
       input.value = "";
       await refreshState();
       renderKanbanCanvas();

@@ -196,7 +196,7 @@ b) Na inicialização em produção, o Fred sonda candidatos conhecidos de OpenH
 c) A instância OpenHands roda na teintinu-net em openhands.teintinu.com/canvas,
    namespace openhands, com chave em openhands-env.
 d) O Fred cria conversas no OpenHands por POST /api/openhands/conversation,
-   com a chave de sessão e o modelo DeepSeek no servidor. O comando
+   com a chave de sessão e o LLM ativo do Fred no servidor. O comando
    "mande para o OpenHands: ..." e o formulário da aba usam essa rota.
 e) Sem serviço encontrado, o runtime local permanece e o Fred informa que o
    OpenHands não está configurado.
@@ -204,7 +204,8 @@ e) Sem serviço encontrado, o runtime local permanece e o Fred informa que o
 3.16 Anotação rápida e brainstorm.
 
 a) O comando "anotar ... no workspace nome" cria ou continua um brainstorm
-   persistente daquele workspace.
+   persistente daquele workspace. Brainstorm é sempre filtrado pelo workspace
+   ativo.
 b) O brainstorm fica ativo até o PO concluir; a sessão e as notas ficam no
    SQLite e podem ser retomadas depois.
 c) O canvas Brainstorm lista sessões, notas e ações Novo, Anotar e Concluir.
@@ -219,6 +220,15 @@ c) Quando o PO se corrige, a decisão final é gravada como uma mensagem
    consolidada, sem apagar a fala original.
 d) O Fred só considera a conversa continuada quando o texto e a voz apontam
    para o mesmo histórico do servidor.
+
+3.18 Notificações de tarefa.
+
+a) Tarefa concluída ou bloqueada gera evento no SSE /api/notifications.
+b) O PWA usa a notificação do sistema quando o PO autoriza. No celular, a
+   notificação aparece na central do PWA instalado enquanto o Fred estiver em
+   segundo plano.
+c) Sem permissão ou com o Fred fechado, o evento não vira notificação do
+   sistema; o painel de atividade continua registrando.
 
 3.19 Login GitHub e escopos.
 
@@ -239,14 +249,20 @@ b) Ao salvar configuração, mudar a programação horária ou iniciar, o Fred
 c) POST /api/openhands/conversation usa o provedor ativo no momento da criação
    da conversa.
 
-3.18 Notificações de tarefa.
+3.21 Kanban e brainstorm por workspace.
 
-a) Tarefa concluída ou bloqueada gera evento no SSE /api/notifications.
-b) O PWA usa a notificação do sistema quando o PO autoriza. No celular, a
-   notificação aparece na central do PWA instalado enquanto o Fred estiver em
-   segundo plano.
-c) Sem permissão ou com o Fred fechado, o evento não vira notificação do
-   sistema; o painel de atividade continua registrando.
+a) Cada tarefa do kanban guarda workspace_id e workspace_name.
+b) O estado e as rotas de criar, mudar status e remover tarefas usam o workspace
+   ativo.
+c) Brainstorm e kanban nunca misturam workspaces diferentes.
+
+3.22 Publicar.
+
+a) Publicar ou publique significa executar git add, git commit, git push e o
+   deploy manual em https://fred.teintinu.com.
+b) Publicar não inclui merge, marcar PR como pronto, force push nem promoção de
+   beta.
+c) O deploy usa scripts/deploy-k8s.sh com versão alfa explícita.
 
 4. ARQUITETURA E FRONTEIRAS
 

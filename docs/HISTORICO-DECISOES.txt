@@ -469,3 +469,24 @@ faltarem, o login GitHub é recusado com orientação para autorizar de novo.
 31.3 O LLM do OpenHands passou a ser sincronizado com o provedor ativo do Fred
 em vez de fixar DeepSeek. A sincronização ocorre ao salvar configuração, mudar a
 programação horária, iniciar e por POST /api/openhands/configure.
+
+
+32. 2026-12-05 09:42, BRAINSTORM E KANBAN POR WORKSPACE
+
+32.1 As tarefas do kanban passaram a guardar workspace_id e workspace_name. O
+estado, a criação, a mudança de status e a remoção usam o workspace ativo.
+
+32.2 O canvas Kanban exibe o workspace ativo e não mistura tarefas de projetos
+diferentes.
+
+32.3 O canvas Brainstorm e /api/brainstorms filtram as sessões pelo workspace
+ativo. A sessão continua vinculada ao workspace em que foi criada.
+
+
+33. 2026-12-05 09:48, DEFINIÇÃO DE PUBLICAR
+
+33.1 Publicar ou publique passou a significar git add, git commit, git push e
+deploy manual em https://fred.teintinu.com.
+
+33.2 Publicar não inclui merge, marcação do PR como pronto, force push ou
+promoção de beta.

@@ -296,7 +296,11 @@ describe("servidor HTTP", () => {
       body: JSON.stringify({ title: "Tarefa de teste", repo: "fred" }),
     });
     expect(created.status).toBe(201);
-    const task = ((await created.json()) as { task: { id: number } }).task;
+    const task = ((await created.json()) as {
+      task: { id: number; workspaceId: number; workspaceName: string };
+    }).task;
+    expect(task.workspaceId).toBeGreaterThan(0);
+    expect(task.workspaceName).toBe("Workspace de teste");
     const updated = await fetch(`${base}/api/tasks/${task.id}/status`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },

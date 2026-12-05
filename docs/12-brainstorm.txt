@@ -43,8 +43,9 @@ guardam conteúdo e horário.
 
 4.1 O botão Brainstorm fica no rodapé da barra lateral do modo texto.
 
-4.2 O canvas lista as sessões, mostra as notas em ordem, permite anotar, criar
-uma sessão nova e concluir.
+4.2 O canvas lista as sessões do workspace ativo, mostra as notas em ordem,
+permite anotar, criar uma sessão nova e concluir. Brainstorm é por workspace; o
+quadro não mistura sessões de projetos diferentes.
 
 4.3 O estado vazio explica o comando de voz para começar.
 

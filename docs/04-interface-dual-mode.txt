@@ -428,3 +428,6 @@ Anotar e Concluir.
 
 23.4 A anotação rápida por voz não interrompe o modo voz; a sessão fica ativa
 para continuar no canvas ou no texto.
+
+23.5 Brainstorm e kanban são por workspace. O canvas mostra apenas as sessões e
+tarefas do workspace ativo; trocar de workspace troca o quadro.

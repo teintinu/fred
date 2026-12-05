@@ -364,3 +364,14 @@ milestones e projects. O código de acesso continua como fallback.
 17.5 O LLM do OpenHands é sincronizado com o provedor ativo do Fred. A
 sincronização ocorre ao salvar configuração, ao mudar a programação horária, na
 inicialização e em POST /api/openhands/configure.
+
+
+18. DEFINIÇÃO DE PUBLICAR
+
+18.1 Publicar ou publique significa git add, git commit, git push e deploy
+manual em https://fred.teintinu.com.
+
+18.2 Publicar não inclui merge, marcação do PR como pronto, force push ou
+promoção de beta.
+
+18.3 O deploy usa scripts/deploy-k8s.sh com versão alfa explícita.

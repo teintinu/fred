@@ -27,6 +27,8 @@ export interface Feature {
 export interface Task {
   id: number;
   featureId: number;
+  workspaceId: number;
+  workspaceName: string;
   title: string;
   role: string;
   repo: string;
@@ -254,12 +256,22 @@ export class Store {
       CREATE INDEX IF NOT EXISTS idx_features_position ON features(position);
       CREATE INDEX IF NOT EXISTS idx_tasks_feature ON tasks(feature_id);
     `);
+    const taskColumns = this.db
+      .query<{ name: string }, []>("PRAGMA table_info(tasks)")
+      .all()
+      .map((column) => column.name);
+    if (!taskColumns.includes("workspace_id")) {
+      this.db.exec("ALTER TABLE tasks ADD COLUMN workspace_id INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!taskColumns.includes("workspace_name")) {
+      this.db.exec("ALTER TABLE tasks ADD COLUMN workspace_name TEXT NOT NULL DEFAULT '';");
+    }
   }
 
-  snapshot(): Snapshot {
+  snapshot(workspaceId?: number): Snapshot {
     return {
       features: this.listFeatures(),
-      tasks: this.listTasks(),
+      tasks: this.listTasks(workspaceId),
       events: this.listEvents(30),
       versions: this.listVersions(),
     };
@@ -357,6 +369,8 @@ export class Store {
   createTask(input: {
     title: string;
     featureId?: number;
+    workspaceId?: number;
+    workspaceName?: string;
     role?: string;
     repo?: string;
     status?: TaskStatus;
@@ -364,11 +378,13 @@ export class Store {
     const status = input.status ?? "todo";
     const result = this.db
       .query(
-        `INSERT INTO tasks (feature_id, title, role, repo, status, pr_url, worktree, updated_at)
-         VALUES (?, ?, ?, ?, ?, '', '', ?)`,
+        `INSERT INTO tasks (feature_id, workspace_id, workspace_name, title, role, repo, status, pr_url, worktree, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, '', '', ?)`,
       )
       .run(
         input.featureId ?? 0,
+        input.workspaceId ?? 0,
+        input.workspaceName ?? "",
         input.title,
         input.role ?? "agent",
         input.repo ?? "",
@@ -382,7 +398,8 @@ export class Store {
     return (
       this.db
         .query<Task, [number]>(
-          `SELECT id, feature_id AS featureId, title, role, repo, status,
+          `SELECT id, feature_id AS featureId, workspace_id AS workspaceId,
+                  workspace_name AS workspaceName, title, role, repo, status,
                   pr_url AS prUrl, worktree, updated_at AS updatedAt
            FROM tasks WHERE id = ?`,
         )
@@ -402,14 +419,25 @@ export class Store {
     return this.getTask(id);
   }
 
-  listTasks(): Task[] {
+  listTasks(workspaceId?: number): Task[] {
+    if (workspaceId === undefined) {
+      return this.db
+        .query<Task, []>(
+          `SELECT id, feature_id AS featureId, workspace_id AS workspaceId,
+                  workspace_name AS workspaceName, title, role, repo, status,
+                  pr_url AS prUrl, worktree, updated_at AS updatedAt
+           FROM tasks ORDER BY id ASC`,
+        )
+        .all();
+    }
     return this.db
-      .query<Task, []>(
-        `SELECT id, feature_id AS featureId, title, role, repo, status,
+      .query<Task, [number]>(
+        `SELECT id, feature_id AS featureId, workspace_id AS workspaceId,
+                workspace_name AS workspaceName, title, role, repo, status,
                 pr_url AS prUrl, worktree, updated_at AS updatedAt
-         FROM tasks ORDER BY id ASC`,
+         FROM tasks WHERE workspace_id = ? ORDER BY id ASC`,
       )
-      .all();
+      .all(workspaceId);
   }
 
   listEvents(limit = 30): EventRecord[] {

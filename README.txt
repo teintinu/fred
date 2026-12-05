@@ -79,7 +79,13 @@ commit/push, issues, milestones e projects. O código de acesso continua como
 fallback.
 
 2.15 O LLM do OpenHands acompanha o provedor ativo do Fred, inclusive mudanças
-de chave, modelo e faixa horária. Tarefa
+de chave, modelo e faixa horária.
+
+2.16 Brainstorm e kanban são por workspace: cada quadro mostra apenas as sessões
+e tarefas do workspace ativo.
+
+2.17 Publicar ou publique significa git add, git commit, git push e deploy
+manual em fred.teintinu.com; não inclui merge nem marcar o PR como pronto. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 
