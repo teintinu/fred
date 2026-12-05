@@ -156,7 +156,11 @@ resultado volta para a conversa.
 tarefa usa um worktree isolado, uma branch própria e uma conversa interna do
 OpenHands; o resultado volta para a conversa principal.
 
-2.36 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.36 Ao concluir uma tarefa com mudanças, o Fred commita o worktree, empurra a
+branch e abre o PR usando o token GitHub do PO. O PR volta para a conversa e pode
+ser revisado no próprio Fred.
+
+2.37 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa

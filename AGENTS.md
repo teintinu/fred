@@ -363,6 +363,11 @@ d) O worktree fica em DATA_DIR/workspaces/<workspace>/worktrees/job-<id> e a
    branch em agent/job-<id>-<titulo>.
 e) O status vai de queued para running e termina em done ou error.
 f) O OpenHands pode criar PR, mas não aprova, faz merge, cria tag ou faz deploy.
+g) Ao concluir uma tarefa com mudanças, o Fred usa o token GitHub do PO para
+   commitar o worktree, empurrar a branch e abrir o PR. Sem mudanças, não abre
+   PR. Sem token ou com push recusado, preserva o worktree e informa o motivo.
+h) O PR contém o tipo do entregável e volta para a conversa; o popover oferece
+   revisão no Fred.
 
 3.31 Análise do workspace pelo PM.
 

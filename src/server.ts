@@ -2712,6 +2712,7 @@ export function createApp(ctx: AppContext) {
             conversationId: conversation.id,
             workspaceId: activeWorkspace.id,
             workspacePath,
+            baseBranch: activeWorkspace.branch || "main",
             workspaceContext: workspaceContext ?? "",
             pmReply: outcome.reply,
             jobs: planned,
@@ -2896,10 +2897,21 @@ export function startServer(baseConfig: AppConfig): {
     broadcast: (areas, payload) => broadcastLive(areas, payload),
     addEvent: (kind, title, detail) => store.addEvent(kind, title, detail),
   });
-  const agentJobs = new AgentJobRunner(store, openhands, {
-    broadcast: (areas, payload) => broadcastLive(areas, payload),
-    addEvent: (kind, title, detail) => store.addEvent(kind, title, detail),
-  });
+  const agentJobs = new AgentJobRunner(
+    store,
+    openhands,
+    {
+      broadcast: (areas, payload) => broadcastLive(areas, payload),
+      addEvent: (kind, title, detail) => store.addEvent(kind, title, detail),
+    },
+    () => {
+      const current = settings.apply();
+      return {
+        token: current.scm.github.token,
+        apiUrl: current.scm.github.apiUrl || "https://api.github.com",
+      };
+    },
+  );
   const ctx: AppContext = {
     config,
     baseConfig,

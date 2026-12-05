@@ -741,3 +741,18 @@ agent/job-<id>-<titulo> e conversa interna do OpenHands.
 final, o Fred resume e volta ao estado ocioso.
 
 51.4 O popover mostra o total de execuções e quantas estão em andamento.
+
+
+52. 2026-12-05 22:05, PR DE ARTEFATOS
+
+52.1 Ao concluir um job com mudanças, o Fred commita o worktree, empurra a branch
+e abre um PR no GitHub com o token do PO.
+
+52.2 O corpo do PR registra a tarefa, o papel do agente, o tipo de entregável e
+que o agente não aprovou nem mergeou.
+
+52.3 Sem mudanças não há PR. Sem token ou com push recusado, o worktree é
+preservado e o motivo volta para a conversa.
+
+52.4 O PR pode ser de código, especificação, arquitetura ou protótipo. A conversa
+recebe a URL e oferece revisão no Fred, arquivo por arquivo.

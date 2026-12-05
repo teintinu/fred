@@ -4128,9 +4128,14 @@ function renderConversationPopover(conversation) {
       ${conversation.prUrl ? `<div><dt>PR</dt><dd><a href="${escapeHtml(conversation.prUrl)}" target="_blank" rel="noreferrer noopener">${escapeHtml(conversation.prUrl)}</a></dd></div>` : ""}
     </dl>
     <p class="hint">${kind === "Brainstorm" ? "A conversa começa como brainstorm; comandos operacionais na primeira mensagem mudam o tipo." : "Conversa de trabalho iniciada por um comando operacional."}</p>
+    ${conversation.prUrl ? `<button class="btn accent" type="button" id="conversation-review">Revisar PR no Fred</button>` : ""}
   `;
   popover.classList.remove("hidden");
   $("#conversation-popover-close")?.addEventListener("click", () => toggleConversationPopover(false));
+  $("#conversation-review")?.addEventListener("click", () => {
+    toggleConversationPopover(false);
+    startReview(0, conversation.prUrl);
+  });
 }
 
 async function loadOpenHandsStatus() {

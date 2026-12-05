@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
 import type { LlmProvider } from "./providers/types";
 import type { AgentJobRecord, Store } from "./store";
 import type { OpenHandsService } from "./openhands";
@@ -128,6 +129,114 @@ function createWorktree(root: string, path: string, branch: string): string {
   return path;
 }
 
+function runGit(path: string, args: string[], env: Record<string, string> = {}): { ok: boolean; out: string } {
+  const result = spawnSync("git", ["-C", path, ...args], {
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 2_000_000,
+    env: { ...process.env, ...env },
+  });
+  return {
+    ok: result.status === 0,
+    out: (result.stdout || result.stderr || "").trim(),
+  };
+}
+
+function githubRepo(remote: string): { owner: string; repo: string } | null {
+  const match = remote.match(/github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i);
+  if (!match) return null;
+  return { owner: match[1]!, repo: match[2]! };
+}
+
+async function createPullRequest(input: {
+  worktreePath: string;
+  branch: string;
+  baseBranch: string;
+  title: string;
+  deliverable: string;
+  role: string;
+  token: string;
+  apiUrl: string;
+}): Promise<{ url: string; note: string }> {
+  const remote = runGit(input.worktreePath, ["remote", "get-url", "origin"]);
+  if (!remote.ok) return { url: "", note: "Repositório remoto não encontrado." };
+  const parsed = githubRepo(remote.out);
+  if (!parsed) return { url: "", note: "Remoto não é GitHub." };
+
+  const status = runGit(input.worktreePath, ["status", "--porcelain"]);
+  if (status.out) {
+    const added = runGit(input.worktreePath, ["add", "-A"]);
+    if (!added.ok) return { url: "", note: `git add falhou: ${added.out.slice(0, 200)}` };
+    const committed = runGit(input.worktreePath, [
+      "-c", "user.name=Fred",
+      "-c", "user.email=fred@teintinu.com",
+      "commit", "-m", `agent: ${input.title}`,
+    ]);
+    if (!committed.ok) return { url: "", note: `git commit falhou: ${committed.out.slice(0, 200)}` };
+  }
+
+  const ahead = runGit(input.worktreePath, ["rev-list", "--count", `${input.baseBranch}..HEAD`]);
+  if (!ahead.ok || Number.parseInt(ahead.out, 10) === 0) {
+    return { url: "", note: "Nenhuma alteração para abrir PR." };
+  }
+
+  const askpass = join(tmpdir(), `fred-askpass-${process.pid}-${Date.now()}.sh`);
+  try {
+    writeFileSync(
+      askpass,
+      '#!/bin/sh\ncase "$1" in\n  *Username*) printf "%s\\n" "x-access-token" ;;\n  *) printf "%s\\n" "$FRED_GIT_TOKEN" ;;\nesac\n',
+      { mode: 0o700 },
+    );
+    const pushed = runGit(
+      input.worktreePath,
+      ["push", "-u", "origin", input.branch],
+      {
+        GIT_ASKPASS: askpass,
+        GIT_TERMINAL_PROMPT: "0",
+        FRED_GIT_TOKEN: input.token,
+      },
+    );
+    if (!pushed.ok) return { url: "", note: `git push falhou: ${pushed.out.slice(0, 300)}` };
+  } finally {
+    rmSync(askpass, { force: true });
+  }
+
+  const body = [
+    `Tarefa delegada pelo Fred: ${input.title}.`,
+    `Papel do agente: ${input.role}.`,
+    `Entregável: ${input.deliverable || "resultado da tarefa"}.`,
+    "Trabalho executado em worktree isolado. Este PR não foi aprovado nem mergeado pelo agente.",
+    "A aprovação é do PO ou do fluxo de review do Fred.",
+  ].join("\n\n");
+  const response = await fetch(
+    `${input.apiUrl.replace(/\/+$/, "")}/repos/${parsed.owner}/${parsed.repo}/pulls`,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${input.token}`,
+        accept: "application/vnd.github+json",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        title: `[Fred] ${input.title}`,
+        head: input.branch,
+        base: input.baseBranch,
+        body,
+      }),
+      signal: AbortSignal.timeout(20_000),
+    },
+  );
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 300);
+    return { url: "", note: `GitHub recusou o PR (HTTP ${response.status}): ${detail}` };
+  }
+  const payload = (await response.json()) as { html_url?: unknown };
+  return {
+    url: typeof payload.html_url === "string" ? payload.html_url : "",
+    note: "",
+  };
+}
+
 export class AgentJobRunner {
   private timers = new Map<number, ReturnType<typeof setInterval>>();
   private polling = new Set<number>();
@@ -138,12 +247,14 @@ export class AgentJobRunner {
     private readonly store: Store,
     private readonly openhands: OpenHandsService,
     private readonly events: JobEvents,
+    private readonly github: () => { token: string; apiUrl: string } = () => ({ token: "", apiUrl: "https://api.github.com" }),
   ) {}
 
   async start(input: {
     conversationId: number;
     workspaceId: number;
     workspacePath: string;
+    baseBranch: string;
     workspaceContext: string;
     pmReply: string;
     jobs: PlannedJob[];
@@ -157,6 +268,7 @@ export class AgentJobRunner {
         brief: planned.brief,
         role: planned.role,
         deliverable: planned.deliverable,
+        baseBranch: input.baseBranch,
       });
       const branch = `agent/job-${job.id}-${slug(planned.title)}`;
       const worktreePath = join(dirname(input.workspacePath), "worktrees", `job-${job.id}`);
@@ -242,15 +354,15 @@ export class AgentJobRunner {
       if (!info) return;
       const started = this.startedAt.get(jobId) ?? Date.now();
       if (Date.now() - started > MAX_WAIT_MS) {
-        this.finish(jobId, "error", "", "Tempo máximo de execução excedido.");
+        await this.finish(jobId, "error", "", "Tempo máximo de execução excedido.");
         return;
       }
       if (!["finished", "error", "stuck"].includes(info.execution_status)) return;
       if (info.execution_status === "finished") {
         const result = await this.openhands.finalResponse(openhandsId);
-        this.finish(jobId, "done", result || "OpenHands terminou sem resposta textual.", "");
+        await this.finish(jobId, "done", result || "OpenHands terminou sem resposta textual.", "");
       } else {
-        this.finish(jobId, "error", "", `OpenHands terminou com status ${info.execution_status}.`);
+        await this.finish(jobId, "error", "", `OpenHands terminou com status ${info.execution_status}.`);
       }
     } catch {
       // falha transitória; segue o polling
@@ -259,18 +371,54 @@ export class AgentJobRunner {
     }
   }
 
-  private finish(jobId: number, status: "done" | "error", result: string, error: string): void {
+  private async finish(jobId: number, status: "done" | "error", result: string, error: string): Promise<void> {
     if (this.delivered.has(jobId)) return;
     this.delivered.add(jobId);
+    const current = this.store.getAgentJob(jobId);
+    if (!current) return;
+    let prUrl = "";
+    let finalResult = result;
+    if (status === "done") {
+      const existing = result.match(/https:\/\/github\.com\/[^\s)]+\/pull\/\d+/i)?.[0] ?? "";
+      if (existing) {
+        prUrl = existing;
+      } else {
+        const github = this.github();
+        if (!github.token) {
+          finalResult = `${result}\n\nPR não criado: token GitHub ausente.`;
+        } else {
+          try {
+            const opened = await createPullRequest({
+              worktreePath: current.worktreePath,
+              branch: current.branch,
+              baseBranch: current.baseBranch || "main",
+              title: current.title,
+              deliverable: current.deliverable,
+              role: current.role,
+              token: github.token,
+              apiUrl: github.apiUrl || "https://api.github.com",
+            });
+            if (opened.url) {
+              prUrl = opened.url;
+            } else if (opened.note) {
+              finalResult = `${result}\n\nPR: ${opened.note}`;
+            }
+          } catch (prError) {
+            finalResult = `${result}\n\nPR não criado: ${(prError as Error).message.slice(0, 300)}`;
+          }
+        }
+      }
+    }
     const job = this.store.updateAgentJob(jobId, {
       status,
-      result: result.slice(0, 12_000),
+      result: finalResult.slice(0, 12_000),
       error,
+      prUrl,
     });
     if (!job) return;
     const content =
       status === "done"
-        ? `[${job.title}]\n${result.slice(0, 8_000)}`
+        ? `[${job.title}]\n${finalResult.slice(0, 8_000)}${prUrl ? `\n\nPR: ${prUrl}` : ""}`
         : `[${job.title}] Falhou: ${error}`;
     this.store.addConversationMessage({
       conversationId: job.conversationId,
@@ -293,12 +441,16 @@ export class AgentJobRunner {
     const all = this.store.listAgentJobs(job.conversationId);
     if (all.every((item) => ["done", "error"].includes(item.status))) {
       const done = all.filter((item) => item.status === "done").length;
-      this.store.updateConversation(job.conversationId, { status: "idle" });
+      const withPr = all.find((item) => item.prUrl);
+      this.store.updateConversation(job.conversationId, {
+        status: withPr ? "pr" : "idle",
+        prUrl: withPr?.prUrl ?? "",
+      });
       this.store.addConversationMessage({
         conversationId: job.conversationId,
         role: "assistant",
         agentRole: "pm",
-        content: `Execuções concluídas: ${done} de ${all.length}. Os resultados estão nesta conversa.`,
+        content: `Execuções concluídas: ${done} de ${all.length}. ${withPr ? `PR aberto: ${withPr.prUrl}. ` : ""}Os resultados estão nesta conversa.`,
         mode: "text",
         intent: "agent.summary",
       });

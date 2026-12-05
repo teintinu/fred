@@ -146,8 +146,10 @@ export interface AgentJobRecord {
   status: AgentJobStatus;
   branch: string;
   worktreePath: string;
+  baseBranch: string;
   openhandsConversationId: string;
   openhandsUrl: string;
+  prUrl: string;
   result: string;
   error: string;
   createdAt: string;
@@ -363,8 +365,10 @@ export class Store {
         status TEXT NOT NULL DEFAULT 'queued',
         branch TEXT NOT NULL DEFAULT '',
         worktree_path TEXT NOT NULL DEFAULT '',
+        base_branch TEXT NOT NULL DEFAULT '',
         openhands_conversation_id TEXT NOT NULL DEFAULT '',
         openhands_url TEXT NOT NULL DEFAULT '',
+        pr_url TEXT NOT NULL DEFAULT '',
         result TEXT NOT NULL DEFAULT '',
         error TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
@@ -467,6 +471,16 @@ export class Store {
     }
     if (!conversationColumns.includes("openhands_updated_at")) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN openhands_updated_at TEXT NOT NULL DEFAULT '';");
+    }
+    const agentJobColumns = this.db
+      .query<{ name: string }, []>("PRAGMA table_info(agent_jobs)")
+      .all()
+      .map((column) => column.name);
+    if (!agentJobColumns.includes("base_branch")) {
+      this.db.exec("ALTER TABLE agent_jobs ADD COLUMN base_branch TEXT NOT NULL DEFAULT '';");
+    }
+    if (!agentJobColumns.includes("pr_url")) {
+      this.db.exec("ALTER TABLE agent_jobs ADD COLUMN pr_url TEXT NOT NULL DEFAULT '';");
     }
   }
 
@@ -1055,12 +1069,13 @@ export class Store {
     brief: string;
     role?: string;
     deliverable?: string;
+    baseBranch?: string;
   }): AgentJobRecord {
     const now = new Date().toISOString();
     const result = this.db
       .query(
-        `INSERT INTO agent_jobs (conversation_id, workspace_id, title, brief, role, deliverable, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO agent_jobs (conversation_id, workspace_id, title, brief, role, deliverable, base_branch, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         input.conversationId,
@@ -1069,6 +1084,7 @@ export class Store {
         input.brief,
         input.role ?? "pm",
         input.deliverable ?? "",
+        input.baseBranch ?? "",
         now,
         now,
       );
@@ -1081,8 +1097,9 @@ export class Store {
         .query<AgentJobRecord, [number]>(
           `SELECT id, conversation_id AS conversationId, workspace_id AS workspaceId, title, brief,
                   role, deliverable, status, branch, worktree_path AS worktreePath,
+                  base_branch AS baseBranch,
                   openhands_conversation_id AS openhandsConversationId,
-                  openhands_url AS openhandsUrl, result, error,
+                  openhands_url AS openhandsUrl, pr_url AS prUrl, result, error,
                   created_at AS createdAt, updated_at AS updatedAt
            FROM agent_jobs WHERE id = ?`,
         )
@@ -1096,8 +1113,9 @@ export class Store {
         .query<AgentJobRecord, [number]>(
           `SELECT id, conversation_id AS conversationId, workspace_id AS workspaceId, title, brief,
                   role, deliverable, status, branch, worktree_path AS worktreePath,
+                  base_branch AS baseBranch,
                   openhands_conversation_id AS openhandsConversationId,
-                  openhands_url AS openhandsUrl, result, error,
+                  openhands_url AS openhandsUrl, pr_url AS prUrl, result, error,
                   created_at AS createdAt, updated_at AS updatedAt
            FROM agent_jobs WHERE conversation_id = ? ORDER BY id ASC`,
         )
@@ -1107,8 +1125,9 @@ export class Store {
       .query<AgentJobRecord, []>(
         `SELECT id, conversation_id AS conversationId, workspace_id AS workspaceId, title, brief,
                 role, deliverable, status, branch, worktree_path AS worktreePath,
+                base_branch AS baseBranch,
                 openhands_conversation_id AS openhandsConversationId,
-                openhands_url AS openhandsUrl, result, error,
+                openhands_url AS openhandsUrl, pr_url AS prUrl, result, error,
                 created_at AS createdAt, updated_at AS updatedAt
          FROM agent_jobs ORDER BY id ASC`,
       )
@@ -1117,22 +1136,24 @@ export class Store {
 
   updateAgentJob(
     id: number,
-    input: Partial<Pick<AgentJobRecord, "status" | "branch" | "worktreePath" | "openhandsConversationId" | "openhandsUrl" | "result" | "error">>,
+    input: Partial<Pick<AgentJobRecord, "status" | "branch" | "worktreePath" | "baseBranch" | "openhandsConversationId" | "openhandsUrl" | "prUrl" | "result" | "error">>,
   ): AgentJobRecord | null {
     const job = this.getAgentJob(id);
     if (!job) return null;
     this.db
       .query(
-        `UPDATE agent_jobs SET status = ?, branch = ?, worktree_path = ?,
-                openhands_conversation_id = ?, openhands_url = ?, result = ?, error = ?,
+        `UPDATE agent_jobs SET status = ?, branch = ?, worktree_path = ?, base_branch = ?,
+                openhands_conversation_id = ?, openhands_url = ?, pr_url = ?, result = ?, error = ?,
                 updated_at = ? WHERE id = ?`,
       )
       .run(
         input.status ?? job.status,
         input.branch ?? job.branch,
         input.worktreePath ?? job.worktreePath,
+        input.baseBranch ?? job.baseBranch,
         input.openhandsConversationId ?? job.openhandsConversationId,
         input.openhandsUrl ?? job.openhandsUrl,
+        input.prUrl ?? job.prUrl,
         input.result ?? job.result,
         input.error ?? job.error,
         new Date().toISOString(),
