@@ -447,3 +447,17 @@ quadro em tempo real.
 
 24.4 A sincronização é de estado. Edição colaborativa caractere a caractere não
 faz parte desta versão.
+
+
+25. PENDÊNCIAS E REVIEW
+
+25.1 A entrada abre o seletor de workspace quando não há workspace ativo ou
+quando uma sessão nova encontra mais de um workspace.
+
+25.2 O canvas Pendências fala a tarefa atual por prioridade e oferece concluir,
+pular e revisar PR.
+
+25.3 O canvas Review mostra apenas o diff da mudança atual, o resumo humano e as
+ações aprovar, explicar, anotar, perguntar e merge.
+
+25.4 O merge fica desabilitado enquanto houver qualquer mudança sem aprovação.

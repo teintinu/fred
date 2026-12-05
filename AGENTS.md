@@ -15,8 +15,8 @@ c) docs/02-arquitetura-aplicacao.txt.
 d) docs/03-arquitetura-infra-dados.txt.
 e) O documento específico da área tocada: 01 para negócio, 04 para interface,
    05 para esteira SCRUM, 06 para integrações, 07 para PWA, 08 para operação,
-   10 para arquitetura de UX e UI, 11 para workspaces e submódulos e 12 para
-   brainstorm e anotação rápida.
+   10 para arquitetura de UX e UI, 11 para workspaces e submódulos, 12 para
+   brainstorm e anotação rápida e 13 para pendências e review de PR.
 
 1.2 A pasta rascunhos/ é material legado congelado.
 
@@ -267,7 +267,27 @@ c) Duas sessões ou dispositivos veem a mesma troca de workspace e o mesmo
    kanban/brainstorm em tempo real, como um documento compartilhado.
 d) A sincronização é de estado, não edição colaborativa caractere a caractere.
 
-3.23 Publicar.
+3.23 Pendências e review de PR.
+
+a) "resolver pendências" fala as tarefas abertas por prioridade e permite
+   concluir, pular ou revisar.
+b) Review de PR usa a URL da tarefa, mostra uma mudança por vez e fala um resumo
+   humano sem números de tarefa nem código literal.
+c) O merge só é permitido quando todas as mudanças carregadas foram aprovadas;
+   diff parcial mantém o merge bloqueado.
+d) A revisão persiste aprovações, notas e posição no SQLite.
+
+3.24 Entrada e troca de workspace.
+
+a) O Fred trabalha com um workspace ativo por vez.
+b) Na entrada de uma sessão nova com mais de um workspace, o Fred mostra o
+   seletor de workspace. Sem workspace ativo, o seletor também aparece.
+c) O seletor permite ativar por toque no modo texto e a voz aceita "usar
+   workspace nome", "ativar workspace nome" ou "escolher workspace".
+d) A troca atualiza diff, tarefas, brainstorm e pendências para o workspace
+   ativo.
+
+3.25 Publicar.
 
 a) Publicar ou publique significa executar git add, git commit, git push e o
    deploy manual em https://fred.teintinu.com.
@@ -322,6 +342,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   | + 10-arquitetura-ux-ui.txt     Sistema de design e experiência
   | + 11-workspaces.txt            Workspaces, raiz e submódulos
   | + 12-brainstorm.txt            Anotação rápida e sessões de brainstorm
+  | + 13-pendencias-e-review.txt   Pendências, review de PR e merge
   + rascunhos/                     Material legado, leitura só sob pedido
   + src/
   | + config.ts                    Leitura de ambiente e defaults
@@ -377,7 +398,11 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 /api/llm-schedule/suggest, /api/llm-schedule/prices, /api/laya/test,
 /api/openhands/conversation, /api/openhands/configure,
 /api/brainstorms, /api/brainstorms/:id, /api/brainstorms/:id/notes,
-/api/brainstorms/:id/close, /api/conversation, /api/live, /api/notifications, /api/tasks,
+/api/brainstorms/:id/close, /api/conversation, /api/live, /api/notifications,
+/api/pending, /api/pending/complete, /api/pending/skip,
+/api/review/start, /api/review/:id, /api/review/:id/approve,
+/api/review/:id/explain, /api/review/:id/note, /api/review/:id/ask,
+/api/review/:id/merge, /api/tasks,
 /api/tasks/:id/status, /api/tasks/:id (DELETE).
 
 6.4 Toda resposta de erro usa JSON com code, error e, quando aplicável,
@@ -390,7 +415,8 @@ lista de ações. O cliente nunca inventa ação; ele executa a lista.
 
 7.1 SQLite em DATA_DIR/fred.db com WAL. Tabelas: settings, features, tasks,
 events, versions, attachments, generated_prototypes, workspaces e
-workspace_repos, brainstorm_sessions, brainstorm_notes e conversation_messages.
+workspace_repos, brainstorm_sessions, brainstorm_notes, conversation_messages,
+pending_sessions, review_sessions, review_files e review_notes.
 Anexos ficam em
 DATA_DIR/uploads, protótipos em DATA_DIR/generated e clones em
 DATA_DIR/workspaces.

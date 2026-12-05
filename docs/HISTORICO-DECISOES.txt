@@ -513,3 +513,17 @@ quadro, como um documento compartilhado.
 
 35.3 A sincronização é de estado; edição colaborativa caractere a caractere fica
 fora desta versão.
+
+
+36. 2026-12-05 10:10, PENDÊNCIAS, REVIEW E ENTRADA POR WORKSPACE
+
+36.1 O Fred ganhou a fila de pendências por prioridade, com concluir, pular e
+revisar PR.
+
+36.2 O review de PR mostra uma mudança por vez, fala resumo humano sem código e
+permite aprovar, explicar, anotar, perguntar e merge. O merge só é liberado com
+todas as mudanças aprovadas; diff parcial bloqueia.
+
+36.3 A entrada mostra o seletor de workspace quando não há ativo ou quando uma
+sessão nova encontra mais de um. A troca funciona por toque, texto e voz, e o
+Fred mantém um workspace ativo por vez.

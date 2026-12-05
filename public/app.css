@@ -2010,7 +2010,16 @@ body.canvas-open .toast {
 
 .sidebar-foot {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.sidebar-foot .wide {
+  width: 100%;
+}
+
+.sidebar-foot #open-kanban {
+  grid-column: 1 / -1;
 }
 
 .workspace-list {
@@ -2382,4 +2391,112 @@ body[data-mode="voice"] #open-settings {
 
 .login-separator[hidden] {
   display: none;
+}
+
+
+.review-progress {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--muted-2);
+  margin: 4px 0 10px;
+}
+
+.review-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.review-file {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 10px;
+  color: var(--muted-2);
+}
+
+.review-file.current {
+  border-color: rgba(124, 247, 160, 0.5);
+  color: var(--accent);
+}
+
+.review-file.approved {
+  color: var(--accent);
+  background: rgba(124, 247, 160, 0.08);
+}
+
+.review-diff {
+  max-height: 46vh;
+  overflow: auto;
+  background: #071016;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  color: #cfe6d6;
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.review-answer {
+  border-left: 2px solid var(--accent);
+  padding-left: 9px;
+  margin: 10px 0;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.review-notes {
+  margin: 10px 0;
+  padding-left: 18px;
+  color: var(--muted-2);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+
+.workspace-entry-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.workspace-entry-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.workspace-entry-item.active {
+  border-color: rgba(124, 247, 160, 0.45);
+}
+
+.workspace-entry-item strong {
+  display: block;
+  font-size: 12px;
+}
+
+.workspace-entry-item small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted-2);
+  font-size: 10px;
+  overflow-wrap: anywhere;
 }

@@ -17,6 +17,7 @@ import { AttachmentService } from "./attachments";
 import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
 import type { TaskStatus } from "./store";
+import { GitHubReview, parsePrUrl, summarizeFile, ReviewError } from "./review";
 import { LLM_PRICES, parseSchedule, researchPrices, resolveSchedule, suggestSchedule } from "./llm-schedule";
 import { cascadeCatalog, synthesize, transcribe, voiceRuntimeConfig, VoiceProviderError } from "./voice";
 import { trimWavSilence } from "./audio";
@@ -470,6 +471,160 @@ async function handleWorkspaceCommand(ctx: AppContext, text: string): Promise<Co
     actions: [{ type: "refresh_state" }],
     source,
   };
+}
+
+interface PendingItem {
+  task: ReturnType<Store["listTasks"]>[number];
+  featureTitle: string;
+  priority: number;
+  summary: string;
+}
+
+const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
+  blocked: "bloqueada",
+  todo: "a fazer",
+  progress: "em andamento",
+  review: "em revisão",
+  testing: "em teste",
+  done: "concluída",
+};
+
+function pendingQueue(ctx: AppContext): PendingItem[] {
+  const workspace = ctx.workspaces.active();
+  if (!workspace) return [];
+  const features = ctx.store.listFeatures();
+  const byFeature = new Map(features.map((feature) => [feature.id, feature]));
+  const tasks = ctx.store
+    .listTasks(workspace.id)
+    .filter((task) => task.status !== "done")
+    .sort((a, b) => {
+      const pa = byFeature.get(a.featureId)?.position ?? 999;
+      const pb = byFeature.get(b.featureId)?.position ?? 999;
+      if (pa !== pb) return pa - pb;
+      const order: TaskStatus[] = ["review", "testing", "progress", "blocked", "todo"];
+      return order.indexOf(a.status) - order.indexOf(b.status) || a.id - b.id;
+    });
+  return tasks.map((task) => {
+    const feature = byFeature.get(task.featureId);
+    const priority = feature?.position ?? 999;
+    const featureTitle = feature?.title ?? "";
+    const summary = feature
+      ? `Prioridade ${priority}: ${featureTitle}. Tarefa: ${task.title}. Status: ${TASK_STATUS_LABEL[task.status]}.`
+      : `Tarefa: ${task.title}. Status: ${TASK_STATUS_LABEL[task.status]}.`;
+    return { task, featureTitle, priority, summary };
+  });
+}
+
+function pendingPayload(ctx: AppContext) {
+  const workspace = ctx.workspaces.active();
+  if (!workspace) return { workspace: null, session: null, queue: [], current: null };
+  const queue = pendingQueue(ctx);
+  let session = ctx.store.getPendingSession(workspace.id);
+  if (!session) {
+    session = ctx.store.savePendingSession(workspace.id, queue[0]?.task.id ?? 0);
+  }
+  let current = queue.find((item) => item.task.id === session!.currentTaskId) ?? queue[0] ?? null;
+  if (current && current.task.id !== session.currentTaskId) {
+    session = ctx.store.savePendingSession(workspace.id, current.task.id);
+  }
+  return {
+    workspace,
+    session,
+    queue,
+    current,
+    remaining: queue.length,
+  };
+}
+
+function reviewPayload(ctx: AppContext, sessionId: number) {
+  const session = ctx.store.getReviewSession(sessionId);
+  if (!session) return null;
+  const files = ctx.store.listReviewFiles(sessionId);
+  if (files.length === 0) return null;
+  const currentIndex = Math.min(Math.max(session.currentIndex, 0), files.length - 1);
+  const current = files[currentIndex]!;
+  const approved = files.filter((file) => Boolean(file.approvedAt)).length;
+  const allApproved = approved === files.length;
+  return {
+    session,
+    files: files.map((file) => ({
+      id: file.id,
+      filename: file.filename,
+      status: file.status,
+      additions: file.additions,
+      deletions: file.deletions,
+      summary: file.summary,
+      approved: Boolean(file.approvedAt),
+      current: file.id === current.id,
+    })),
+    current: {
+      id: current.id,
+      filename: current.filename,
+      status: current.status,
+      additions: current.additions,
+      deletions: current.deletions,
+      summary: current.summary,
+      patch: current.patch,
+      approved: Boolean(current.approvedAt),
+    },
+    approved,
+    allApproved,
+    notes: ctx.store.listReviewNotes(sessionId),
+  };
+}
+
+function reviewClient(ctx: AppContext): GitHubReview {
+  return new GitHubReview(ctx.config.scm.github.token, ctx.config.scm.github.apiUrl);
+}
+
+async function openReview(ctx: AppContext, taskId: number, prUrlInput = "") {
+  const workspace = ctx.workspaces.active();
+  if (!workspace) throw new ReviewError("Nenhum workspace ativo.", "NO_WORKSPACE", 409);
+  if (!ctx.config.scm.github.token) throw new ReviewError("GitHub sem token para revisar o PR.", "NO_TOKEN", 409);
+  const task = taskId ? ctx.store.getTask(taskId) : null;
+  if (task && task.workspaceId !== workspace.id) {
+    throw new ReviewError("Tarefa de outro workspace.", "WRONG_WORKSPACE", 409);
+  }
+  const prUrl = prUrlInput || task?.prUrl || "";
+  const ref = parsePrUrl(prUrl);
+  if (!ref) throw new ReviewError("URL de PR inválida. Use https://github.com/dono/repo/pull/numero.", "INVALID_PR", 409);
+  const existing = task ? ctx.store.getActiveReviewForTask(task.id) : null;
+  if (existing && existing.prUrl === ref.url) {
+    return { session: existing, reused: true };
+  }
+  const client = reviewClient(ctx);
+  const info = await client.getPull(ref);
+  if (info.merged) throw new ReviewError("Este PR já foi mergeado.", "ALREADY_MERGED", 409);
+  const files = await client.listFiles(ref);
+  if (files.length === 0) throw new ReviewError("O PR não tem arquivos revisáveis.", "NO_FILES", 409);
+  if (info.changedFiles && files.length < info.changedFiles) {
+    throw new ReviewError(
+      `O PR informa ${info.changedFiles} mudanças, mas só ${files.length} puderam ser carregadas. O merge fica bloqueado.`,
+      "PARTIAL_FILES",
+      409,
+    );
+  }
+  const created = ctx.store.createReviewSession({
+    workspaceId: workspace.id,
+    taskId: task?.id ?? 0,
+    prUrl: ref.url,
+    owner: ref.owner,
+    repo: ref.repo,
+    number: ref.number,
+    title: info.title,
+  });
+  for (const file of files) {
+    ctx.store.addReviewFile({
+      sessionId: created.id,
+      filename: file.filename,
+      status: file.status,
+      additions: file.additions,
+      deletions: file.deletions,
+      patch: file.patch,
+      summary: summarizeFile(file),
+    });
+  }
+  return { session: created, reused: false };
 }
 
 async function readJson(request: Request): Promise<Record<string, unknown>> {
@@ -979,6 +1134,245 @@ export function createApp(ctx: AppContext) {
       }
     }
 
+
+    if (pathname === "/api/pending" && (method === "GET" || method === "POST")) {
+      const payload = pendingPayload(ctx);
+      const speech = payload.current
+        ? `${payload.current.summary} Você pode concluir, pular ou revisar.`
+        : "Não há pendências neste workspace.";
+      return json({ ...payload, speech }, 200, headers);
+    }
+
+    if (pathname === "/api/pending/complete" && method === "POST") {
+      const payload = pendingPayload(ctx);
+      if (!payload.current) return json({ ...payload, speech: "Não há pendências." }, 200, headers);
+      const task = ctx.store.updateTaskStatus(payload.current.task.id, "done");
+      if (task) {
+        ctx.store.addEvent("kanban", "Tarefa concluída", `${task.workspaceName}: ${task.title}`);
+        broadcastTask(task);
+        broadcastLive(["kanban"], { workspaceId: task.workspaceId, taskId: task.id });
+      }
+      const next = pendingPayload(ctx);
+      broadcastLive(["pending", "kanban"], { workspaceId: next.workspace?.id });
+      const speech = next.current
+        ? `Concluído. Próxima pendência: ${next.current.summary}`
+        : "Todas as pendências foram concluídas.";
+      return json({ ...next, resolvedTask: task, speech }, 200, headers);
+    }
+
+    if (pathname === "/api/pending/skip" && method === "POST") {
+      const payload = pendingPayload(ctx);
+      if (!payload.current || !payload.workspace) {
+        return json({ ...payload, speech: "Não há pendências." }, 200, headers);
+      }
+      const queue = payload.queue;
+      const index = queue.findIndex((item) => item.task.id === payload.current!.task.id);
+      const next = queue[(index + 1) % Math.max(queue.length, 1)];
+      if (next) {
+        ctx.store.savePendingSession(payload.workspace.id, next.task.id);
+      }
+      const updated = pendingPayload(ctx);
+      broadcastLive(["pending"], { workspaceId: updated.workspace?.id });
+      return json(
+        { ...updated, speech: updated.current ? `Próxima pendência: ${updated.current.summary}` : "Não há pendências." },
+        200,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/review/start" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const taskId = typeof body.taskId === "number" ? body.taskId : 0;
+      const prUrl = typeof body.prUrl === "string" ? body.prUrl : "";
+      try {
+        const opened = await openReview(ctx, taskId, prUrl);
+        const payload = reviewPayload(ctx, opened.session.id);
+        broadcastLive(["review"], { sessionId: opened.session.id });
+        const changeNumber = payload ? payload.files.findIndex((file) => file.current) + 1 : 1;
+        const speech = payload
+          ? `Revisão do PR ${payload.session.title}. Mudança ${changeNumber} de ${payload.files.length}: ${payload.current.summary} Diga aprovar, explicar ou anotar.`
+          : "PR sem arquivos revisáveis.";
+        return json({ ...payload, speech, reused: opened.reused }, 200, headers);
+      } catch (error) {
+        if (error instanceof ReviewError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "REVIEW_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
+    const reviewMatch = pathname.match(/^\/api\/review\/(\d+)$/);
+    if (reviewMatch && method === "GET") {
+      const payload = reviewPayload(ctx, Number.parseInt(reviewMatch[1]!, 10));
+      if (!payload) return json({ code: "NOT_FOUND", error: "Revisão não encontrada." }, 404, headers);
+      return json(payload, 200, headers);
+    }
+
+    const reviewApproveMatch = pathname.match(/^\/api\/review\/(\d+)\/approve$/);
+    if (reviewApproveMatch && method === "POST") {
+      const sessionId = Number.parseInt(reviewApproveMatch[1]!, 10);
+      const payload = reviewPayload(ctx, sessionId);
+      if (!payload) return json({ code: "NOT_FOUND", error: "Revisão não encontrada." }, 404, headers);
+      ctx.store.approveReviewFile(payload.current.id);
+      const files = ctx.store.listReviewFiles(sessionId);
+      const nextIndex = files.findIndex((file) => !file.approvedAt);
+      const approved = files.filter((file) => Boolean(file.approvedAt)).length;
+      const allApproved = approved === files.length;
+      const session = ctx.store.updateReviewSession(sessionId, {
+        status: allApproved ? "ready" : "active",
+        currentIndex: nextIndex === -1 ? Math.max(files.length - 1, 0) : nextIndex,
+      });
+      const updated = reviewPayload(ctx, sessionId);
+      broadcastLive(["review"], { sessionId });
+      const speech = allApproved
+        ? `Todas as ${files.length} mudanças foram aprovadas. O merge está liberado.`
+        : `Aprovado. Mudança ${approved + 1} de ${files.length}: ${updated?.current.summary ?? ""}`;
+      return json({ ...updated, session, allApproved, speech }, 200, headers);
+    }
+
+    const reviewExplainMatch = pathname.match(/^\/api\/review\/(\d+)\/explain$/);
+    if (reviewExplainMatch && method === "POST") {
+      const payload = reviewPayload(ctx, Number.parseInt(reviewExplainMatch[1]!, 10));
+      if (!payload) return json({ code: "NOT_FOUND", error: "Revisão não encontrada." }, 404, headers);
+      const current = payload.current;
+      let explanation = "";
+      try {
+        const active = activeProviders(ctx);
+        const llm = findProvider(ctx.catalog.llm, active.llm);
+        if (llm?.descriptor.available) {
+          explanation = await llm.complete({
+            system:
+              "Explique em português do Brasil, em no máximo 5 frases, o que esta mudança faz e o risco principal. Não leia caminhos, números ou código literal. Seja concreto e humano.",
+            messages: [
+              {
+                role: "user",
+                content: `Arquivo: ${current.filename}\nResumo: ${current.summary}\nDiff:\n${current.patch.slice(0, 12_000)}`,
+              },
+            ],
+          });
+        }
+      } catch {
+        // fallback local
+      }
+      if (!explanation.trim()) {
+        explanation = `${current.summary} O diff tem ${current.additions} linha(s) adicionada(s) e ${current.deletions} removida(s). A tela mostra apenas esta mudança.`;
+      }
+      return json(
+        {
+          ...payload,
+          explanation: explanation.trim(),
+          speech: explanation.trim(),
+        },
+        200,
+        headers,
+      );
+    }
+
+
+    const reviewAskMatch = pathname.match(/^\/api\/review\/(\d+)\/ask$/);
+    if (reviewAskMatch && method === "POST") {
+      const payload = reviewPayload(ctx, Number.parseInt(reviewAskMatch[1]!, 10));
+      if (!payload) return json({ code: "NOT_FOUND", error: "Revisão não encontrada." }, 404, headers);
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const question = typeof body.question === "string" ? body.question.trim().slice(0, 1_500) : "";
+      if (!question) return json({ code: "EMPTY", error: "Pergunta vazia." }, 400, headers);
+      const current = payload.current;
+      let answer = "";
+      try {
+        const active = activeProviders(ctx);
+        const llm = findProvider(ctx.catalog.llm, active.llm);
+        if (llm?.descriptor.available) {
+          answer = await llm.complete({
+            system:
+              "Você está revisando um PR no Fred. Responda em português do Brasil, em no máximo 4 frases, sobre a mudança atual. Não leia caminhos nem números de linha. Se não souber, diga o limite.",
+            messages: [
+              {
+                role: "user",
+                content: `Mudança atual: ${current.summary}\nDiff:\n${current.patch.slice(0, 12_000)}\n\nPergunta do PO: ${question}`,
+              },
+            ],
+          });
+        }
+      } catch {
+        // fallback
+      }
+      if (!answer.trim()) {
+        answer = "Não consegui consultar o modelo agora. A mudança está resumida acima e o diff completo está na tela.";
+      }
+      return json({ ...payload, answer: answer.trim(), speech: answer.trim() }, 200, headers);
+    }
+
+    const reviewNoteMatch = pathname.match(/^\/api\/review\/(\d+)\/note$/);
+    if (reviewNoteMatch && method === "POST") {
+      const sessionId = Number.parseInt(reviewNoteMatch[1]!, 10);
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const content = typeof body.content === "string" ? body.content.trim() : "";
+      if (!content) return json({ code: "EMPTY", error: "Anotação vazia." }, 400, headers);
+      ctx.store.addReviewNote(sessionId, content.slice(0, 4_000));
+      broadcastLive(["review"], { sessionId });
+      return json(reviewPayload(ctx, sessionId), 200, headers);
+    }
+
+    const reviewMergeMatch = pathname.match(/^\/api\/review\/(\d+)\/merge$/);
+    if (reviewMergeMatch && method === "POST") {
+      const sessionId = Number.parseInt(reviewMergeMatch[1]!, 10);
+      const payload = reviewPayload(ctx, sessionId);
+      if (!payload) return json({ code: "NOT_FOUND", error: "Revisão não encontrada." }, 404, headers);
+      if (!payload.allApproved) {
+        return json(
+          {
+            code: "CHANGES_PENDING",
+            error: `Ainda há ${payload.files.length - payload.approved} mudança(s) sem aprovação.`,
+            speech: `Ainda há ${payload.files.length - payload.approved} mudanças sem aprovação. Não posso fazer merge.`,
+          },
+          409,
+          headers,
+        );
+      }
+      const ref = parsePrUrl(payload.session.prUrl);
+      if (!ref) return json({ code: "INVALID_PR", error: "URL do PR inválida." }, 409, headers);
+      try {
+        const result = await reviewClient(ctx).merge(ref);
+        const task = payload.session.taskId ? ctx.store.getTask(payload.session.taskId) : null;
+        if (task) {
+          ctx.store.updateTaskStatus(task.id, "done");
+          broadcastTask({ ...task, status: "done" });
+        }
+        ctx.store.updateReviewSession(sessionId, { status: "merged" });
+        ctx.store.addEvent("pr", "PR mergeado", payload.session.prUrl);
+        broadcastLive(["kanban", "review"], { workspaceId: payload.session.workspaceId });
+        return json(
+          {
+            ...reviewPayload(ctx, sessionId),
+            merged: result.merged,
+            speech: "Merge concluído. A tarefa foi concluída.",
+          },
+          200,
+          headers,
+        );
+      } catch (error) {
+        if (error instanceof ReviewError) {
+          return json({ code: error.code, error: error.message, speech: error.message }, error.status, headers);
+        }
+        return json({ code: "MERGE_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
     if (pathname === "/api/live" && method === "GET") {
       return liveStream();
     }
@@ -1012,6 +1406,7 @@ export function createApp(ctx: AppContext) {
         workspaceName: active.name,
         role: typeof body.role === "string" ? body.role : "agent",
         repo: typeof body.repo === "string" ? body.repo : active.name,
+        prUrl: typeof body.prUrl === "string" ? body.prUrl.trim().slice(0, 500) : "",
         status,
       });
       ctx.store.addEvent("kanban", "Tarefa criada", `${active.name}: ${task.title}`);

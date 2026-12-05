@@ -89,7 +89,15 @@ e tarefas do workspace ativo.
 manual em fred.teintinu.com; não inclui merge nem marcar o PR como pronto.
 
 2.18 Sessões e dispositivos conectados recebem atualizações em tempo real por
-SSE: workspace ativo, kanban, brainstorm, configuração e conversa. Tarefa
+SSE: workspace ativo, kanban, brainstorm, configuração e conversa.
+
+2.19 "Resolver pendências" fala as tarefas abertas por prioridade. Review de PR
+mostra uma mudança por vez, fala um resumo humano e só libera merge após todas
+as aprovações.
+
+2.20 Na entrada, o Fred pede a escolha do workspace quando há mais de um ou
+nenhum ativo. A voz aceita "usar workspace nome", "ativar workspace nome" e
+"escolher workspace". Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

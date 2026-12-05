@@ -70,6 +70,8 @@ const state = {
   projectFilter: null,
   brainstormId: null,
   brainstorms: [],
+  pending: null,
+  review: null,
   workspaces: [],
   activeWorkspace: null,
   topics: [],
@@ -143,6 +145,12 @@ function scheduleLiveRefresh(payload) {
       if (state.canvas === "kanban") renderKanbanCanvas();
       else if (state.canvas === "brainstorm") renderBrainstormCanvas();
       else if (state.canvas === "workspaces") renderWorkspacesCanvas();
+      else if (state.canvas === "review") await refreshReviewState();
+      else if (state.canvas === "pending") {
+        const pending = await api("/api/pending", { method: "POST" });
+        state.pending = pending;
+        renderPendingCanvas();
+      }
     } catch {
       // a próxima mutação ou reconexão tenta de novo
     }
@@ -980,6 +988,7 @@ async function handleCommand(text) {
   const clean = String(text ?? "").trim();
   if (!clean) return;
   const mode = state.mode;
+  if (await handleWorkflowCommand(clean)) return;
   closeCanvasIf("help");
   const attachmentIds = [...state.selectedAttachments];
   const abort = new AbortController();
@@ -1014,6 +1023,10 @@ async function handleCommand(text) {
     await executeActions(result.actions);
     if (result.actions?.some((action) => action.type === "refresh_state")) {
       await refreshState();
+    }
+    if (state.canvas === "workspace-entry" && state.activeWorkspace) {
+      markWorkspaceEntryDone();
+      closeCanvas();
     }
   } catch (error) {
     state.commandAbort = null;
@@ -1212,6 +1225,9 @@ const CANVAS_TITLES = {
   settings: "Configurador",
   workspaces: "Workspaces e submódulos",
   brainstorm: "Brainstorm e anotações",
+  pending: "Pendências em ordem de prioridade",
+  "workspace-entry": "Escolha o workspace",
+  review: "Revisão de PR",
   "llm-schedule": "Uso de LLMs por horário",
   attachments: "Anexos e briefing",
   topics: "Tópicos da conversa",
@@ -1295,6 +1311,9 @@ function renderCanvas() {
   if (type === "settings") return renderSettingsCanvas();
   if (type === "workspaces") return renderWorkspacesCanvas();
   if (type === "brainstorm") return renderBrainstormCanvas();
+  if (type === "pending") return renderPendingCanvas();
+  if (type === "workspace-entry") return renderWorkspaceEntryCanvas();
+  if (type === "review") return renderReviewCanvas();
   if (type === "llm-schedule") return renderLlmScheduleCanvas();
   if (type === "attachments") return renderAttachmentsCanvas();
   if (type === "topics") return renderTopicsCanvas();
@@ -1443,6 +1462,367 @@ function renderChartCanvas() {
   });
 }
 
+function markWorkspaceEntryDone() {
+  try {
+    sessionStorage.setItem("fred.workspace-entered", "1");
+  } catch {
+    // sessão privada pode bloquear
+  }
+}
+
+function maybeShowWorkspaceEntry() {
+  const params = new URLSearchParams(window.location.search);
+  const forced = params.get("choose") === "workspace";
+  let entered = false;
+  try {
+    entered = sessionStorage.getItem("fred.workspace-entered") === "1";
+  } catch {
+    entered = false;
+  }
+  if (state.workspaces.length === 0) {
+    if (forced) openWorkspaceEntry();
+    return;
+  }
+  if (forced || !state.activeWorkspace || (state.workspaces.length > 1 && !entered)) {
+    openWorkspaceEntry();
+  }
+}
+
+function openWorkspaceEntry() {
+  openCanvas("workspace-entry");
+}
+
+function renderWorkspaceEntryCanvas() {
+  const workspaces = state.workspaces ?? [];
+  const active = state.activeWorkspace;
+  canvasBody.innerHTML = `
+    <p class="source-tag">um workspace ativo por vez</p>
+    ${
+      workspaces.length
+        ? `<div class="workspace-entry-list">${workspaces
+            .map(
+              (workspace) => `
+                <div class="workspace-entry-item ${active?.id === workspace.id ? "active" : ""}">
+                  <div>
+                    <strong>${escapeHtml(workspace.name)}</strong>
+                    <small>${escapeHtml(workspace.rootUrl)}${workspace.branch ? ` · ${escapeHtml(workspace.branch)}` : ""}</small>
+                  </div>
+                  <button class="btn ${active?.id === workspace.id ? "ghost" : "accent"}" type="button" data-activate-workspace="${workspace.id}">
+                    ${active?.id === workspace.id ? "Ativo" : "Ativar"}
+                  </button>
+                </div>
+              `,
+            )
+            .join("")}</div>`
+        : `<div class="empty-state"><h2>Nenhum workspace</h2><p>Conecte um repositório raiz para começar. O Fred trabalha com um workspace ativo por vez.</p><button class="btn accent" type="button" id="entry-create-workspace">Criar workspace</button></div>`
+    }
+  `;
+  $$("[data-activate-workspace]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => activateWorkspace(Number(button.getAttribute("data-activate-workspace"))));
+  });
+  $("#entry-create-workspace")?.addEventListener("click", () => openCanvas("workspaces"));
+}
+
+async function activateWorkspace(id) {
+  try {
+    const result = await api(`/api/workspaces/${id}/active`, { method: "POST" });
+    markWorkspaceEntryDone();
+    await refreshState();
+    closeCanvas();
+    const message = `Workspace ativo: ${result.workspace.name}.`;
+    toast(message);
+    speak(message);
+  } catch (error) {
+    toast(`Falha ao ativar workspace: ${error.message}`);
+  }
+}
+
+async function openPendingCanvas() {
+  try {
+    const data = await api("/api/pending", { method: "POST" });
+    state.pending = data;
+    openCanvas("pending");
+    if (data.speech) speak(data.speech);
+  } catch (error) {
+    toast(`Falha ao carregar pendências: ${error.message}`);
+  }
+}
+
+async function completePending() {
+  try {
+    const data = await api("/api/pending/complete", { method: "POST" });
+    state.pending = data;
+    await refreshState();
+    speak(data.speech);
+    renderPendingCanvas();
+  } catch (error) {
+    toast(`Falha ao concluir: ${error.message}`);
+  }
+}
+
+async function skipPending() {
+  try {
+    const data = await api("/api/pending/skip", { method: "POST" });
+    state.pending = data;
+    speak(data.speech);
+    renderPendingCanvas();
+  } catch (error) {
+    toast(`Falha ao pular: ${error.message}`);
+  }
+}
+
+async function startReview(taskId = 0, prUrl = "") {
+  try {
+    const data = await api("/api/review/start", {
+      method: "POST",
+      body: JSON.stringify({ taskId, prUrl }),
+    });
+    state.review = data;
+    openCanvas("review");
+    if (data.speech) speak(data.speech);
+  } catch (error) {
+    const message = error.body?.error ?? error.message;
+    toast(message);
+    speak(message);
+  }
+}
+
+async function refreshReviewState() {
+  if (!state.review?.session?.id) return;
+  try {
+    const data = await api(`/api/review/${state.review.session.id}`);
+    data.explanation = state.review.explanation;
+    data.answer = state.review.answer;
+    state.review = data;
+    renderReviewCanvas();
+  } catch {
+    // revisão pode ter sido encerrada
+  }
+}
+
+async function approveReview() {
+  if (!state.review?.session?.id) return;
+  try {
+    const data = await api(`/api/review/${state.review.session.id}/approve`, { method: "POST" });
+    state.review = data;
+    await refreshState();
+    speak(data.speech);
+    renderReviewCanvas();
+  } catch (error) {
+    toast(`Falha ao aprovar: ${error.message}`);
+  }
+}
+
+async function explainReview() {
+  if (!state.review?.session?.id) return;
+  try {
+    const data = await api(`/api/review/${state.review.session.id}/explain`, { method: "POST" });
+    state.review = data;
+    speak(data.speech);
+    renderReviewCanvas();
+  } catch (error) {
+    toast(`Falha ao explicar: ${error.message}`);
+  }
+}
+
+async function noteReview(content) {
+  if (!state.review?.session?.id || !content.trim()) return;
+  try {
+    const data = await api(`/api/review/${state.review.session.id}/note`, {
+      method: "POST",
+      body: JSON.stringify({ content: content.trim() }),
+    });
+    state.review = data;
+    toast("Anotação de revisão salva.");
+    renderReviewCanvas();
+  } catch (error) {
+    toast(`Falha ao anotar: ${error.message}`);
+  }
+}
+
+async function askReview(question) {
+  if (!state.review?.session?.id || !question.trim()) return;
+  try {
+    const data = await api(`/api/review/${state.review.session.id}/ask`, {
+      method: "POST",
+      body: JSON.stringify({ question: question.trim() }),
+    });
+    state.review = data;
+    speak(data.speech);
+    renderReviewCanvas();
+  } catch (error) {
+    toast(`Falha ao conversar: ${error.message}`);
+  }
+}
+
+async function mergeReview() {
+  if (!state.review?.session?.id) return;
+  if (!state.review.allApproved) {
+    const message = "Ainda há mudanças sem aprovação. Não posso fazer merge.";
+    toast(message);
+    speak(message);
+    return;
+  }
+  try {
+    const data = await api(`/api/review/${state.review.session.id}/merge`, { method: "POST" });
+    state.review = data;
+    await refreshState();
+    speak(data.speech);
+    renderReviewCanvas();
+  } catch (error) {
+    const message = error.body?.speech ?? error.body?.error ?? error.message;
+    toast(message);
+    speak(message);
+  }
+}
+
+function renderPendingCanvas() {
+  const pending = state.pending;
+  if (!pending) {
+    canvasBody.innerHTML = `<div class="empty-state"><h2>Pendências</h2><p>Carregando a fila do workspace.</p></div>`;
+    return;
+  }
+  const current = pending.current;
+  canvasBody.innerHTML = `
+    <p class="source-tag">workspace: ${escapeHtml(pending.workspace?.name ?? "nenhum")} · ${pending.remaining} pendência(s)</p>
+    ${
+      current
+        ? `<section class="settings-section">
+             <h3>${escapeHtml(current.featureTitle || "Pendência")}</h3>
+             <p>${escapeHtml(current.summary)}</p>
+             <div class="review-actions">
+               <button class="btn accent" type="button" data-pending-action="complete">Concluir</button>
+               <button class="btn ghost" type="button" data-pending-action="skip">Pular</button>
+               ${current.task.prUrl ? `<button class="btn ghost" type="button" data-pending-action="review">Revisar PR</button>` : ""}
+             </div>
+           </section>`
+        : `<div class="empty-state"><h2>Nenhuma pendência</h2><p>Não há tarefas abertas neste workspace. Crie tarefas no kanban para começar.</p></div>`
+    }
+    ${
+      pending.queue?.length > 1
+        ? `<section class="settings-section"><h3>Fila por prioridade</h3><ol class="queue">${pending.queue
+            .map(
+              (item) =>
+                `<li><span class="pos">${String(item.priority).padStart(2, "0")}</span><div class="q-title"><strong>${escapeHtml(item.task.title)}</strong><small>${escapeHtml(item.featureTitle || "sem feature")} · ${escapeHtml(item.task.status)}</small></div></li>`,
+            )
+            .join("")}</ol></section>`
+        : ""
+    }
+  `;
+  $$("[data-pending-action]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      const action = button.getAttribute("data-pending-action");
+      if (action === "complete") completePending();
+      else if (action === "skip") skipPending();
+      else if (action === "review") startReview(current.task.id);
+    });
+  });
+}
+
+function renderReviewCanvas() {
+  const review = state.review;
+  if (!review) {
+    canvasBody.innerHTML = `<div class="empty-state"><h2>Revisão de PR</h2><p>Abra uma tarefa com PR para revisar.</p></div>`;
+    return;
+  }
+  const current = review.current;
+  const currentIndex = review.files.findIndex((file) => file.current);
+  canvasBody.innerHTML = `
+    <p class="source-tag">${escapeHtml(review.session.title)} · ${review.approved}/${review.files.length} aprovada(s)</p>
+    <div class="review-progress"><span>Mudança ${currentIndex + 1} de ${review.files.length}${current.approved ? " · aprovada" : ""}</span><span>${escapeHtml(current.filename)}</span></div>
+    <p>${escapeHtml(current.summary)}</p>
+    ${review.explanation ? `<div class="review-answer">${escapeHtml(review.explanation)}</div>` : ""}
+    ${review.answer ? `<div class="review-answer">${escapeHtml(review.answer)}</div>` : ""}
+    <div class="review-actions">
+      <button class="btn accent" type="button" data-review-action="approve">${current.approved ? "Próxima" : "Aprovar"}</button>
+      <button class="btn ghost" type="button" data-review-action="explain">Explicar no código</button>
+      <button class="btn ghost" type="button" data-review-action="merge" ${review.allApproved ? "" : "disabled"}>Merge do PR</button>
+    </div>
+    <pre class="review-diff">${escapeHtml(current.patch || "Diff indisponível para este arquivo.")}</pre>
+    <div class="task-create" style="margin-top:10px">
+      <input id="review-note" placeholder="Anotar revisão..." aria-label="Anotação de revisão" />
+      <button class="btn ghost" type="button" id="review-note-save">Anotar</button>
+    </div>
+    <div class="task-create">
+      <input id="review-question" placeholder="Perguntar ou conversar sobre esta mudança..." aria-label="Pergunta sobre a revisão" />
+      <button class="btn ghost" type="button" id="review-ask">Perguntar</button>
+    </div>
+    ${review.notes?.length ? `<ol class="review-notes">${review.notes.map((note) => `<li>${escapeHtml(note.content)}</li>`).join("")}</ol>` : ""}
+  `;
+  $$("[data-review-action]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      const action = button.getAttribute("data-review-action");
+      if (action === "approve") approveReview();
+      else if (action === "explain") explainReview();
+      else if (action === "merge") mergeReview();
+    });
+  });
+  $("#review-note-save")?.addEventListener("click", () => {
+    const input = $("#review-note");
+    noteReview(input?.value ?? "");
+    if (input) input.value = "";
+  });
+  $("#review-ask")?.addEventListener("click", () => {
+    const input = $("#review-question");
+    askReview(input?.value ?? "");
+    if (input) input.value = "";
+  });
+}
+
+async function handleWorkflowCommand(text) {
+  const lower = text.toLowerCase();
+  if (/^(escolher|selecionar|trocar)\s+workspace\s*$/.test(lower)) {
+    openWorkspaceEntry();
+    return true;
+  }
+  if (/(resolver|ver|abrir|mostrar)\s+pend[eê]ncias/.test(lower)) {
+    await openPendingCanvas();
+    return true;
+  }
+  if (state.canvas === "review" && state.review) {
+    if (/^(aprovar|aprovado|pode aprovar|ok)\b/.test(lower)) {
+      await approveReview();
+      return true;
+    }
+    if (/(explicar|detalhar|no c[oó]digo)/.test(lower)) {
+      await explainReview();
+      return true;
+    }
+    if (/^(merge|fazer merge|mergear|pode mergear)\b/.test(lower)) {
+      await mergeReview();
+      return true;
+    }
+    if (/^(anotar|nota|anota)\b/.test(lower)) {
+      await noteReview(text.replace(/^(anotar|nota|anota)\s*/i, ""));
+      return true;
+    }
+    if (/^(perguntar|conversar|falar sobre)\b/.test(lower)) {
+      const question = text.replace(/^(perguntar|conversar|falar sobre)\s*/i, "");
+      if (question.trim()) await askReview(question);
+      else {
+        speak("Pode perguntar sobre esta mudança.");
+        $("#review-question")?.focus();
+      }
+      return true;
+    }
+  }
+  if (state.canvas === "pending" && state.pending?.current) {
+    if (/^(concluir|resolver|feito|conclu[ií]da)\b/.test(lower)) {
+      await completePending();
+      return true;
+    }
+    if (/^(pular|pr[oó]xima|proxima)\b/.test(lower)) {
+      await skipPending();
+      return true;
+    }
+    if (/^revisar\b/.test(lower)) {
+      await startReview(state.pending.current.task.id);
+      return true;
+    }
+  }
+  return false;
+}
+
 function renderKanbanCanvas() {
   const level = state.kanbanLevel;
   const features = state.data?.features ?? [];
@@ -1533,11 +1913,17 @@ function renderKanbanCanvas() {
       return;
     }
     try {
+      const prInput = $("#new-task-pr");
       await api("/api/tasks", {
         method: "POST",
-        body: JSON.stringify({ title, repo: state.activeWorkspace.name }),
+        body: JSON.stringify({
+          title,
+          repo: state.activeWorkspace.name,
+          prUrl: prInput?.value.trim() ?? "",
+        }),
       });
       input.value = "";
+      if (prInput) prInput.value = "";
       await refreshState();
       renderKanbanCanvas();
       toast("Tarefa criada.");
@@ -3094,6 +3480,8 @@ function setupEventListeners() {
   $("#open-kanban").addEventListener("click", () => openCanvas("kanban", { level: "features" }));
   $("#open-workspaces").addEventListener("click", () => openCanvas("workspaces"));
   $("#open-brainstorm").addEventListener("click", () => openCanvas("brainstorm"));
+  $("#open-workspace-entry").addEventListener("click", () => openWorkspaceEntry());
+  $("#open-pending").addEventListener("click", () => openPendingCanvas());
   $("#refresh-state").addEventListener("click", async () => {
     await refreshState();
     toast("Estado atualizado.");
@@ -3206,6 +3594,7 @@ async function boot() {
   try {
     await refreshState();
     await syncConversation();
+    maybeShowWorkspaceEntry();
   } catch (error) {
     toast(`Não consegui carregar o estado: ${error.message}`);
   }

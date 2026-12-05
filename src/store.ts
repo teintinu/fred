@@ -71,6 +71,50 @@ export type BrainstormStatus = "active" | "closed";
 
 export type ConversationRole = "user" | "assistant" | "decision";
 
+export interface PendingSessionRecord {
+  id: number;
+  workspaceId: number;
+  currentTaskId: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ReviewSessionStatus = "active" | "ready" | "merged" | "cancelled";
+
+export interface ReviewSessionRecord {
+  id: number;
+  workspaceId: number;
+  taskId: number;
+  prUrl: string;
+  owner: string;
+  repo: string;
+  number: number;
+  title: string;
+  status: ReviewSessionStatus;
+  currentIndex: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReviewFileRecord {
+  id: number;
+  sessionId: number;
+  filename: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  patch: string;
+  summary: string;
+  approvedAt: string;
+}
+
+export interface ReviewNoteRecord {
+  id: number;
+  sessionId: number;
+  content: string;
+  createdAt: string;
+}
+
 export interface ConversationMessageRecord {
   id: number;
   role: ConversationRole;
@@ -211,6 +255,44 @@ export class Store {
         active INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         last_synced_at TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS pending_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workspace_id INTEGER NOT NULL UNIQUE,
+        current_task_id INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS review_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workspace_id INTEGER NOT NULL,
+        task_id INTEGER NOT NULL,
+        pr_url TEXT NOT NULL,
+        owner TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        current_index INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS review_files (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        filename TEXT NOT NULL,
+        status TEXT NOT NULL,
+        additions INTEGER NOT NULL DEFAULT 0,
+        deletions INTEGER NOT NULL DEFAULT 0,
+        patch TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        approved_at TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS review_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS conversation_messages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -373,13 +455,14 @@ export class Store {
     workspaceName?: string;
     role?: string;
     repo?: string;
+    prUrl?: string;
     status?: TaskStatus;
   }): Task {
     const status = input.status ?? "todo";
     const result = this.db
       .query(
         `INSERT INTO tasks (feature_id, workspace_id, workspace_name, title, role, repo, status, pr_url, worktree, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, '', '', ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)`,
       )
       .run(
         input.featureId ?? 0,
@@ -389,6 +472,7 @@ export class Store {
         input.role ?? "agent",
         input.repo ?? "",
         status,
+        input.prUrl ?? "",
         new Date().toISOString(),
       );
     return this.getTask(Number(result.lastInsertRowid))!;
@@ -562,6 +646,179 @@ export class Store {
 
   deleteGeneratedPrototype(id: number): void {
     this.db.query("DELETE FROM generated_prototypes WHERE id = ?").run(id);
+  }
+
+  getPendingSession(workspaceId: number): PendingSessionRecord | null {
+    return (
+      this.db
+        .query<PendingSessionRecord, [number]>(
+          `SELECT id, workspace_id AS workspaceId, current_task_id AS currentTaskId,
+                  created_at AS createdAt, updated_at AS updatedAt
+           FROM pending_sessions WHERE workspace_id = ?`,
+        )
+        .get(workspaceId) ?? null
+    );
+  }
+
+  savePendingSession(workspaceId: number, currentTaskId: number): PendingSessionRecord {
+    const now = new Date().toISOString();
+    this.db
+      .query(
+        `INSERT INTO pending_sessions (workspace_id, current_task_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(workspace_id) DO UPDATE SET current_task_id = excluded.current_task_id,
+           updated_at = excluded.updated_at`,
+      )
+      .run(workspaceId, currentTaskId, now, now);
+    return this.getPendingSession(workspaceId)!;
+  }
+
+  createReviewSession(input: {
+    workspaceId: number;
+    taskId: number;
+    prUrl: string;
+    owner: string;
+    repo: string;
+    number: number;
+    title: string;
+  }): ReviewSessionRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query(
+        `INSERT INTO review_sessions
+          (workspace_id, task_id, pr_url, owner, repo, number, title, status, current_index, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 0, ?, ?)`,
+      )
+      .run(
+        input.workspaceId,
+        input.taskId,
+        input.prUrl,
+        input.owner,
+        input.repo,
+        input.number,
+        input.title,
+        now,
+        now,
+      );
+    return this.getReviewSession(Number(result.lastInsertRowid))!;
+  }
+
+  getReviewSession(id: number): ReviewSessionRecord | null {
+    return (
+      this.db
+        .query<ReviewSessionRecord, [number]>(
+          `SELECT id, workspace_id AS workspaceId, task_id AS taskId, pr_url AS prUrl,
+                  owner, repo, number, title, status, current_index AS currentIndex,
+                  created_at AS createdAt, updated_at AS updatedAt
+           FROM review_sessions WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  getActiveReviewForTask(taskId: number): ReviewSessionRecord | null {
+    return (
+      this.db
+        .query<ReviewSessionRecord, [number]>(
+          `SELECT id, workspace_id AS workspaceId, task_id AS taskId, pr_url AS prUrl,
+                  owner, repo, number, title, status, current_index AS currentIndex,
+                  created_at AS createdAt, updated_at AS updatedAt
+           FROM review_sessions WHERE task_id = ? AND status IN ('active','ready')
+           ORDER BY id DESC LIMIT 1`,
+        )
+        .get(taskId) ?? null
+    );
+  }
+
+  addReviewFile(input: {
+    sessionId: number;
+    filename: string;
+    status: string;
+    additions: number;
+    deletions: number;
+    patch: string;
+    summary: string;
+  }): ReviewFileRecord {
+    const result = this.db
+      .query(
+        `INSERT INTO review_files (session_id, filename, status, additions, deletions, patch, summary, approved_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, '')`,
+      )
+      .run(
+        input.sessionId,
+        input.filename,
+        input.status,
+        input.additions,
+        input.deletions,
+        input.patch,
+        input.summary,
+      );
+    return this.getReviewFile(Number(result.lastInsertRowid))!;
+  }
+
+  getReviewFile(id: number): ReviewFileRecord | null {
+    return (
+      this.db
+        .query<ReviewFileRecord, [number]>(
+          `SELECT id, session_id AS sessionId, filename, status, additions, deletions,
+                  patch, summary, approved_at AS approvedAt
+           FROM review_files WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  listReviewFiles(sessionId: number): ReviewFileRecord[] {
+    return this.db
+      .query<ReviewFileRecord, [number]>(
+        `SELECT id, session_id AS sessionId, filename, status, additions, deletions,
+                patch, summary, approved_at AS approvedAt
+         FROM review_files WHERE session_id = ? ORDER BY id ASC`,
+      )
+      .all(sessionId);
+  }
+
+  approveReviewFile(id: number): ReviewFileRecord | null {
+    this.db
+      .query("UPDATE review_files SET approved_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), id);
+    return this.getReviewFile(id);
+  }
+
+  updateReviewSession(
+    id: number,
+    input: { status?: ReviewSessionStatus; currentIndex?: number },
+  ): ReviewSessionRecord | null {
+    const session = this.getReviewSession(id);
+    if (!session) return null;
+    this.db
+      .query(
+        "UPDATE review_sessions SET status = ?, current_index = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(
+        input.status ?? session.status,
+        input.currentIndex ?? session.currentIndex,
+        new Date().toISOString(),
+        id,
+      );
+    return this.getReviewSession(id);
+  }
+
+  addReviewNote(sessionId: number, content: string): ReviewNoteRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query("INSERT INTO review_notes (session_id, content, created_at) VALUES (?, ?, ?)")
+      .run(sessionId, content, now);
+    return { id: Number(result.lastInsertRowid), sessionId, content, createdAt: now };
+  }
+
+  listReviewNotes(sessionId: number): ReviewNoteRecord[] {
+    return this.db
+      .query<ReviewNoteRecord, [number]>(
+        `SELECT id, session_id AS sessionId, content, created_at AS createdAt
+         FROM review_notes WHERE session_id = ? ORDER BY id ASC`,
+      )
+      .all(sessionId);
   }
 
   addConversationMessage(input: {

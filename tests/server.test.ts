@@ -387,6 +387,37 @@ describe("servidor HTTP", () => {
     }
   });
 
+  test("pendências ordenam tarefas e concluem a atual", async () => {
+    const created = await fetch(`${base}/api/tasks`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        title: "Tarefa pendente",
+        prUrl: "https://github.com/teintinu/fred/pull/49",
+      }),
+    });
+    expect(created.status).toBe(201);
+    const task = ((await created.json()) as { task: { id: number; prUrl: string } }).task;
+    expect(task.prUrl).toBe("https://github.com/teintinu/fred/pull/49");
+    const pending = await fetch(`${base}/api/pending`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    const payload = (await pending.json()) as {
+      current: { task: { id: number } } | null;
+      queue: Array<{ task: { id: number } }>;
+    };
+    expect(payload.current?.task.id).toBe(task.id);
+    expect(payload.queue.some((item) => item.task.id === task.id)).toBe(true);
+    const complete = await fetch(`${base}/api/pending/complete`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(complete.status).toBe(200);
+    const after = (await complete.json()) as { current: { task: { id: number } } | null };
+    expect(after.current?.task.id).not.toBe(task.id);
+  });
+
   test("JSON de provedores inválido é recusado sem gravar", async () => {
     const response = await fetch(`${base}/api/config`, {
       method: "PUT",
