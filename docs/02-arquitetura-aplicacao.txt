@@ -235,19 +235,20 @@ compacta espaços e descarta pontuação final.
 +-----+---------------------------+------------------------------------------+
 | 1   | saudação                  | resposta curta                           |
 | 2   | mode.switch               | set_mode                                 |
-| 3   | pwa.install               | open_canvas install                      |
+| 3   | pwa.install               | open_canvas settings, seção Aplicativo   |
 | 4   | deploy.promote            | open_dialog promote                      |
 | 5   | deploy.status             | open_canvas deploy                       |
 | 6   | canvas.diff               | open_canvas diff                         |
 | 7   | canvas.chart              | open_canvas chart com métrica            |
-| 8   | canvas.prototype          | open_canvas prototype com A, B ou C      |
-| 9   | canvas.kanban             | open_canvas kanban, nível features/tasks |
-| 10  | kanban.prioritize         | reorder_feature e refresh_state          |
-| 11  | runtime.openhands         | set_mode text e open_canvas openhands    |
-| 12  | canvas.close              | close_canvas                             |
-| 13  | canvas.settings           | open_canvas settings                     |
-| 14  | help                      | open_canvas help                         |
-| 15  | llm.fallback              | resposta do provedor ativo, sem ação      |
+| 8   | canvas.prototype          | open_canvas prototype com gerados        |
+| 9   | canvas.workspaces         | open_canvas workspaces                   |
+| 10  | canvas.kanban             | open_canvas kanban, nível features/tasks |
+| 11  | kanban.prioritize         | reorder_feature e refresh_state          |
+| 12  | runtime.openhands         | set_mode text e open_canvas openhands    |
+| 13  | canvas.close              | close_canvas                             |
+| 14  | canvas.settings           | open_canvas settings                     |
+| 15  | help                      | open_canvas help                         |
+| 16  | llm.fallback              | resposta do provedor ativo, sem ação      |
 +-----+---------------------------+------------------------------------------+
 
 7.3 Ações que o cliente sabe executar:
@@ -331,17 +332,19 @@ do OpenHands configurado.
 | versions    | Tags e status de promoção                           |
 | attachments | Metadados e texto extraído dos anexos               |
 | generated_prototypes | Protótipos gerados e caminho do HTML       |
+| workspaces   | Raiz Git, branch, clone, status e ativo           |
+| workspace_repos | Submódulos de cada workspace                   |
 +-------------+-----------------------------------------------------+
 
-11.3 O seed roda apenas quando features está vazia. Ele cria oito features, oito
-tarefas, cinco eventos e três versões de demonstração.
+11.3 O banco nasce vazio. Não há seed, features, tarefas, eventos, versões,
+métricas ou protótipos de exemplo. Toda linha exibida veio de uma ação real.
 
-11.4 O diff usa Git de verdade quando FRED_WORKSPACE_ROOT aponta para um
-repositório. Sem repositório, devolve diff demonstrativo e marca a origem na
-interface.
+11.4 O diff usa o clone do workspace ativo em DATA_DIR/workspaces. Sem
+workspace, a resposta tem source empty e a interface mostra o estado vazio com
+o botão para criar um.
 
-11.5 Métricas são demonstrativas nesta fase. A interface declara a origem do
-dado.
+11.5 Métricas não têm coletor nesta fase. A lista é vazia e o gráfico mostra o
+estado vazio; nenhum número é inventado.
 
 12. API HTTP
 
@@ -370,7 +373,14 @@ dado.
 | /api/prototypes/generate     | POST   | Gerar protótipo do briefing   |
 | /api/prototypes/:id/content  | GET    | Servir HTML em sandbox        |
 | /api/prototypes/:id          | DELETE | Remover protótipo gerado      |
-| /api/diff                    | GET    | Diff por repositório          |
+| /api/workspaces              | GET    | Listar workspaces             |
+| /api/workspaces              | POST   | Clonar raiz e criar workspace |
+| /api/workspaces/:id/sync     | POST   | Atualizar raiz e submódulos   |
+| /api/workspaces/:id/active   | POST   | Definir workspace do diff     |
+| /api/workspaces/:id/repos    | POST   | Adicionar submódulo           |
+| /api/workspaces/:id/repos/:repoId | DELETE | Remover submódulo        |
+| /api/workspaces/:id          | DELETE | Remover workspace e clone     |
+| /api/diff                    | GET    | Diff do workspace ativo       |
 | /api/metrics                 | GET    | Métricas                      |
 | /api/command                 | POST   | Interpretar comando           |
 | /api/features/:id/priority   | POST   | Mover feature para o topo     |
@@ -429,8 +439,8 @@ intenção, com status pendente.
 15.1 auth.test.ts: token assinado, expiração, adulteração, comparação de código,
 leitura de cookie.
 
-15.2 router.test.ts: diff, gráfico com métrica válida e inválida, kanban de
-tarefas, priorização, feature inexistente, promoção, troca de modo, instalação,
+15.2 router.test.ts: diff, gráfico sem coletor, kanban de tarefas, priorização,
+feature inexistente, promoção, troca de modo, workspaces, instalação,
 fechamento e fallback de linguagem.
 
 15.3 providers.test.ts: disponibilidade por chave, fallback local, catálogo sem
@@ -438,7 +448,7 @@ segredo, runtime OpenHands ausente.
 
 15.4 server.test.ts: health, ready, 401 sem sessão, login, estado, shell, CSS e
 JS públicos, manifesto, comando, troca de provedor, promoção, prioridade, rota
-inexistente e protótipos.
+inexistente, protótipos e workspaces.
 
 15.5 Teste de contrato de provedor exige quatro elementos: descriptor correto,
 capacidade correta, disponibilidade esperada e ausência de segredo no catálogo.
@@ -448,9 +458,12 @@ capacidade correta, disponibilidade esperada e ausência de segredo no catálogo
 + src/
   + config.ts        Ambiente, defaults e validação de produção
   + auth.ts          HMAC, cookie, código, throttle
-  + store.ts         SQLite, seed, consultas e transações
+  + store.ts         SQLite, tabelas, consultas e transações
   + router.ts        Intenções, ações e respostas
-  + workspace.ts     Diff real ou demonstrativo, métricas, protótipos
+  + workspace.ts     Diff, métricas e tipos de protótipo
+  + workspaces.ts    Clone da raiz, submódulos e git askpass
+  + prototypes.ts    Geração, sanitização e sandbox
+  + settings.ts      Configurador cifrado e schema
   + server.ts        Rotas, segurança, estáticos, voz, integrações
   + providers/
     + types.ts       Ports e tipos
@@ -465,9 +478,9 @@ cliente ainda usa o modo navegador. Isso está declarado na interface.
 17.2 O modo texto embute o OpenHands por iframe. A comunicação por API entre
 Fred e OpenHands é o próximo incremento.
 
-17.3 O estado de projeto, tarefa e versão nasce demonstrativo. A ligação com o
-GitHub real usa adapters de SCM e issues já existentes, mas ainda não alimenta o
-kanban automaticamente.
+17.3 O estado de projeto, tarefa e versão nasce vazio. A ligação com o GitHub
+real usa adapters de SCM e issues já existentes, mas ainda não alimenta o kanban
+automaticamente.
 
 17.4 Não há autenticação OIDC nesta fase. O código do dono resolve o uso
 individual com menos dependência externa.
@@ -546,5 +559,33 @@ DATA_DIR/generated.
 21.5 O conteúdo é servido em /api/prototypes/:id/content com
 Content-Security-Policy restritiva e o iframe usa sandbox sem same-origin.
 
-21.6 O protótipo gerado aparece ao lado de A, B e C no canvas de prototipação e
-pode ser removido.
+21.6 O canvas de prototipação mostra apenas protótipos gerados. Não há A, B ou C
+de exemplo; o primeiro protótipo nasce do briefing do PO e pode ser removido.
+
+
+22. WORKSPACES E SUBMÓDULOS
+
+22.1 Workspace é um clone raso de um repositório raiz Git em
+DATA_DIR/workspaces/<uuid>/root. O registro guarda nome, URL, branch, status,
+erro, ativo e datas.
+
+22.2 POST /api/workspaces clona a raiz com --depth 1 e --single-branch. Se a
+branch for informada, usa --branch. URLs HTTP com credencial embutida são
+recusadas; o token vem do configurador.
+
+22.3 Depois do clone, .gitmodules é lido e os submódulos viram linhas em
+workspace_repos. O PO também pode adicionar um submódulo com
+POST /api/workspaces/:id/repos; o servidor executa git submodule add e
+git submodule update dentro do clone.
+
+22.4 O primeiro workspace vira ativo. POST /api/workspaces/:id/active troca o
+ativo, e /api/diff passa a ler esse clone.
+
+22.5 DELETE /api/workspaces/:id remove o clone local e os registros; nunca
+altera o repositório remoto.
+
+22.6 O token de clone é escolhido pelo host: GitHub usa x-access-token, GitLab
+usa oauth2. O token não é gravado no workspace, no comando nem na URL.
+
+22.7 O Fred pode ser cadastrado como workspace de si mesmo durante o
+desenvolvimento, sem submódulos. Esse registro é temporário.

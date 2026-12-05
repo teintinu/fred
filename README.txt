@@ -26,12 +26,13 @@ silêncio antes de ir para o STT.
 
 a) mostre o diff;
 b) abra o kanban de features;
-c) gráfico de cobertura de testes;
-d) mostre o protótipo A;
-e) coloque a feature de voz no topo;
-f) promover versão v0.4.0-beta.1 para beta;
-g) instalar aplicativo;
-h) mudar para modo texto.
+c) abra os gráficos;
+d) abra os protótipos;
+e) criar workspace;
+f) coloque a feature de voz no topo;
+g) promover versão v0.4.0-beta.1 para beta;
+h) instalar aplicativo;
+i) mudar para modo texto.
 
 2.3 Trocar provedores no configurador, sem reiniciar e sem tocar em código:
 
@@ -49,17 +50,21 @@ um protótipo a partir deles.
 
 2.5 Enviar prompt longo: o Fred divide em tópicos e discute um por vez.
 
-2.6 Instalar o PWA pela barra superior, pelo aviso inicial ou pelo painel de
-ajustes.
+2.6 Instalar o PWA apenas pelo configurador, seção Aplicativo.
 
 2.7 Continuar com o shell aberto quando a rede cai.
 
+2.8 Criar workspace com o link Git do projeto raiz e adicionar submódulos dentro
+dele. O workspace ativo alimenta o diff. O Fred também pode ser workspace de si
+mesmo durante o desenvolvimento.
+
 3. O QUE AINDA É DEMONSTRATIVO
 
-3.1 O kanban, os eventos e as métricas nascem de um seed inicial.
+3.1 Nada. O banco nasce vazio, sem seed, features, tarefas, eventos, versões,
+métricas ou protótipos de exemplo.
 
-3.2 O diff usa Git real quando FRED_WORKSPACE_ROOT aponta para um repositório.
-Sem isso, mostra diff de demonstração com aviso na tela.
+3.2 O diff usa o clone do workspace ativo. Sem workspace, o painel fica vazio e
+oferece o caminho para criar um.
 
 3.3 O modo live é experimental. A cascata está pronta e é o padrão.
 
@@ -103,8 +108,8 @@ a) bun test
 b) bun run build
 c) bun run start
 
-6.1 A suíte cobre autenticação, roteador de comandos, catálogo de provedores e
-rotas HTTP.
+6.1 A suíte cobre autenticação, roteador de comandos, catálogo de provedores,
+workspaces, protótipos e rotas HTTP.
 
 7. DEPLOY
 
@@ -115,15 +120,19 @@ merge e sem deploy.
 
 ./scripts/dns-upsert.sh
 
-7.2 Deploy completo:
+7.2 Imagem de runtime com git, apenas quando ainda não estiver no nó:
+
+./scripts/build-runtime-image.sh
+
+7.3 Deploy completo:
 
 ./scripts/deploy-k8s.sh --version vX.Y.Z-alpha.N
 
-7.3 Ensaio sem tocar no cluster:
+7.4 Ensaio sem tocar no cluster:
 
 ./scripts/deploy-k8s.sh --dry-run
 
-7.4 O deploy é manual, verifica /health e /ready por HTTPS e não executa Git.
+7.5 O deploy é manual, verifica /health e /ready por HTTPS e não executa Git.
 Detalhes em docs/08-operacao-deploy.txt.
 
 8. DOCUMENTAÇÃO
@@ -143,7 +152,8 @@ j) docs/08-operacao-deploy.txt;
 k) docs/glossario-negocio.txt;
 l) docs/09-backlog-e-riscos.txt;
 m) docs/10-arquitetura-ux-ui.txt;
-n) docs/HISTORICO-DECISOES.txt, somente sob pedido.
+n) docs/11-workspaces.txt;
+o) docs/HISTORICO-DECISOES.txt, somente sob pedido.
 
 8.2 A pasta rascunhos/ guarda o material legado congelado. Ela só é lida quando
 o PO pedir explicitamente.
@@ -159,7 +169,9 @@ o PO pedir explicitamente.
   + public/
   + tests/
   + deploy/kubernetes.yaml
+  + deploy/Dockerfile.runtime
   + scripts/deploy-k8s.sh
+  + scripts/build-runtime-image.sh
   + scripts/dns-upsert.sh
   + scripts/checkpoint.sh
   + .env.example

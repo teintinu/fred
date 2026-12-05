@@ -15,7 +15,7 @@ c) docs/02-arquitetura-aplicacao.txt.
 d) docs/03-arquitetura-infra-dados.txt.
 e) O documento específico da área tocada: 01 para negócio, 04 para interface,
    05 para esteira SCRUM, 06 para integrações, 07 para PWA, 08 para operação,
-   10 para arquitetura de UX e UI.
+   10 para arquitetura de UX e UI e 11 para workspaces e submódulos.
 
 1.2 A pasta rascunhos/ é material legado congelado.
 
@@ -51,7 +51,7 @@ protótipos, prioriza o portfólio, revisa mudanças e promove versões.
 a) Modo voz em cascata: microfone aberto apenas enquanto o PO segura o botão;
    STT transcreve, o LLM pensa e o TTS fala. O botão Parar interrompe fala,
    raciocínio e gravação. Palco visual abre sob demanda para diff, gráfico,
-   kanban, protótipo, anexos, tópicos, ajustes e instalação.
+   kanban, protótipo, anexos, tópicos, workspaces e ajustes.
 b) Modo texto: interface completa com conversa, árvore de projetos, atividade e
    aba com a interface do OpenHands quando houver runtime configurado.
 
@@ -98,9 +98,9 @@ atividade e, quando possível, mensagem de voz.
 3.4 Voz primeiro, texto sempre. Toda ação essencial tem caminho por voz e caminho
 por texto. Se o microfone falhar, o modo texto continua funcionando.
 
-3.5 Instalação do PWA sempre acessível. O botão de instalar aparece na barra
-superior, no painel de ajustes e nas instruções por plataforma. Não esconda nem
-remova esse caminho.
+3.5 Instalação do PWA sempre acessível dentro do configurador, seção Aplicativo.
+A tela de voz e a barra superior não exibem botão de instalar. Não esconda esse
+caminho dentro do configurador.
 
 3.6 Integrações abstratas são obrigatórias. Todo fornecedor externo entra por um
 port e por um adapter. O domínio e a interface não conhecem nomes de fornecedor.
@@ -147,6 +147,16 @@ d) Anexo não é segredo. Nunca envie credencial em anexo.
 e) O canvas de protótipo pode gerar um protótipo a partir dos anexos. Sem LLM,
    o fallback local é obrigatório; HTML gerado é sanitizado e servido em sandbox.
 
+3.11 Workspaces e submódulos.
+
+a) Workspace é um clone raso de um repositório raiz Git, feito dentro de
+   DATA_DIR/workspaces, com o link HTTPS ou SSH informado pelo PO.
+b) Submódulos são repositórios adicionados dentro do clone do projeto raiz.
+c) O workspace ativo alimenta o diff. Sem workspace, o diff fica vazio; nenhum
+   dado de exemplo é exibido.
+d) O Fred pode ser workspace de si mesmo enquanto o projeto Fred estiver em
+   desenvolvimento. Esse workspace é temporário e o PO o remove ao concluir.
+
 4. ARQUITETURA E FRONTEIRAS
 
 4.1 O projeto segue Clean Architecture com quatro camadas conceituais:
@@ -192,14 +202,16 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   + README.txt                     Índice curto
   + docs/                          Fonte de verdade em texto plano
   | + 10-arquitetura-ux-ui.txt     Sistema de design e experiência
+  | + 11-workspaces.txt            Workspaces, raiz e submódulos
   + rascunhos/                     Material legado, leitura só sob pedido
   + src/
   | + config.ts                    Leitura de ambiente e defaults
   | + auth.ts                      Sessão assinada, código do dono, throttle
-  | + store.ts                     SQLite, tabelas e seed inicial
+  | + store.ts                     SQLite, tabelas e consultas
   | + settings.ts                  Configurador cifrado e schema de campos
   | + attachments.ts               Upload, extração de texto e contexto
   | + prototypes.ts                Geração, sanitização e sandbox
+  | + workspaces.ts                Clone da raiz e submódulos Git
   | + topics.ts                    Divisão de prompt longo em tópicos
   | + voice.ts                     STT/TTS em cascata e descritores
   | + router.ts                    Intenção de voz/texto para ações
@@ -217,10 +229,11 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   | + sw.js                        Service worker
   | + offline.html                 Fallback offline
   | + icons/                       Ícones 192, 512, maskable, Apple
-  | + prototypes/                  Protótipos A, B e C
   + tests/                         Testes bun:test
   + deploy/kubernetes.yaml         Namespace, Deployment, Service, Ingress
+  + deploy/Dockerfile.runtime      Imagem bun com git
   + scripts/deploy-k8s.sh          Deploy manual e verificável
+  + scripts/build-runtime-image.sh Imagem de runtime com git
   + scripts/checkpoint.sh          Commit, push e PR draft a cada ~10 min
   + data/                          SQLite, anexos e estado local (ignorado)
 
@@ -235,7 +248,10 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 /api/providers, /api/providers (POST), /api/integrations/test,
 /api/teintinu/test, /api/attachments (GET, POST e DELETE),
 /api/attachments/:id/content, /api/prototypes, /api/prototypes/generate,
-/api/prototypes/:id/content, /api/prototypes/:id (DELETE), /api/voice/config,
+/api/prototypes/:id/content, /api/prototypes/:id (DELETE), /api/workspaces,
+/api/workspaces/:id/sync, /api/workspaces/:id/active,
+/api/workspaces/:id/repos, /api/workspaces/:id/repos/:repoId (DELETE),
+/api/workspaces/:id (DELETE), /api/voice/config,
 /api/voice/stt, /api/voice/tts, /api/voice/session, /api/diff, /api/metrics,
 /api/command, /api/features/:id/priority, /api/versions, /api/deploy/promote,
 /api/events, /api/openhands/status.
@@ -249,12 +265,13 @@ lista de ações. O cliente nunca inventa ação; ele executa a lista.
 7. ESTADO E DADOS
 
 7.1 SQLite em DATA_DIR/fred.db com WAL. Tabelas: settings, features, tasks,
-events, versions, attachments, generated_prototypes. Anexos ficam em
-DATA_DIR/uploads e protótipos em DATA_DIR/generated.
+events, versions, attachments, generated_prototypes, workspaces e
+workspace_repos. Anexos ficam em DATA_DIR/uploads, protótipos em
+DATA_DIR/generated e clones em DATA_DIR/workspaces.
 
-7.2 O seed é demonstrativo na primeira execução. Ao conectar um workspace real,
-o diff usa Git quando FRED_WORKSPACE_ROOT aponta para repositório. Métricas de
-negócio continuam demonstrativas até existir coletor real.
+7.2 O banco nasce vazio. Não há seed, features, tarefas, eventos, versões,
+métricas ou protótipos de exemplo. O diff usa o clone do workspace ativo; sem
+workspace, a interface mostra estado vazio com o caminho para criar um.
 
 7.3 Nunca apague data/ de produção. Backup antes de migração.
 
@@ -291,7 +308,7 @@ a) bun test passa.
 b) bun run build passa.
 c) A rota /health responde 200.
 d) Login, modo voz em cascata, parar, anexos, tópicos, configurador, modo
-   texto, canvas, instalação e offline foram verificados.
+   texto, workspaces, canvas, instalação e offline foram verificados.
 e) Documentação afetada foi atualizada em docs/.
 f) Evento de histórico registrado com data e hora reais.
 g) Pull Request em draft existe e foi atualizado com o checkpoint.
@@ -345,8 +362,9 @@ injetada no deploy.
 
 12.1 Produção: https://fred.teintinu.com no cluster k3s de teintinu-net.
 
-12.2 Namespace fred. Deployment fred. Imagem oven/bun:1.3-alpine. Bundle em
-hostPath /srv/fred no nó srv1550081.hstgr.cloud. SQLite em /srv/fred/data.
+12.2 Namespace fred. Deployment fred. Imagem fred-runtime:1.3-git, que é a
+imagem Bun com git instalado. Bundle em hostPath /srv/fred no nó
+srv1550081.hstgr.cloud. SQLite e workspaces em /srv/fred/data.
 
 12.3 Deploy é manual: scripts/deploy-k8s.sh. O script não executa Git, não faz
 commit e não publica por merge.
@@ -388,7 +406,7 @@ d) Adicionei teste para o comportamento novo.
 e) Rodei bun test e bun run build.
 f) Atualizei docs/ e HISTORICO-DECISOES.txt no idioma da conversa.
 g) Verifiquei o PWA instalável e o fallback offline.
-h) Verifiquei voz em cascata, botão Parar, anexos e configurador.
+h) Verifiquei voz em cascata, botão Parar, anexos, workspaces e configurador.
 i) Não commitei segredo.
 j) Atualizei o PR em draft com o checkpoint.
 k) Informei ao PO o que está pronto, o que é demonstrativo e o que falta.

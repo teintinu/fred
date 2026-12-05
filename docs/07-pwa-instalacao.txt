@@ -65,14 +65,14 @@ diff, kanban ou settings.
 
 5. ONDE FICA O BOTÃO DE INSTALAR
 
-5.1 Barra superior: botão Instalar app, visível enquanto o aplicativo não está
-instalado.
+5.1 O botão fica apenas no configurador, seção Aplicativo. A barra superior e a
+tela de voz não exibem instalação.
 
-5.2 Selo instalável: aparece quando o navegador sinaliza que a instalação está
-disponível.
+5.2 Não há selo instalável, aviso automático nem botão na barra. O PO encontra
+o caminho no configurador.
 
-5.3 Aviso discreto: na primeira sessão, um aviso oferece instalar, com ação
-direta.
+5.3 Quando o navegador sinaliza instalação disponível, o botão do configurador
+dispara o instalador.
 
 5.4 Painel de ajustes, seção Aplicativo: botão Instalar aplicativo sempre
 presente.
@@ -101,7 +101,7 @@ d) confirmar em Adicionar.
 6.3 Computador com Chrome ou Edge:
 
 a) abrir fred.teintinu.com;
-b) usar o ícone de instalação na barra de endereço ou o botão Instalar app;
+b) usar o ícone de instalação na barra de endereço ou o botão do configurador;
 c) confirmar em Instalar.
 
 6.4 O Fred detecta se já está em modo standalone e esconde o botão para não
@@ -142,9 +142,9 @@ desregistrar o service worker nas ferramentas do navegador.
 
 9.3 Em Lighthouse, categoria PWA: instalável, com service worker e offline.
 
-9.4 O botão Instalar app aparece na barra superior antes da instalação.
+9.4 O botão Instalar aplicativo aparece no configurador antes da instalação.
 
-9.5 Após instalar, o botão desaparece e o painel informa que já está instalado.
+9.5 Após instalar, o configurador informa que o aplicativo já está instalado.
 
 9.6 Com a rede desligada, recarregar a página mostra o shell ou a página
 offline.

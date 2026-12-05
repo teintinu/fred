@@ -18,8 +18,9 @@ estado ou histórico.
 
 2.4 O texto nunca é cidadão de segunda classe. Tudo que a voz faz, o texto faz.
 
-2.5 O estado é visível. A barra superior mostra modo, provedor de voz e
-disponibilidade de instalação.
+2.5 A barra superior mostra a marca, o botão de alternância de modo e o botão
+de configuração. Ela não exibe modo, provedor nem instalação; esses estados
+vivem no palco e no configurador.
 
 2.6 Nada de jargão na voz. A resposta falada usa frases curtas em português.
 
@@ -28,18 +29,17 @@ disponibilidade de instalação.
 3.1 Estrutura:
 
 +-------------------------------------------------------------------+
-| FRED   modo   provedor                         Instalar   Texto    |
+| FRED                                                  Texto       |
 +-------------------------------------------------------------------+
 |                                                                   |
 |                          ORBE REATIVO                             |
 |                                                                   |
-|                     Toque no microfone e fale.                    |
+|                     Segure o microfone para falar.                |
 |                                                                   |
 |                 "mostre o diff do backend..."                     |
 |                                                                   |
-|                  ( microfone )  Digitar comando  ( som )           |
+|                  ( microfone )  Anexos  ( som )                   |
 |                                                                   |
-|          diff   kanban   gráfico   protótipo A   instalar          |
 +-------------------------------------------------------------------+
 
 3.2 Estados do orbe:
@@ -73,11 +73,10 @@ experimento no configurador.
 
 3.5 O botão de som alterna a narração. A preferência vale para a sessão.
 
-3.6 O botão Digitar comando abre o painel de escrita. Ele existe para ambiente
-barulhento, microfone negado ou revisão do texto.
+3.6 Se o microfone for negado ou o navegador não tiver reconhecimento, o Fred
+abre o painel de escrita. Não há botão Digitar na tela de voz.
 
-3.7 Comandos rápidos ficam abaixo do microfone e executam a mesma frase no
-servidor.
+3.7 A tela de voz não tem comandos rápidos. O PO fala ou usa o modo texto.
 
 3.8 Se o reconhecimento de voz não existir no navegador, o Fred avisa e abre o
 painel de escrita. O modo texto continua funcionando.
@@ -100,7 +99,8 @@ volta ao centro.
 | diff        | Abas por repositório, arquivos e linhas coloridas |
 | chart       | Métrica selecionável, barras e último valor       |
 | kanban      | Fila de features e quadro de tarefas              |
-| prototype   | Protótipos A, B e C em iframe                     |
+| prototype   | Protótipos gerados em iframe e geração             |
+| workspaces  | Raiz Git, submódulos e workspace ativo             |
 | settings    | Provedores, instalação, sessão e versão           |
 | install     | Instalação assistida por plataforma                |
 | deploy      | Versões e registro de promoção                     |
@@ -109,15 +109,18 @@ volta ao centro.
 | write       | Campo de texto para comando manual                 |
 +-------------+---------------------------------------------------+
 
-4.5 O diff mostra a origem do dado: repositório conectado ou demonstração.
+4.5 O diff mostra o clone do workspace ativo. Sem workspace, mostra estado
+vazio e o botão para criar um.
 
-4.6 O gráfico declara a fonte do dado e mostra o último ponto em destaque.
+4.6 O gráfico mostra estado vazio enquanto não houver coletor real; nenhum
+número de exemplo é exibido.
 
 4.7 O kanban de features mostra a posição numérica e o botão Priorizar. O kanban
 de tarefas mostra colunas Bloqueado, A fazer, Em progresso, Em revisão, Teste
 alfa e Concluído.
 
-4.8 O painel de protótipo carrega páginas estáticas, descartáveis e interativas.
+4.8 O painel de protótipo mostra apenas protótipos gerados; não há A, B ou C de
+exemplo.
 
 5. MODO TEXTO
 
@@ -159,10 +162,10 @@ cresce até 160 pixels.
 | abra o kanban de features                    | Abre fila              |
 | abra o kanban de tarefas                     | Abre quadro            |
 | coloque a feature nome no topo               | Reordena a fila        |
-| mostre o protótipo B                         | Abre protótipo         |
+| abrir protótipos                             | Abre protótipos gerados |
 | promover versão v0.4.0-beta.1 para beta      | Registra promoção      |
 | status do deploy                             | Abre versões           |
-| instalar o aplicativo                        | Abre instalação        |
+| instalar o aplicativo                        | Abre configurador      |
 | abrir ajustes                                | Abre ajustes           |
 | fechar o painel                              | Fecha o palco          |
 | ajuda                                        | Lista de comandos      |
@@ -175,23 +178,21 @@ linguagem ativo para responder. Ele não executa ação nesse caminho.
 
 7. INSTALAÇÃO DO PWA
 
-7.1 O botão Instalar app fica visível na barra superior sempre que o aplicativo
-não está instalado.
+7.1 A instalação fica apenas no configurador, seção Aplicativo. A barra
+superior e a tela de voz não exibem botão de instalar.
 
-7.2 Quando o navegador sinaliza instalação disponível, aparece também um selo
-"instalável" e um aviso discreto com ação Instalar.
+7.2 O configurador oferece Instalar aplicativo e o passo a passo da plataforma
+detectada.
 
-7.3 O painel de ajustes sempre oferece Instalar aplicativo e o passo a passo da
-plataforma detectada.
+7.3 No Android e no computador, o botão do configurador dispara o instalador do
+navegador.
 
-7.4 No Android e no computador, o botão dispara o instalador do navegador.
-
-7.5 No iPhone e no iPad, o painel mostra o caminho pelo menu Compartilhar e pela
-opção Adicionar à Tela de Início, porque o Safari não expõe instalação
+7.4 No iPhone e no iPad, o configurador mostra o caminho pelo menu Compartilhar
+e pela opção Adicionar à Tela de Início, porque o Safari não expõe instalação
 programática.
 
-7.6 Quando o Fred já está instalado, a barra superior não mostra o botão e o
-painel informa que o aplicativo já está instalado.
+7.5 Quando o Fred já está instalado, o configurador informa que o aplicativo já
+está instalado.
 
 8. ATUALIZAÇÃO E OFFLINE
 
@@ -209,8 +210,8 @@ voltar.
 
 9. RESPONSIVIDADE E ACESSIBILIDADE
 
-9.1 No celular, a barra superior esconde o selo de modo e o provedor para
-preservar espaço. O botão de ajustes e o botão de instalação continuam.
+9.1 No celular, a barra superior mantém a marca, o botão de modo e o botão de
+ajustes. A instalação fica dentro do configurador.
 
 9.2 O orbe se ajusta à largura da tela e nunca causa rolagem horizontal.
 
@@ -248,8 +249,8 @@ c) O canvas abre e fecha por voz, toque e Esc.
 d) O diff mostra abas por repositório e cores nas linhas.
 e) O gráfico troca de métrica sem recarregar a página.
 f) O kanban prioriza e reflete a nova ordem.
-g) O protótipo A, B e C abre dentro do painel.
-h) O botão de instalar aparece na barra e nos ajustes.
+g) O protótipo gerado abre dentro do painel; não há modelos de exemplo.
+h) O botão de instalar aparece apenas no configurador.
 i) O aviso de nova versão aparece quando o service worker detecta mudança.
 j) A página offline abre sem rede.
 
@@ -327,8 +328,8 @@ texto mais limpo.
 
 17. PROTÓTIPO GERADO
 
-17.1 O canvas de protótipo lista A, B, C e os protótipos gerados, identificados
-por G e o número.
+17.1 O canvas de protótipo lista apenas os protótipos gerados, identificados por
+G e o número. Sem nenhum, mostra o estado vazio e a geração.
 
 17.2 O PO escreve o objetivo, usa os anexos da fase e toca em Gerar protótipo.
 
@@ -336,3 +337,24 @@ por G e o número.
 
 17.4 Sem LLM, o Fred gera um protótipo local navegável a partir do briefing e
 avisa a origem.
+
+
+18. WORKSPACES
+
+18.1 O botão Workspaces fica no rodapé da barra lateral do modo texto e no
+estado vazio de projetos.
+
+18.2 O canvas tem o formulário de novo workspace: nome opcional, URL Git do
+projeto raiz e branch opcional.
+
+18.3 Cada workspace mostra status, link da raiz, branch, botões Usar para diff,
+Atualizar e Remover, além da lista de submódulos.
+
+18.4 O formulário de submódulo pede URL Git e caminho opcional. O servidor
+clona o submódulo dentro do clone da raiz.
+
+18.5 O workspace ativo alimenta o diff. O primeiro workspace criado vira ativo
+automaticamente.
+
+18.6 O Fred pode aparecer como workspace de si mesmo durante o desenvolvimento,
+sem submódulos. É um registro temporário.

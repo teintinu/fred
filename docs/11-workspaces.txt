@@ -1,0 +1,115 @@
+FRED — WORKSPACES E SUBMÓDULOS
+
+1. O QUE É UM WORKSPACE
+
+1.1 Workspace é um clone raso de um repositório raiz Git, criado dentro de
+DATA_DIR/workspaces, com metadados no SQLite.
+
+1.2 O workspace guarda:
+
+a) nome amigável;
+b) URL Git da raiz;
+c) branch opcional;
+d) caminho do clone;
+e) status cloning, ready ou error;
+f) erro legível quando a operação falha;
+g) indicador de workspace ativo;
+h) lista de submódulos.
+
+1.3 Submódulo é um repositório Git adicionado dentro do clone da raiz, em um
+caminho relativo. O Fred executa git submodule add e mantém o registro em
+workspace_repos.
+
+2. COMO CRIAR
+
+2.1 No modo texto, toque em Workspaces no rodapé da barra lateral.
+
+2.2 No estado vazio de projetos, toque em Criar workspace.
+
+2.3 Preencha:
+
+a) nome, opcional;
+b) URL Git do projeto raiz, obrigatória;
+c) branch, opcional. Sem branch, o git usa a padrão do repositório.
+
+2.4 Toque em Clonar e criar workspace. O servidor executa um clone raso e
+responde quando termina.
+
+2.5 O primeiro workspace criado vira ativo automaticamente. Os seguintes ficam
+disponíveis para troca.
+
+2.6 O workspace ativo alimenta o painel de diff.
+
+3. COMO ADICIONAR SUBMÓDULOS
+
+3.1 Em cada workspace, use o formulário Adicionar submódulo.
+
+3.2 Informe a URL Git e, opcionalmente, o caminho relativo. Sem caminho, o Fred
+usa o nome do repositório.
+
+3.3 O servidor executa git submodule add e git submodule update --init dentro do
+clone. O submódulo aparece com nome, caminho e link.
+
+3.4 Submódulos já declarados em .gitmodules são importados para o registro
+depois do clone e do sync.
+
+3.5 Remover um submódulo executa deinit, apaga a pasta local e limpa a seção do
+.gitmodules no clone. O repositório remoto não é alterado.
+
+4. AÇÕES
+
+4.1 Usar para diff: troca o workspace ativo.
+
+4.2 Atualizar: executa git pull --ff-only e git submodule update --init
+--recursive --depth 1.
+
+4.3 Remover: apaga o clone local e os registros. O repositório remoto e os
+submódulos remotos permanecem intactos.
+
+5. SEGURANÇA E CREDENCIAIS
+
+5.1 URLs aceitas: HTTPS e git@host:org/repo.git. URL HTTPS com usuário ou token
+embutido é recusada.
+
+5.2 Para repositório privado, configure GITHUB_TOKEN ou GITLAB_TOKEN no
+configurador.
+
+5.3 O token é entregue ao git por GIT_ASKPASS. Ele não entra na linha de
+comando, no nome do arquivo, no SQLite do workspace nem na interface.
+
+5.4 GitHub usa o usuário x-access-token; GitLab usa oauth2. Outros hosts usam o
+usuário git e o token configurado.
+
+5.5 O servidor não executa shell. Os argumentos do git são passados como lista.
+
+6. LIMITES
+
+6.1 Até 10 workspaces.
+
+6.2 Até 30 submódulos por workspace.
+
+6.3 Clone raso, uma branch, sem histórico completo.
+
+6.4 Clone grande pode demorar; a interface mostra Clonando até a resposta.
+
+6.5 Git precisa existir no runtime. A imagem fred-runtime:1.3-git entrega o git.
+
+7. FRED COMO WORKSPACE DE SI MESMO
+
+7.1 Durante o desenvolvimento do Fred, o repositório teintinu/fred pode ser
+cadastrado como workspace, sem submódulos.
+
+7.2 Esse workspace é temporário. Ao concluir o projeto, o PO remove pelo botão
+Remover; o clone local é apagado e o repositório remoto fica intacto.
+
+7.3 O workspace do Fred também pode ser recriado no futuro pelo mesmo link.
+
+8. ESTADOS VAZIOS
+
+8.1 Sem workspace, a barra lateral mostra Nenhum workspace conectado e o botão
+Criar workspace.
+
+8.2 Sem alterações, o diff mostra Sem alterações pendentes.
+
+8.3 Com erro, o cartão do workspace mostra a mensagem e permite remover e
+recriar.

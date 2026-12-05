@@ -21,9 +21,10 @@ const TASK_COLUMNS = [
 const COMMANDS = [
   ["diff", "mostre o diff"],
   ["kanban", "abra o kanban de features"],
-  ["chart", "mostre um gráfico de cobertura de testes"],
-  ["prototype", "mostre o protótipo A"],
+  ["chart", "abrir gráficos"],
+  ["prototype", "abrir protótipos"],
   ["prioritize", "coloque a feature voz em tempo real no topo"],
+  ["workspace", "criar workspace"],
   ["install", "instalar o aplicativo"],
   ["settings", "abrir ajustes"],
 ];
@@ -65,6 +66,9 @@ const state = {
   talkActive: false,
   configView: null,
   configTab: "voz",
+  projectFilter: null,
+  workspaces: [],
+  activeWorkspace: null,
   topics: [],
   topicsDone: new Set(),
   uploadPhase: "brainstorm",
@@ -902,11 +906,11 @@ async function refreshState() {
   state.data = data;
   state.voice = data.voice ?? null;
   state.attachments = data.attachments ?? [];
+  state.workspaces = data.workspaces ?? [];
+  state.activeWorkspace = data.activeWorkspace ?? null;
   state.chartId = data.metrics.some((metric) => metric.id === state.chartId) ? state.chartId : data.metrics[0]?.id ?? "coverage";
-  renderProviderBadge();
   renderSidebar();
   renderEvents();
-  renderQuickChips();
   renderAttachmentChips();
   updateThreadSub();
   renderOpenHands();
@@ -919,79 +923,106 @@ function activeDescriptor(capability) {
   return entry.catalog?.[capability]?.find((provider) => provider.id === id) ?? null;
 }
 
-function renderProviderBadge() {
-  const badge = $("#provider-badge");
-  const voice = voiceInfo();
-  if (voice?.mode === "cascade") {
-    badge.textContent = `cascata · ${voice.stt?.id ?? "browser"}`;
-    badge.title = `STT ${voice.stt?.label ?? ""}; TTS ${voice.tts?.label ?? ""}; LLM ${voice.llm}`;
-    return;
-  }
-  const provider = activeDescriptor("voice");
-  if (provider) badge.textContent = provider.id === "browser" ? "voz no dispositivo" : provider.label;
-}
+function renderSidebar() {
+  const features = state.data?.features ?? [];
+  const tasks = state.data?.tasks ?? [];
+  const workspaceRepos = state.activeWorkspace
+    ? [state.activeWorkspace.name, ...(state.activeWorkspace.repos ?? []).map((repo) => repo.name)]
+    : [];
+  const repos = [...new Set([...workspaceRepos, ...[...features, ...tasks].map((item) => item.repo).filter(Boolean)])];
+  const active = state.projectFilter && repos.includes(state.projectFilter) ? state.projectFilter : null;
+  const projectList = $("#project-list");
+  projectList.innerHTML = repos.length
+    ? repos
+        .map((repo) => {
+          const count = features.filter((feature) => feature.repo === repo).length;
+          return `<li class="${repo === active ? "active" : ""}" data-project="${escapeHtml(repo)}" role="button" tabindex="0"><span class="project-dot"></span>${escapeHtml(repo)}<small>${count}</small></li>`;
+        })
+        .join("")
+    : `<li class="sidebar-empty">Nenhum workspace conectado. <button class="link-btn" type="button" data-open-workspaces>Criar workspace</button></li>`;
 
-function renderQuickChips() {
-  const labels = [
-    ["mostre o diff", "diff"],
-    ["abra o kanban de features", "kanban"],
-    ["gráfico de cobertura de testes", "chart"],
-    ["mostre o protótipo A", "prototype"],
-    ["abrir anexos", "attachments"],
-    ["abrir configurador", "settings"],
-  ];
-  const container = $("#quick-chips");
-  container.innerHTML = labels
-    .map(([label]) => `<button class="chip" type="button" data-quick="${escapeHtml(label)}">${escapeHtml(label)}</button>`)
-    .join("");
-  $$("[data-quick]", container).forEach((button) => {
-    button.addEventListener("click", () => {
-      const command = button.getAttribute("data-quick");
-      if (command) handleCommand(command);
+  const visible = features.filter((feature) => !active || feature.repo === active);
+  const featureList = $("#feature-list");
+  featureList.innerHTML = visible.length
+    ? visible
+        .slice(0, 8)
+        .map(
+          (feature) => `
+            <li data-feature="${feature.id}" role="button" tabindex="0">
+              <div>
+                <strong>${escapeHtml(feature.title)}</strong>
+                <small>${escapeHtml(feature.stage)} · ${escapeHtml(feature.repo)}</small>
+              </div>
+            </li>
+          `,
+        )
+        .join("")
+    : `<li class="sidebar-empty">${active ? "Nenhuma feature neste projeto." : "Nenhuma feature priorizada. Conecte um workspace e um repositório para trazer dados reais."}</li>`;
+
+  $$("[data-project]", projectList).forEach((item) => {
+    const activate = () => {
+      const repo = item.getAttribute("data-project");
+      state.projectFilter = state.projectFilter === repo ? null : repo;
+      renderSidebar();
+    };
+    item.addEventListener("click", activate);
+    item.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        activate();
+      }
+    });
+  });
+  $("[data-open-workspaces]", projectList)?.addEventListener("click", () => openCanvas("workspaces"));
+  $$("[data-feature]", featureList).forEach((item) => {
+    const open = () => openCanvas("kanban", { level: "features" });
+    item.addEventListener("click", open);
+    item.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open();
+      }
     });
   });
 }
 
-function renderSidebar() {
-  const projectList = $("#project-list");
-  const repos = ["root-workspace", "backend-api", "web-frontend", "core-sdk"];
-  projectList.innerHTML = repos
-    .map((repo, index) => {
-      const count = state.data?.features?.filter((feature) => feature.repo === repo).length ?? 0;
-      return `<li class="${index === 0 ? "active" : ""}"><span class="project-dot"></span>${escapeHtml(repo)}<small>${count}</small></li>`;
-    })
-    .join("");
-
-  const featureList = $("#feature-list");
-  featureList.innerHTML = (state.data?.features ?? [])
-    .slice(0, 8)
-    .map(
-      (feature) => `
-        <li>
-          <div>
-            <strong>${escapeHtml(feature.title)}</strong>
-            <small>${escapeHtml(feature.stage)} · ${escapeHtml(feature.repo)}</small>
-          </div>
-        </li>
-      `,
-    )
-    .join("");
-}
-
 function renderEvents() {
   const events = state.data?.events ?? [];
+  const targets = {
+    deploy: "deploy",
+    pr: "diff",
+    merge: "diff",
+    prototype: "prototype",
+    attachment: "attachments",
+    voice: "kanban",
+    kanban: "kanban",
+    squad: "kanban",
+    config: "settings",
+    provider: "settings",
+  };
   $("#events").innerHTML = events
     .slice(0, 12)
-    .map(
-      (event) => `
-        <li class="kind-${escapeHtml(event.kind)}">
+    .map((event) => {
+      const target = targets[event.kind];
+      return `
+        <li class="kind-${escapeHtml(event.kind)} ${target ? "clickable" : ""}" ${target ? `data-event-target="${target}" role="button" tabindex="0"` : ""}>
           <strong>${escapeHtml(event.title)}</strong>
           <p>${escapeHtml(event.detail)}</p>
           <time>${escapeHtml(relativeTime(event.at))}</time>
         </li>
-      `,
-    )
+      `;
+    })
     .join("");
+  $$("[data-event-target]", $("#events")).forEach((item) => {
+    const open = () => openCanvas(item.getAttribute("data-event-target"));
+    item.addEventListener("click", open);
+    item.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open();
+      }
+    });
+  });
 }
 
 function updateThreadSub() {
@@ -1042,6 +1073,7 @@ const CANVAS_TITLES = {
   kanban: "Kanban",
   prototype: "Protótipo",
   settings: "Configurador",
+  workspaces: "Workspaces e submódulos",
   attachments: "Anexos e briefing",
   topics: "Tópicos da conversa",
   install: "Instalar aplicativo",
@@ -1069,7 +1101,38 @@ function openCanvas(type, payload = {}) {
   renderCanvas();
 }
 
+function hideTokenTip() {
+  document.getElementById("token-tip")?.classList.remove("open");
+}
+
+function showTokenTip(button) {
+  let tip = document.getElementById("token-tip");
+  if (!tip) {
+    tip = document.createElement("div");
+    tip.id = "token-tip";
+    tip.className = "token-tip";
+    document.body.appendChild(tip);
+  }
+  const label = button.getAttribute("data-label") ?? "Token";
+  const hint = button.getAttribute("data-hint") ?? "";
+  const url = button.getAttribute("data-url") ?? "";
+  tip.innerHTML = `
+    <strong>${escapeHtml(label)}</strong>
+    <p>${escapeHtml(hint)}</p>
+    ${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer noopener">Abrir página do provedor</a>` : ""}
+  `;
+  const rect = button.getBoundingClientRect();
+  const width = Math.min(300, window.innerWidth - 24);
+  const left = Math.max(12, Math.min(rect.left - 40, window.innerWidth - width - 12));
+  const top = Math.min(rect.bottom + 8, window.innerHeight - 150);
+  tip.style.width = `${width}px`;
+  tip.style.left = `${left}px`;
+  tip.style.top = `${top}px`;
+  tip.classList.add("open");
+}
+
 function closeCanvas() {
+  hideTokenTip();
   state.canvas = null;
   state.canvasPayload = {};
   document.body.classList.remove("canvas-open");
@@ -1086,6 +1149,7 @@ function renderCanvas() {
   if (type === "kanban") return renderKanbanCanvas();
   if (type === "prototype") return renderPrototypeCanvas();
   if (type === "settings") return renderSettingsCanvas();
+  if (type === "workspaces") return renderWorkspacesCanvas();
   if (type === "attachments") return renderAttachmentsCanvas();
   if (type === "topics") return renderTopicsCanvas();
   if (type === "install") return renderInstallCanvas();
@@ -1104,11 +1168,27 @@ async function renderDiffCanvas() {
     return;
   }
   const diff = state.diff;
+  if (diff.repos.length === 0) {
+    canvasBody.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-mark" aria-hidden="true"></div>
+        <h2>${diff.source === "git" ? "Sem alterações pendentes" : "Nenhum workspace conectado"}</h2>
+        <p>${
+          diff.source === "git"
+            ? "O repositório está conectado, mas não há diff pendente nesta branch."
+            : "Crie um workspace com o link do repositório raiz para ver o diff real. Nada de exemplo é exibido."
+        }</p>
+        <button class="btn ghost" type="button" id="diff-settings">Abrir workspaces</button>
+      </div>
+    `;
+    $("#diff-settings")?.addEventListener("click", () => openCanvas("workspaces"));
+    return;
+  }
   state.diffRepo = Math.min(state.diffRepo, Math.max(diff.repos.length - 1, 0));
   const repo = diff.repos[state.diffRepo];
 
   canvasBody.innerHTML = `
-    <p class="source-tag">${diff.source === "git" ? "diff do repositório conectado" : "diff de demonstração"} · ${escapeHtml(diff.branch)}</p>
+    <p class="source-tag">diff do repositório conectado · ${escapeHtml(diff.branch)}</p>
     <div class="repo-tabs">
       ${diff.repos
         .map(
@@ -1150,7 +1230,15 @@ function renderChartCanvas() {
   const metrics = state.data?.metrics ?? [];
   const metric = metrics.find((item) => item.id === state.chartId) ?? metrics[0];
   if (!metric) {
-    canvasBody.innerHTML = `<p class="source-tag">sem métricas.</p>`;
+    canvasBody.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-mark" aria-hidden="true"></div>
+        <h2>Nenhum indicador conectado</h2>
+        <p>O gráfico usa métricas do workspace. Configure o repositório ou o coletor para exibir dados reais; nenhum número de exemplo é mostrado.</p>
+        <button class="btn ghost" type="button" id="chart-settings">Abrir configurador</button>
+      </div>
+    `;
+    $("#chart-settings")?.addEventListener("click", () => openCanvas("settings"));
     return;
   }
   const width = 580;
@@ -1197,7 +1285,7 @@ function renderChartCanvas() {
         <line x1="${pad.left}" y1="${pad.top + innerH}" x2="${width - pad.right}" y2="${pad.top + innerH}" stroke="rgba(255,255,255,0.08)"></line>
         ${bars}
       </svg>
-      <p class="chart-note">${escapeHtml(metric.description)} Fonte: telemetria de demonstração até o workspace ser conectado.</p>
+      <p class="chart-note">${escapeHtml(metric.description)} Fonte: coletor do workspace.</p>
     </div>
   `;
 
@@ -1224,25 +1312,30 @@ function renderKanbanCanvas() {
   if (level === "features") {
     canvasBody.innerHTML = `
       ${tabs}
-      <ol class="queue">
-        ${features
-          .map(
-            (feature) => `
-              <li>
-                <span class="pos">${String(feature.position).padStart(2, "0")}</span>
-                <div class="q-title">
-                  <strong>${escapeHtml(feature.title)}</strong>
-                  <span class="stage-pill">${escapeHtml(feature.stage)}</span>
-                  <small>${escapeHtml(feature.repo)} · ${escapeHtml(feature.flag)}</small>
-                </div>
-                <button class="btn ghost" type="button" data-prioritize="${feature.id}">Priorizar</button>
-              </li>
-            `,
-          )
-          .join("")}
-      </ol>
+      ${
+        features.length
+          ? `<ol class="queue">
+              ${features
+                .map(
+                  (feature) => `
+                    <li>
+                      <span class="pos">${String(feature.position).padStart(2, "0")}</span>
+                      <div class="q-title">
+                        <strong>${escapeHtml(feature.title)}</strong>
+                        <span class="stage-pill">${escapeHtml(feature.stage)}</span>
+                        <small>${escapeHtml(feature.repo)} · ${escapeHtml(feature.flag)}</small>
+                      </div>
+                      <button class="btn ghost" type="button" data-prioritize="${feature.id}">Priorizar</button>
+                    </li>
+                  `,
+                )
+                .join("")}
+            </ol>`
+          : `<div class="empty-state"><h2>Fila vazia</h2><p>Nenhuma feature real foi conectada. O Fred não exibe cartões de exemplo; conecte um workspace para trazer os repositórios e, depois, as issues.</p><button class="btn ghost" type="button" id="kanban-settings">Abrir workspaces</button></div>`
+      }
       <p class="chart-note">A posição 1 recebe alocação máxima de workers. Priorizar aqui é a mesma ação do comando de voz.</p>
     `;
+    $("#kanban-settings")?.addEventListener("click", () => openCanvas("workspaces"));
   } else {
     canvasBody.innerHTML = `
       ${tabs}
@@ -1293,14 +1386,8 @@ async function prioritizeFeature(id) {
 }
 
 function renderPrototypeCanvas() {
-  const prototypes = state.data?.prototypes ?? [];
   const generated = state.data?.generatedPrototypes ?? [];
-  const selectedGenerated = generated.find((item) => item.id === state.generatedProtoId) ?? null;
-  const selected = prototypes.find((item) => item.id === state.protoId) ?? prototypes[0];
-  const activeUrl = selectedGenerated?.url ?? selected?.url;
-  const activeTitle = selectedGenerated?.title ?? selected?.title ?? "Protótipo";
-  if (!activeUrl) return;
-
+  const selected = generated.find((item) => item.id === state.generatedProtoId) ?? null;
   const protoAttachments = (state.attachments ?? []).filter((item) => item.phase === "prototype");
   const picked = [...state.selectedAttachments].filter((id) =>
     protoAttachments.some((item) => item.id === id),
@@ -1308,38 +1395,28 @@ function renderPrototypeCanvas() {
 
   canvasBody.innerHTML = `
     <div class="repo-tabs">
-      ${prototypes
-        .map(
-          (item) =>
-            `<button class="repo-tab ${!selectedGenerated && item.id === selected?.id ? "active" : ""}" type="button" data-proto="${item.id}">${item.id} · ${escapeHtml(item.title)}</button>`,
-        )
-        .join("")}
       ${generated
         .map(
           (item) =>
-            `<button class="repo-tab ${selectedGenerated?.id === item.id ? "active" : ""}" type="button" data-generated-proto="${item.id}">G${item.id} · ${escapeHtml(item.title.slice(0, 22))}</button>`,
+            `<button class="repo-tab ${selected?.id === item.id ? "active" : ""}" type="button" data-generated-proto="${item.id}">G${item.id} · ${escapeHtml(item.title.slice(0, 24))}</button>`,
         )
         .join("")}
+      ${generated.length ? "" : `<span class="source-tag">nenhum protótipo salvo</span>`}
     </div>
-    <iframe
-      class="proto-frame"
-      src="${escapeHtml(activeUrl)}"
-      title="${escapeHtml(activeTitle)}"
-      ${selectedGenerated ? 'sandbox="allow-scripts"' : ""}
-    ></iframe>
-    <p class="proto-note">${
-      selectedGenerated
-        ? `Protótipo gerado ${selectedGenerated.source === "llm" ? "com LLM" : "localmente"} em ${escapeHtml(selectedGenerated.createdAt.slice(0, 16).replace("T", " "))}. ${escapeHtml(selectedGenerated.prompt)}`
-        : escapeHtml(selected?.note ?? "")
-    }</p>
     ${
-      selectedGenerated
-        ? `<button class="btn ghost" type="button" id="delete-generated-proto">Remover este protótipo</button>`
-        : ""
+      selected
+        ? `<iframe class="proto-frame" src="${escapeHtml(selected.url)}" title="${escapeHtml(selected.title)}" sandbox="allow-scripts"></iframe>
+           <p class="proto-note">Protótipo gerado ${selected.source === "llm" ? "com LLM" : "localmente"} em ${escapeHtml(selected.createdAt.slice(0, 16).replace("T", " "))}. ${escapeHtml(selected.prompt)}</p>
+           <button class="btn ghost" type="button" id="delete-generated-proto">Remover este protótipo</button>`
+        : `<div class="empty-state">
+             <div class="empty-mark" aria-hidden="true"></div>
+             <h2>Nenhum protótipo gerado</h2>
+             <p>Não há A, B ou C de exemplo. Gere o primeiro a partir do objetivo e dos anexos de prototipação; sem chave de LLM, o Fred monta um protótipo local navegável.</p>
+           </div>`
     }
     <section class="settings-section">
       <h3>Gerar protótipo a partir do briefing</h3>
-      <p>O Fred usa o texto e as imagens dos anexos de prototipação. Sem LLM disponível, gera um protótipo local navegável.</p>
+      <p>O Fred usa o texto e as imagens dos anexos de prototipação.</p>
       <textarea id="proto-prompt" class="proto-prompt" rows="3" placeholder="Descreva o produto, o fluxo ou a decisão que o protótipo deve apoiar..."></textarea>
       <div class="hint">
         ${
@@ -1374,13 +1451,6 @@ function renderPrototypeCanvas() {
     </section>
   `;
 
-  $$("[data-proto]", canvasBody).forEach((button) => {
-    button.addEventListener("click", () => {
-      state.protoId = button.getAttribute("data-proto");
-      state.generatedProtoId = null;
-      renderPrototypeCanvas();
-    });
-  });
   $$("[data-generated-proto]", canvasBody).forEach((button) => {
     button.addEventListener("click", () => {
       state.generatedProtoId = Number(button.getAttribute("data-generated-proto"));
@@ -1432,10 +1502,10 @@ function renderPrototypeCanvas() {
     }
   });
   $("#delete-generated-proto")?.addEventListener("click", async () => {
-    if (!selectedGenerated) return;
+    if (!selected) return;
     try {
-      await api(`/api/prototypes/${selectedGenerated.id}`, { method: "DELETE" });
-      state.data.generatedPrototypes = generated.filter((item) => item.id !== selectedGenerated.id);
+      await api(`/api/prototypes/${selected.id}`, { method: "DELETE" });
+      state.data.generatedPrototypes = generated.filter((item) => item.id !== selected.id);
       state.generatedProtoId = null;
       renderPrototypeCanvas();
       toast("Protótipo removido.");
@@ -1649,9 +1719,13 @@ function configFieldHtml(field, view) {
     const type = field.secret ? "password" : field.type === "url" ? "url" : "text";
     control = `<input id="${id}" data-setting="${field.key}" type="${type}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" autocomplete="off" spellcheck="false" />`;
   }
+  const tokenHelp =
+    field.secret && field.tokenUrl
+      ? `<button class="token-help" type="button" data-token-help data-label="${escapeHtml(field.label)}" data-hint="${escapeHtml(field.tokenHint ?? "Consulte a documentação do provedor.")}" data-url="${escapeHtml(field.tokenUrl)}" aria-label="Como obter ${escapeHtml(field.label)}">?</button>`
+      : "";
   return `
     <div class="config-field ${field.priority ? "priority" : ""}">
-      <label for="${id}">${escapeHtml(field.label)}${field.priority ? `<span class="priority-tag">prioridade</span>` : ""}</label>
+      <label for="${id}">${escapeHtml(field.label)}${field.priority ? `<span class="priority-tag">prioridade</span>` : ""}${tokenHelp}</label>
       <div class="field-row">
         ${control}
         ${field.secret && configured ? `<button class="btn ghost" type="button" data-clear-secret="${field.key}">limpar</button>` : ""}
@@ -1662,7 +1736,217 @@ function configFieldHtml(field, view) {
   `;
 }
 
+function workspaceStatusLabel(workspace) {
+  if (workspace.status === "ready") return workspace.active ? "em uso" : "pronta";
+  if (workspace.status === "cloning") return "clonando";
+  return "erro";
+}
+
+function workspaceCard(workspace) {
+  const status = workspaceStatusLabel(workspace);
+  return `
+    <section class="workspace-card" data-workspace="${workspace.id}">
+      <header class="workspace-head">
+        <div>
+          <strong>${escapeHtml(workspace.name)}</strong>
+          <span class="badge ${workspace.status === "ready" ? "ghost" : "accent"}">${escapeHtml(status)}</span>
+        </div>
+        <div class="field-row">
+          <button class="btn ghost" type="button" data-ws-active="${workspace.id}" ${workspace.active ? "disabled" : ""}>${workspace.active ? "Em uso" : "Usar para diff"}</button>
+          <button class="btn ghost" type="button" data-ws-sync="${workspace.id}">Atualizar</button>
+          <button class="btn danger" type="button" data-ws-remove="${workspace.id}">Remover</button>
+        </div>
+      </header>
+      <p class="workspace-url"><a href="${escapeHtml(workspace.rootUrl)}" target="_blank" rel="noreferrer noopener">${escapeHtml(workspace.rootUrl)}</a> · ${escapeHtml(workspace.branch || "branch padrão")}</p>
+      ${workspace.error ? `<p class="hint warn">${escapeHtml(workspace.error)}</p>` : ""}
+      <div class="workspace-repos">
+        ${
+          workspace.repos.length
+            ? workspace.repos
+                .map(
+                  (repo) => `
+                    <div class="workspace-repo">
+                      <div><strong>${escapeHtml(repo.name)}</strong><small>${escapeHtml(repo.path)}</small></div>
+                      <a href="${escapeHtml(repo.url)}" target="_blank" rel="noreferrer noopener">abrir</a>
+                      <button class="btn ghost" type="button" data-ws-repo-remove="${workspace.id}:${repo.id}">remover</button>
+                    </div>
+                  `,
+                )
+                .join("")
+            : `<p class="hint">Nenhum submódulo. Adicione o primeiro abaixo.</p>`
+        }
+      </div>
+      <form class="submodule-form" data-ws-submodule="${workspace.id}">
+        <input data-ws-repo-url placeholder="https://github.com/org/lib.git" aria-label="URL do submódulo" />
+        <input data-ws-repo-path placeholder="caminho (opcional)" aria-label="Caminho do submódulo" />
+        <button class="btn ghost" type="submit">Adicionar submódulo</button>
+      </form>
+    </section>
+  `;
+}
+
+function renderWorkspacesCanvas() {
+  const workspaces = state.workspaces ?? [];
+  canvasBody.innerHTML = `
+    <p class="source-tag">repositório raiz + submódulos</p>
+    <section class="settings-section">
+      <h3>Novo workspace</h3>
+      <p>Informe o link Git do projeto raiz. O Fred clona raso, registra os submódulos e usa o clone para o diff. Nada é enviado de volta ao GitHub.</p>
+      <div class="field">
+        <label for="ws-name">Nome (opcional)</label>
+        <input id="ws-name" placeholder="ex.: Cockpit principal" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="ws-url">URL Git do projeto raiz</label>
+        <input id="ws-url" placeholder="https://github.com/org/repo.git" autocomplete="off" spellcheck="false" />
+      </div>
+      <div class="field">
+        <label for="ws-branch">Branch (opcional)</label>
+        <input id="ws-branch" placeholder="main" autocomplete="off" spellcheck="false" />
+      </div>
+      <button class="btn accent" type="button" id="ws-create">Clonar e criar workspace</button>
+      <div id="ws-status" class="test-result"></div>
+    </section>
+    <div class="workspace-list">
+      ${
+        workspaces.length
+          ? workspaces.map(workspaceCard).join("")
+          : `<div class="empty-state"><div class="empty-mark" aria-hidden="true"></div><h2>Nenhum workspace ainda</h2><p>Cole o link do repositório raiz acima. Depois, use o campo de cada workspace para adicionar submódulos.</p></div>`
+      }
+    </div>
+  `;
+
+  const refresh = async () => {
+    await refreshState();
+    renderWorkspacesCanvas();
+  };
+
+  $("#ws-create")?.addEventListener("click", async () => {
+    const button = $("#ws-create");
+    const status = $("#ws-status");
+    const url = $("#ws-url")?.value.trim() ?? "";
+    const name = $("#ws-name")?.value.trim() ?? "";
+    const branch = $("#ws-branch")?.value.trim() ?? "";
+    if (!url) {
+      status.textContent = "Informe a URL Git do projeto raiz.";
+      status.className = "test-result fail";
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Clonando...";
+    status.textContent = "Clonando o repositório raiz. Isso pode levar alguns segundos.";
+    status.className = "test-result";
+    try {
+      const result = await api("/api/workspaces", {
+        method: "POST",
+        body: JSON.stringify({ url, name, branch }),
+      });
+      state.workspaces = result.workspaces;
+      state.activeWorkspace = result.workspaces.find((item) => item.active) ?? null;
+      toast("Workspace criado.");
+      await refresh();
+    } catch (error) {
+      status.textContent = `Falha: ${error.message}`;
+      status.className = "test-result fail";
+      button.disabled = false;
+      button.textContent = "Clonar e criar workspace";
+    }
+  });
+
+  $$("[data-ws-active]", canvasBody).forEach((button) => {
+    button.addEventListener("click", async () => {
+      try {
+        const result = await api(`/api/workspaces/${button.getAttribute("data-ws-active")}/active`, { method: "POST" });
+        state.workspaces = result.workspaces;
+        state.activeWorkspace = result.active;
+        toast("Workspace ativo para diff.");
+        await refresh();
+      } catch (error) {
+        toast(`Falha: ${error.message}`);
+      }
+    });
+  });
+
+  $$("[data-ws-sync]", canvasBody).forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      button.textContent = "Atualizando...";
+      try {
+        const result = await api(`/api/workspaces/${button.getAttribute("data-ws-sync")}/sync`, { method: "POST" });
+        state.workspaces = result.workspaces;
+        state.activeWorkspace = result.workspaces.find((item) => item.active) ?? null;
+        toast("Workspace atualizado.");
+        await refresh();
+      } catch (error) {
+        toast(`Falha ao atualizar: ${error.message}`);
+        button.disabled = false;
+        button.textContent = "Atualizar";
+      }
+    });
+  });
+
+  $$("[data-ws-remove]", canvasBody).forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (!window.confirm("Remover este workspace e o clone local? O repositório remoto não é alterado.")) return;
+      try {
+        const result = await api(`/api/workspaces/${button.getAttribute("data-ws-remove")}`, { method: "DELETE" });
+        state.workspaces = result.workspaces;
+        state.activeWorkspace = result.active;
+        toast("Workspace removido.");
+        await refresh();
+      } catch (error) {
+        toast(`Falha ao remover: ${error.message}`);
+      }
+    });
+  });
+
+  $$("[data-ws-submodule]", canvasBody).forEach((form) => {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const workspaceId = form.getAttribute("data-ws-submodule");
+      const url = form.querySelector("[data-ws-repo-url]")?.value.trim() ?? "";
+      const path = form.querySelector("[data-ws-repo-path]")?.value.trim() ?? "";
+      const button = form.querySelector("button[type=submit]");
+      if (!url) {
+        toast("Informe a URL Git do submódulo.");
+        return;
+      }
+      button.disabled = true;
+      button.textContent = "Adicionando...";
+      try {
+        const result = await api(`/api/workspaces/${workspaceId}/repos`, {
+          method: "POST",
+          body: JSON.stringify({ url, path }),
+        });
+        state.workspaces = result.workspaces;
+        toast("Submódulo adicionado.");
+        await refresh();
+      } catch (error) {
+        toast(`Falha no submódulo: ${error.message}`);
+        button.disabled = false;
+        button.textContent = "Adicionar submódulo";
+      }
+    });
+  });
+
+  $$("[data-ws-repo-remove]", canvasBody).forEach((button) => {
+    button.addEventListener("click", async () => {
+      const [workspaceId, repoId] = button.getAttribute("data-ws-repo-remove").split(":");
+      if (!window.confirm("Remover este submódulo do workspace local?")) return;
+      try {
+        const result = await api(`/api/workspaces/${workspaceId}/repos/${repoId}`, { method: "DELETE" });
+        state.workspaces = result.workspaces;
+        toast("Submódulo removido.");
+        await refresh();
+      } catch (error) {
+        toast(`Falha ao remover: ${error.message}`);
+      }
+    });
+  });
+}
+
 async function renderSettingsCanvas() {
+  hideTokenTip();
   if (!state.configView) {
     canvasBody.innerHTML = `<p class="source-tag">carregando configurador...</p>`;
     try {
@@ -1763,6 +2047,7 @@ async function renderSettingsCanvas() {
           <h3>${escapeHtml(section.title)}</h3>
           <p>${escapeHtml(section.summary)}</p>
           ${fields.map((field) => configFieldHtml(field, view)).join("")}
+          ${section.id === "workspace" ? `<button class="btn ghost" type="button" id="config-workspaces">Abrir workspaces</button>` : ""}
         </section>
       `;
     })
@@ -1833,7 +2118,6 @@ async function renderSettingsCanvas() {
       state.configView = response;
       state.data.providers = { active: response.active, catalog: response.catalog };
       state.data.voice = response.voice;
-      renderProviderBadge();
       updateThreadSub();
       await refreshState();
       toast("Configuração salva e aplicada.");
@@ -1841,6 +2125,14 @@ async function renderSettingsCanvas() {
     } catch (error) {
       toast(`Falha ao salvar: ${error.message}`);
     }
+  });
+
+  $$("[data-token-help]", canvasBody).forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      showTokenTip(button);
+    });
   });
 
   $$("[data-clear-secret]", canvasBody).forEach((button) => {
@@ -1854,7 +2146,6 @@ async function renderSettingsCanvas() {
         state.configView = response;
         state.data.providers = { active: response.active, catalog: response.catalog };
         state.data.voice = response.voice;
-        renderProviderBadge();
         toast(`${key} removido.`);
         renderSettingsCanvas();
       } catch (error) {
@@ -1864,6 +2155,7 @@ async function renderSettingsCanvas() {
   });
 
   $("#config-save-top")?.addEventListener("click", () => $("#config-save")?.click());
+  $("#config-workspaces")?.addEventListener("click", () => openCanvas("workspaces"));
 
   $("#active-llm")?.addEventListener("change", async (event) => {
     try {
@@ -1872,7 +2164,6 @@ async function renderSettingsCanvas() {
         body: JSON.stringify({ capability: "llm", id: event.target.value }),
       });
       state.data.providers = updated;
-      renderProviderBadge();
       state.configView = null;
       await refreshState();
       toast(`LLM ativo: ${event.target.value}.`);
@@ -1889,7 +2180,6 @@ async function renderSettingsCanvas() {
         body: JSON.stringify({ capability: "llm", id: "deepseek" }),
       });
       state.data.providers = updated;
-      renderProviderBadge();
       toast("DeepSeek priorizado.");
       state.configView = null;
       await refreshState();
@@ -2029,18 +2319,10 @@ async function installApp() {
       toast("Não foi possível abrir a instalação.");
     }
     state.installPrompt = null;
-    updateInstallUI();
     if (state.canvas === "install") renderInstallCanvas();
     return;
   }
   openCanvas("install");
-}
-
-function updateInstallUI() {
-  const hasSignal = Boolean(state.installPrompt) || state.installable;
-  const standalone = isStandalone();
-  $("#install-button").classList.toggle("hidden", standalone);
-  $("#install-hint").classList.toggle("hidden", !hasSignal || standalone);
 }
 
 async function logout() {
@@ -2066,18 +2348,22 @@ async function renderDeployCanvas() {
     <section class="settings-section">
       <h3>Solicitar promoção</h3>
       <p>Alfa sobe sozinho a cada merge. Beta e produção exigem aprovação explícita do PO e usam o artefato imutável da tag.</p>
-      <div class="field">
-        <label for="promote-tag">Tag semântica</label>
-        <select id="promote-tag">${tags.map((tag) => `<option>${escapeHtml(tag)}</option>`).join("")}</select>
-      </div>
-      <div class="field">
-        <label for="promote-env">Ambiente</label>
-        <select id="promote-env">
-          <option value="beta">beta</option>
-          <option value="producao">produção</option>
-        </select>
-      </div>
-      <button class="btn accent" type="button" id="promote-submit">Registrar promoção</button>
+      ${
+        tags.length
+          ? `<div class="field">
+              <label for="promote-tag">Tag semântica</label>
+              <select id="promote-tag">${tags.map((tag) => `<option>${escapeHtml(tag)}</option>`).join("")}</select>
+            </div>
+            <div class="field">
+              <label for="promote-env">Ambiente</label>
+              <select id="promote-env">
+                <option value="beta">beta</option>
+                <option value="producao">produção</option>
+              </select>
+            </div>
+            <button class="btn accent" type="button" id="promote-submit">Registrar promoção</button>`
+          : `<div class="empty-state"><h2>Nenhuma versão registrada</h2><p>As tags vêm do pipeline real. Nenhuma versão de exemplo é exibida.</p></div>`
+      }
       <p class="chart-note">Registrar não é deployar. O rollout continua manual e fora deste app até a sua confirmação no pipeline.</p>
     </section>
     <section class="settings-section">
@@ -2180,7 +2466,6 @@ function renderWriteCanvas() {
 function setMode(mode, persist = true) {
   state.mode = mode === "text" ? "text" : "voice";
   document.body.dataset.mode = state.mode;
-  $("#mode-badge").textContent = state.mode === "voice" ? "voz" : "texto";
   $("#mode-button").textContent = state.mode === "voice" ? "Modo texto" : "Modo voz";
   $("#stage-voice").classList.toggle("hidden", state.mode === "text");
   $("#stage-text").classList.toggle("hidden", state.mode === "voice");
@@ -2200,22 +2485,15 @@ function setupInstallDetection() {
     event.preventDefault();
     state.installPrompt = event;
     state.installable = true;
-    updateInstallUI();
-    toast("O Fred pode ser instalado na tela inicial.", {
-      label: "Instalar",
-      onClick: installApp,
-    });
   });
   window.addEventListener("appinstalled", () => {
     state.installPrompt = null;
     state.installable = false;
-    updateInstallUI();
     toast("Fred instalado.");
   });
   if (isStandalone()) {
     state.installable = false;
   }
-  updateInstallUI();
 }
 
 /* ------------------------------ service worker --------------------------- */
@@ -2251,8 +2529,6 @@ async function registerServiceWorker() {
 function setupEventListeners() {
   $("#mode-button").addEventListener("click", () => setMode(state.mode === "voice" ? "text" : "voice"));
   $("#open-settings").addEventListener("click", () => openCanvas("settings"));
-  $("#install-button").addEventListener("click", installApp);
-  $("#voice-text").addEventListener("click", () => openCanvas("write"));
   $("#attach-voice").addEventListener("click", () => openCanvas("attachments"));
   $("#attach-button").addEventListener("click", () => openCanvas("attachments"));
   $("#stop-button").addEventListener("click", () => interrupt());
@@ -2260,9 +2536,21 @@ function setupEventListeners() {
   scrim.addEventListener("click", closeCanvas);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      if (state.listening) interrupt("Fala cancelada.");
-      else closeCanvas();
+      if (document.getElementById("token-tip")?.classList.contains("open")) {
+        hideTokenTip();
+      } else if (state.listening) {
+        interrupt("Fala cancelada.");
+      } else {
+        closeCanvas();
+      }
     }
+  });
+
+  document.addEventListener("click", (event) => {
+    const tip = document.getElementById("token-tip");
+    if (!tip?.classList.contains("open")) return;
+    if (tip.contains(event.target) || event.target.closest?.("[data-token-help]")) return;
+    hideTokenTip();
   });
 
   const micButton = $("#mic-button");
@@ -2302,6 +2590,7 @@ function setupEventListeners() {
   });
 
   $("#open-kanban").addEventListener("click", () => openCanvas("kanban", { level: "features" }));
+  $("#open-workspaces").addEventListener("click", () => openCanvas("workspaces"));
   $("#refresh-state").addEventListener("click", async () => {
     await refreshState();
     toast("Estado atualizado.");
@@ -2394,18 +2683,6 @@ async function boot() {
     );
   }
 
-  if (state.data && !state.data.config.openhandsUrl) {
-    // dica leve apenas na primeira visita
-    if (!safeStorageGet("fred.seen")) {
-      safeStorageSet("fred.seen", "1");
-      setTimeout(() => {
-        toast("Dica: instale o Fred na tela inicial pelas configurações.", {
-          label: "Ajustes",
-          onClick: () => openCanvas("install"),
-        });
-      }, 2400);
-    }
-  }
 }
 
 boot();

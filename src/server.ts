@@ -14,10 +14,11 @@ import { Store } from "./store";
 import { SettingsService } from "./settings";
 import { AttachmentService } from "./attachments";
 import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
+import { WorkspaceService, WorkspaceError } from "./workspaces";
 import { cascadeCatalog, synthesize, transcribe, voiceRuntimeConfig, VoiceProviderError } from "./voice";
 import { trimWavSilence } from "./audio";
 import { handleCommand } from "./router";
-import { listMetrics, loadDiff, PROTOTYPES } from "./workspace";
+import { listMetrics, loadDiff } from "./workspace";
 import {
   buildCatalog,
   catalogForClient,
@@ -54,6 +55,7 @@ export interface AppContext {
   catalog: ProviderCatalog;
   attachments: AttachmentService;
   prototypes: PrototypeService;
+  workspaces: WorkspaceService;
   throttle: LoginThrottle;
 }
 
@@ -346,7 +348,6 @@ export function createApp(ctx: AppContext) {
 
     const isAsset =
       /\.(css|js|png|svg|webmanifest|ico|txt|woff2)$/i.test(pathname) ||
-      pathname.startsWith("/prototypes/") ||
       pathname === "/offline.html";
     if (!authenticated && !isAsset) {
       return Response.redirect(new URL("/login", request.url), 302);
@@ -368,15 +369,120 @@ export function createApp(ctx: AppContext) {
           },
           ...ctx.store.snapshot(),
           metrics: listMetrics(),
-          prototypes: PROTOTYPES,
           attachments: ctx.attachments.list(),
           generatedPrototypes: ctx.prototypes.list(),
+          workspaces: ctx.workspaces.list(),
+          activeWorkspace: ctx.workspaces.active(),
           voice: voiceRuntimeConfig(ctx.config, active.llm),
           providers: { active, catalog: catalogForClient(ctx.catalog) },
         },
         200,
         headers,
       );
+    }
+
+    if (pathname === "/api/workspaces" && method === "GET") {
+      return json({ workspaces: ctx.workspaces.list(), active: ctx.workspaces.active() }, 200, headers);
+    }
+
+    if (pathname === "/api/workspaces" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      try {
+        const workspace = ctx.workspaces.create({
+          name: typeof body.name === "string" ? body.name : "",
+          url: typeof body.url === "string" ? body.url : "",
+          branch: typeof body.branch === "string" ? body.branch : "",
+        });
+        return json({ workspace, workspaces: ctx.workspaces.list() }, 201, headers);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "WORKSPACE_FAILED", error: (error as Error).message }, 500, headers);
+      }
+    }
+
+    const workspaceSyncMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/sync$/);
+    if (workspaceSyncMatch && method === "POST") {
+      try {
+        const workspace = ctx.workspaces.sync(Number.parseInt(workspaceSyncMatch[1]!, 10));
+        return json({ workspace, workspaces: ctx.workspaces.list() }, 200, headers);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "SYNC_FAILED", error: (error as Error).message }, 500, headers);
+      }
+    }
+
+    const workspaceActiveMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/active$/);
+    if (workspaceActiveMatch && method === "POST") {
+      try {
+        const workspace = ctx.workspaces.setActive(Number.parseInt(workspaceActiveMatch[1]!, 10));
+        return json({ workspace, workspaces: ctx.workspaces.list(), active: ctx.workspaces.active() }, 200, headers);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "ACTIVE_FAILED", error: (error as Error).message }, 500, headers);
+      }
+    }
+
+    const workspaceReposMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/repos$/);
+    if (workspaceReposMatch && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      try {
+        const workspace = ctx.workspaces.addRepo(Number.parseInt(workspaceReposMatch[1]!, 10), {
+          url: typeof body.url === "string" ? body.url : "",
+          path: typeof body.path === "string" ? body.path : "",
+          branch: typeof body.branch === "string" ? body.branch : "",
+        });
+        return json({ workspace, workspaces: ctx.workspaces.list() }, 201, headers);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "SUBMODULE_FAILED", error: (error as Error).message }, 500, headers);
+      }
+    }
+
+    const workspaceRepoDeleteMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/repos\/(\d+)$/);
+    if (workspaceRepoDeleteMatch && method === "DELETE") {
+      try {
+        const workspace = ctx.workspaces.removeRepo(
+          Number.parseInt(workspaceRepoDeleteMatch[1]!, 10),
+          Number.parseInt(workspaceRepoDeleteMatch[2]!, 10),
+        );
+        return json({ workspace, workspaces: ctx.workspaces.list() }, 200, headers);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "REPO_DELETE_FAILED", error: (error as Error).message }, 500, headers);
+      }
+    }
+
+    const workspaceDeleteMatch = pathname.match(/^\/api\/workspaces\/(\d+)$/);
+    if (workspaceDeleteMatch && method === "DELETE") {
+      try {
+        ctx.workspaces.remove(Number.parseInt(workspaceDeleteMatch[1]!, 10));
+        return json({ workspaces: ctx.workspaces.list(), active: ctx.workspaces.active() }, 200, headers);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "WORKSPACE_DELETE_FAILED", error: (error as Error).message }, 500, headers);
+      }
     }
 
     if (pathname === "/api/config" && method === "GET") {
@@ -681,7 +787,7 @@ export function createApp(ctx: AppContext) {
     }
 
     if (pathname === "/api/diff" && method === "GET") {
-      return json(loadDiff(ctx.config.workspaceRoot), 200, headers);
+      return json(loadDiff(ctx.workspaces.activeRoot()), 200, headers);
     }
 
     if (pathname === "/api/metrics" && method === "GET") {
@@ -818,6 +924,7 @@ export function startServer(baseConfig: AppConfig): {
   const catalog = buildCatalog(config);
   const attachments = new AttachmentService(store, config);
   const prototypes = new PrototypeService(store, config.dataDir);
+  const workspaces = new WorkspaceService(store, config);
   const ctx: AppContext = {
     config,
     baseConfig,
@@ -826,6 +933,7 @@ export function startServer(baseConfig: AppConfig): {
     catalog,
     attachments,
     prototypes,
+    workspaces,
     throttle: new LoginThrottle(),
   };
   const handler = createApp(ctx);

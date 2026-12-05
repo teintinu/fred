@@ -186,7 +186,8 @@ fred.teintinu.com.
 
 9.5 /api/state sem cookie responde 401.
 
-9.6 A interface mostra o modo voz e o botão Instalar app.
+9.6 A interface mostra a marca, o botão de modo e o botão de ajustes. A
+instalação fica no configurador.
 
 9.7 Em Ajustes, a versão exibida é a versão do deploy.
 

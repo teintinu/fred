@@ -87,8 +87,9 @@ zero e maxSurge um. O Pod novo só recebe tráfego depois de /ready responder 20
 O Pod tem preStop de cinco segundos e terminationGracePeriodSeconds de vinte
 segundos para drenar conexões sem derrubar o serviço.
 
-4.3 Imagem: oven/bun:1.3-alpine. A imagem já existe no containerd do nó; o deploy
-não depende de registry externo.
+4.3 Imagem: fred-runtime:1.3-git, construída a partir de oven/bun:1.3-alpine
+com git instalado. Ela é importada no containerd do nó por
+scripts/build-runtime-image.sh; o deploy não depende de registry externo.
 
 4.4 O bundle da aplicação fica fora da imagem, em hostPath, e é extraído na
 inicialização:
@@ -151,7 +152,7 @@ mantém o comportamento igual em desenvolvimento e produção.
 | FRED_TEINTINU_URL            | URL do gerenciador teintinu-net              |
 | FRED_TEINTINU_TOKEN          | Token do gerenciador                         |
 | FRED_MAX_UPLOAD_MB           | Limite de anexo, padrão 25                   |
-| FRED_WORKSPACE_ROOT         | Caminho opcional de repositório para diff    |
+| FRED_WORKSPACE_ROOT         | Raiz avançada de diff sem workspace          |
 | DEEPSEEK_API_KEY            | Opcional                                     |
 | OPENAI_API_KEY              | Opcional                                     |
 | GEMINI_API_KEY              | Opcional                                     |
@@ -253,7 +254,7 @@ DEPLOYMENT, SITE_URL, SSH_MODE, SSH_CONTAINER, SSH_KEY, MANIFEST.
 9. AMBIENTE ALFA, BETA E PRODUÇÃO
 
 9.1 Alfa: publicação automática a partir de tag alpha. Nesta fase, a alfa é o
-próprio fred.teintinu.com, com todas as flags ativas e dados de demonstração.
+próprio fred.teintinu.com, com todas as flags ativas e banco vazio.
 
 9.2 Beta e produção: promoção manual do PO. O Fred registra a intenção, mas não
 executa o rollout. O pipeline do projeto é responsável pelo deploy do artefato
@@ -354,7 +355,11 @@ original apenas na tabela attachments.
 14.6 O conteúdo de anexo é servido apenas com sessão autenticada. Imagens e
 vídeos usam disposição inline; documentos usam attachment.
 
-14.7 O backup do Fred passa a incluir:
+14.8 Workspaces ficam em /srv/fred/data/workspaces/<uuid>/root. O SQLite guarda
+a URL da raiz, branch, status e os submódulos. O clone é descartável: backupe o
+banco e os anexos; o clone pode ser recriado pelo link Git.
+
+14.9 O backup do Fred inclui:
 
 a) /srv/fred/data/fred.db e arquivos WAL;
 b) /srv/fred/data/uploads e /srv/fred/data/generated;

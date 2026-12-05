@@ -1,6 +1,6 @@
 import type { Store, Feature } from "./store";
 import type { LlmProvider } from "./providers/types";
-import { findMetric, listMetrics, PROTOTYPES } from "./workspace";
+import { findMetric, listMetrics } from "./workspace";
 import { planTopics } from "./topics";
 import type { AttachmentContext } from "./attachments";
 
@@ -90,6 +90,7 @@ const HELP_LINES = [
   "mostre o protótipo A, B ou C",
   "promover versão v0.4.0-beta.1 para beta ou produção",
   "instalar o aplicativo",
+  "criar workspace",
   "ajustes ou configurações",
 ];
 
@@ -129,8 +130,8 @@ export async function handleCommand(input: string, deps: CommandDeps): Promise<C
   if (/\b(instalar|instalacao|instale|adicionar a tela inicial|baixar o app)\b/.test(normalized)) {
     return result(
       "pwa.install",
-      "Abrindo a instalação. O aplicativo fica na tela inicial e funciona offline.",
-      [{ type: "open_canvas", value: "install" }],
+      "A instalação fica no configurador, seção Aplicativo. Abrindo lá.",
+      [{ type: "open_canvas", value: "settings" }],
     );
   }
 
@@ -185,9 +186,11 @@ export async function handleCommand(input: string, deps: CommandDeps): Promise<C
         .map((item) => item.label)
         .join("; ");
       return result(
-        "canvas.chart.fallback",
-        `Ainda não tenho esse indicador. Tenho: ${available}. Abrindo cobertura de testes.`,
-        [{ type: "open_canvas", value: "chart", payload: { metric: "coverage" } }],
+        "canvas.chart.empty",
+        available
+          ? `Ainda não tenho esse indicador. Tenho: ${available}.`
+          : "Nenhum indicador está conectado ao workspace ainda. O gráfico fica vazio até o coletor real entrar.",
+        [{ type: "open_canvas", value: "chart" }],
       );
     }
     const last = metric.points.at(-1);
@@ -199,13 +202,10 @@ export async function handleCommand(input: string, deps: CommandDeps): Promise<C
   }
 
   if (/\b(prototipo|prototipos|vibe|maquete)\b/.test(normalized)) {
-    const idMatch = normalized.match(/\b(?:prototipo\s*)?([abc])\b/);
-    const id = idMatch?.[1]?.toUpperCase();
-    const prototype = PROTOTYPES.find((item) => item.id === id) ?? PROTOTYPES[0];
     return result(
       "canvas.prototype",
-      `Abrindo o protótipo ${prototype.id}, ${prototype.title}. Você pode alternar entre A, B e C no palco.`,
-      [{ type: "open_canvas", value: "prototype", payload: { id: prototype.id } }],
+      "Abrindo protótipos. Não há modelo de exemplo: o palco mostra os protótipos gerados e permite criar um a partir dos anexos.",
+      [{ type: "open_canvas", value: "prototype" }],
     );
   }
 
@@ -283,6 +283,14 @@ export async function handleCommand(input: string, deps: CommandDeps): Promise<C
     return result("canvas.close", "Fechando o palco visual. O orbe volta ao centro.", [
       { type: "close_canvas" },
     ]);
+  }
+
+  if (/\b(workspace|workspaces|repositorio raiz|submodulo|submodulos)\b/.test(normalized)) {
+    return result(
+      "canvas.workspaces",
+      "Abrindo workspaces. Informe o link Git do projeto raiz e adicione submódulos dentro dele.",
+      [{ type: "open_canvas", value: "workspaces" }],
+    );
   }
 
   if (/\b(ajustes|configurador|configuracao|configuracoes|preferencias|provedores|integracoes)\b/.test(normalized)) {

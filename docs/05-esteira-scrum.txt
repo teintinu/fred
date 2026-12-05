@@ -35,7 +35,7 @@ fechado até o merge.
                                                 |
                                                 v
 +---------------------------+     +------------------------------+
-| FASE 2: PROTOTIPAÇÃO      | --> | PR com versões A, B e C      |
+| FASE 2: PROTOTIPAÇÃO      | --> | PR com protótipos gerados    |
 | código descartável        |     | aguarda escolha e merge      |
 +---------------------------+     +--------------+---------------+
                                                 |

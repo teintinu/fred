@@ -1,4 +1,4 @@
-const CACHE = "fred-shell-v2";
+const CACHE = "fred-shell-v3";
 const ASSETS = [
   "/",
   "/app.css",
@@ -10,11 +10,6 @@ const ASSETS = [
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
   "/icons/apple-touch-icon.png",
-  "/prototypes/vA.html",
-  "/prototypes/vB.html",
-  "/prototypes/vC.html",
-  "/prototypes/proto.css",
-  "/prototypes/proto.js",
 ];
 
 self.addEventListener("install", (event) => {

@@ -21,7 +21,7 @@ export interface RepoDiff {
 }
 
 export interface DiffSnapshot {
-  source: "git" | "demo";
+  source: "git" | "empty";
   branch: string;
   updatedAt: string;
   repos: RepoDiff[];
@@ -40,215 +40,18 @@ export interface Metric {
   points: MetricPoint[];
 }
 
-export interface PrototypeInfo {
-  id: string;
-  title: string;
-  note: string;
-  url: string;
-  accent: string;
-}
-
-const DEMO: RepoDiff[] = [
-  {
-    repo: "web-frontend",
-    branch: "feat/voice-orb",
-    summary: "Orbe reativo e palco visual sob demanda.",
-    files: [
-      {
-        path: "src/voice/orb.tsx",
-        additions: 28,
-        deletions: 4,
-        lines: [
-          { kind: "hunk", text: "@@ -1,7 +1,31 @@" },
-          { kind: "ctx", text: " export function Orb({ state }: OrbProps) {" },
-          { kind: "del", text: "   return <div className=\"orb\" />" },
-          { kind: "add", text: "   const level = useAudioLevel({ active: state === \"listening\" })" },
-          { kind: "add", text: "   const scale = 1 + Math.min(level * 0.45, 0.3)" },
-          { kind: "add", text: "   return (" },
-          { kind: "add", text: "     <canvas" },
-          { kind: "add", text: "       className=\"orb\"" },
-          { kind: "add", text: "       data-state={state}" },
-          { kind: "add", text: "       style={{ transform: `scale(${scale})` }}" },
-          { kind: "add", text: "     />" },
-          { kind: "add", text: "   )" },
-          { kind: "ctx", text: " }" },
-        ],
-      },
-      {
-        path: "src/voice/useVoiceSession.ts",
-        additions: 41,
-        deletions: 9,
-        lines: [
-          { kind: "hunk", text: "@@ -12,9 +12,41 @@" },
-          { kind: "ctx", text: " export function useVoiceSession() {" },
-          { kind: "add", text: "   const [provider, setProvider] = useState<ProviderId>(\"browser\")" },
-          { kind: "add", text: "   const start = useCallback(async () => {" },
-          { kind: "add", text: "     const session = await api.voice.createSession()" },
-          { kind: "add", text: "     if (session.mode === \"realtime\") return connectRealtime(session)" },
-          { kind: "add", text: "     return connectBrowser(session)" },
-          { kind: "add", text: "   }, [])" },
-          { kind: "ctx", text: " }" },
-        ],
-      },
-    ],
-  },
-  {
-    repo: "backend-api",
-    branch: "feat/command-router",
-    summary: "Roteador de comandos com ações estruturadas para o cliente.",
-    files: [
-      {
-        path: "src/router.ts",
-        additions: 63,
-        deletions: 12,
-        lines: [
-          { kind: "hunk", text: "@@ -8,12 +8,63 @@" },
-          { kind: "ctx", text: " export async function handleCommand(input: string) {" },
-          { kind: "add", text: "   const intent = detectIntent(input)" },
-          { kind: "add", text: "   if (intent === \"canvas.diff\") {" },
-          { kind: "add", text: "     return { reply: \"Abrindo o diff...\", actions: [diffAction()] }" },
-          { kind: "add", text: "   }" },
-          { kind: "del", text: "   return { reply: \"Não entendi.\" }" },
-          { kind: "ctx", text: " }" },
-        ],
-      },
-    ],
-  },
-  {
-    repo: "core-sdk",
-    branch: "feat/provider-ports",
-    summary: "Contratos de voz, LLM, Git e issues independentes de fornecedor.",
-    files: [
-      {
-        path: "src/ports/voice.ts",
-        additions: 19,
-        deletions: 0,
-        lines: [
-          { kind: "hunk", text: "@@ -0,0 +1,19 @@" },
-          { kind: "add", text: " export interface VoiceProvider {" },
-          { kind: "add", text: "   descriptor: ProviderDescriptor" },
-          { kind: "add", text: "   createSession(): Promise<VoiceSession>" },
-          { kind: "add", text: " }" },
-          { kind: "add", text: "" },
-          { kind: "add", text: " export interface VoiceSession {" },
-          { kind: "add", text: "   mode: \"browser\" | \"realtime\"" },
-          { kind: "add", text: "   realtime?: RealtimeHandshake" },
-          { kind: "add", text: " }" },
-        ],
-      },
-    ],
-  },
-];
-
-const METRICS: Metric[] = [
-  {
-    id: "coverage",
-    label: "Cobertura de testes",
-    unit: "%",
-    description: "Percentual de linhas cobertas no monorepo, por semana.",
-    points: [
-      { label: "S1", value: 61 },
-      { label: "S2", value: 64 },
-      { label: "S3", value: 66 },
-      { label: "S4", value: 70 },
-      { label: "S5", value: 73 },
-      { label: "S6", value: 76 },
-    ],
-  },
-  {
-    id: "lead-time",
-    label: "Tempo de entrega",
-    unit: "h",
-    description: "Da abertura da issue ao merge do PO, em horas.",
-    points: [
-      { label: "S1", value: 52 },
-      { label: "S2", value: 44 },
-      { label: "S3", value: 39 },
-      { label: "S4", value: 31 },
-      { label: "S5", value: 28 },
-      { label: "S6", value: 24 },
-    ],
-  },
-  {
-    id: "voice-latency",
-    label: "Latência da voz",
-    unit: "ms",
-    description: "Fim da fala do PO até o primeiro áudio da resposta.",
-    points: [
-      { label: "S1", value: 900 },
-      { label: "S2", value: 780 },
-      { label: "S3", value: 650 },
-      { label: "S4", value: 520 },
-      { label: "S5", value: 480 },
-      { label: "S6", value: 430 },
-    ],
-  },
-  {
-    id: "deploys",
-    label: "Deploys por semana",
-    unit: "un",
-    description: "Publicações em alfa, beta e produção somadas.",
-    points: [
-      { label: "S1", value: 3 },
-      { label: "S2", value: 5 },
-      { label: "S3", value: 4 },
-      { label: "S4", value: 6 },
-      { label: "S5", value: 8 },
-      { label: "S6", value: 7 },
-    ],
-  },
-  {
-    id: "throughput",
-    label: "Throughput da squad",
-    unit: "PRs",
-    description: "Pull requests entregues por semana somando todos os papéis.",
-    points: [
-      { label: "S1", value: 4 },
-      { label: "S2", value: 6 },
-      { label: "S3", value: 9 },
-      { label: "S4", value: 7 },
-      { label: "S5", value: 11 },
-      { label: "S6", value: 12 },
-    ],
-  },
-];
-
-export const PROTOTYPES: PrototypeInfo[] = [
-  {
-    id: "A",
-    title: "Orbe central",
-    note: "Tela limpa com orbe grande, transcrição discreta e canvas sobreposto.",
-    url: "/prototypes/vA.html",
-    accent: "#7cf7a0",
-  },
-  {
-    id: "B",
-    title: "Onda sonora",
-    note: "Faixa de áudio no rodapé e cartões de status em volta do orbe.",
-    url: "/prototypes/vB.html",
-    accent: "#7cc8f7",
-  },
-  {
-    id: "C",
-    title: "Palco expandido",
-    note: "Orbe menor no canto e painel visual sempre visível ao lado.",
-    url: "/prototypes/vC.html",
-    accent: "#f7c77c",
-  },
-];
-
 export function listMetrics(): Metric[] {
-  return METRICS;
+  return [];
 }
 
 export function findMetric(query: string): Metric | null {
   const needle = query.trim().toLowerCase();
   if (!needle) return null;
+  const metrics = listMetrics();
   return (
-    METRICS.find((metric) => metric.label.toLowerCase() === needle) ??
-    METRICS.find((metric) => metric.id === needle) ??
-    METRICS.find((metric) => metric.label.toLowerCase().includes(needle)) ??
-    METRICS.find((metric) => needle.includes(metric.label.toLowerCase())) ??
+    metrics.find((metric) => metric.label.toLowerCase() === needle) ??
+    metrics.find((metric) => metric.id === needle) ??
+    metrics.find((metric) => metric.label.toLowerCase().includes(needle)) ??
     null
   );
 }
@@ -294,11 +97,11 @@ function parseUnifiedDiff(raw: string, repo: string, branch: string): RepoDiff {
 }
 
 export function loadDiff(workspaceRoot: string, branchHint = "workspace"): DiffSnapshot {
-  const demoSnapshot: DiffSnapshot = {
-    source: "demo",
-    branch: branchHint,
+  const emptySnapshot: DiffSnapshot = {
+    source: "empty",
+    branch: "",
     updatedAt: new Date().toISOString(),
-    repos: DEMO,
+    repos: [],
   };
 
   try {
@@ -306,7 +109,7 @@ export function loadDiff(workspaceRoot: string, branchHint = "workspace"): DiffS
       encoding: "utf8",
       timeout: 3_000,
     });
-    if (gitDir.status !== 0) return demoSnapshot;
+    if (gitDir.status !== 0) return emptySnapshot;
 
     const branchResult = spawnSync("git", ["-C", workspaceRoot, "rev-parse", "--abbrev-ref", "HEAD"], {
       encoding: "utf8",
@@ -321,7 +124,14 @@ export function loadDiff(workspaceRoot: string, branchHint = "workspace"): DiffS
       ["-C", workspaceRoot, "diff", "--no-color", "--unified=2"],
       { encoding: "utf8", timeout: 8_000, maxBuffer: 2_000_000 },
     );
-    if (diff.status !== 0 || !status.stdout.trim()) return demoSnapshot;
+    if (diff.status !== 0 || !status.stdout.trim()) {
+      return {
+        source: "git",
+        branch: branchResult.stdout.trim() || branchHint,
+        updatedAt: new Date().toISOString(),
+        repos: [],
+      };
+    }
     const repo = basename(workspaceRoot) || "workspace";
     const parsed = parseUnifiedDiff(diff.stdout, repo, branchResult.stdout.trim() || branchHint);
     if (parsed.files.length === 0) {
@@ -334,7 +144,14 @@ export function loadDiff(workspaceRoot: string, branchHint = "workspace"): DiffS
         .map((line) => line.trim())
         .filter(Boolean)
         .slice(0, 20);
-      if (names.length === 0) return demoSnapshot;
+      if (names.length === 0) {
+        return {
+          source: "git",
+          branch: branchResult.stdout.trim() || branchHint,
+          updatedAt: new Date().toISOString(),
+          repos: [],
+        };
+      }
       return {
         source: "git",
         branch: branchResult.stdout.trim() || branchHint,
@@ -361,6 +178,6 @@ export function loadDiff(workspaceRoot: string, branchHint = "workspace"): DiffS
       repos: [parsed],
     };
   } catch {
-    return demoSnapshot;
+    return emptySnapshot;
   }
 }

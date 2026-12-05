@@ -230,7 +230,7 @@ a {
   position: relative;
   height: 100%;
   display: grid;
-  grid-template-rows: 1fr auto auto;
+  grid-template-rows: 1fr auto auto auto;
   place-items: center;
   padding: 24px 20px 28px;
   overflow: hidden;
@@ -1909,4 +1909,222 @@ body.canvas-open .toast {
   outline: none;
   border-color: rgba(124, 247, 160, 0.4);
   box-shadow: 0 0 0 3px rgba(124, 247, 160, 0.07);
+}
+
+.project-list li[role="button"],
+.feature-list li[role="button"],
+.events li.clickable {
+  cursor: pointer;
+}
+
+.project-list li[role="button"]:hover,
+.feature-list li[role="button"]:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.feature-list li[role="button"]:focus-visible,
+.project-list li[role="button"]:focus-visible,
+.events li.clickable:focus-visible {
+  outline: 1px solid rgba(124, 247, 160, 0.45);
+  outline-offset: 2px;
+}
+
+.events li.clickable:hover strong {
+  color: var(--accent);
+}
+
+.sidebar-empty {
+  padding: 10px 8px;
+  color: var(--muted-2);
+  font-size: 11px;
+  line-height: 1.55;
+  display: block;
+}
+
+.link-btn {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  padding: 0;
+  font-size: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.token-help {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  margin-left: 6px;
+  padding: 0;
+  cursor: help;
+}
+
+.token-help:hover,
+.token-help:focus-visible {
+  color: var(--accent);
+  border-color: rgba(124, 247, 160, 0.4);
+  outline: none;
+}
+
+.token-tip {
+  position: fixed;
+  z-index: 80;
+  display: none;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--line-strong);
+  background: rgba(12, 20, 27, 0.98);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.token-tip.open {
+  display: block;
+}
+
+.token-tip strong {
+  display: block;
+  color: var(--text);
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.token-tip p {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+
+.token-tip a {
+  font-size: 11px;
+}
+
+.sidebar-foot {
+  display: grid;
+  gap: 8px;
+}
+
+.workspace-list {
+  display: grid;
+  gap: 14px;
+}
+
+.workspace-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+  padding: 14px;
+}
+
+.workspace-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.workspace-head strong {
+  font-size: 14px;
+  margin-right: 8px;
+}
+
+.workspace-head .field-row {
+  gap: 6px;
+}
+
+.workspace-head .btn {
+  min-height: 30px;
+  font-size: 10.5px;
+  padding: 0 9px;
+}
+
+.workspace-url {
+  margin: 8px 0 10px;
+  color: var(--muted-2);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-repos {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+  margin-bottom: 10px;
+}
+
+.workspace-repo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+}
+
+.workspace-repo strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.workspace-repo small {
+  color: var(--muted-2);
+  font-size: 10px;
+  font-family: var(--mono);
+}
+
+.workspace-repo a {
+  font-size: 10.5px;
+}
+
+.workspace-repo .btn {
+  min-height: 26px;
+  font-size: 10px;
+  padding: 0 8px;
+}
+
+.submodule-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) auto;
+  gap: 6px;
+}
+
+.submodule-form input {
+  min-height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: #0b131a;
+  color: var(--text);
+  padding: 0 9px;
+  font-size: 11px;
+  min-width: 0;
+}
+
+.submodule-form input:focus {
+  outline: none;
+  border-color: rgba(124, 247, 160, 0.4);
+}
+
+.submodule-form .btn {
+  min-height: 34px;
+  font-size: 10.5px;
+  padding: 0 10px;
+}
+
+@media (max-width: 780px) {
+  .submodule-form {
+    grid-template-columns: 1fr;
+  }
+  .workspace-head {
+    flex-direction: column;
+  }
 }

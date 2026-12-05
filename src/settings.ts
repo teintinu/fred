@@ -12,6 +12,8 @@ export interface SettingField {
   placeholder?: string;
   help?: string;
   priority?: boolean;
+  tokenUrl?: string;
+  tokenHint?: string;
 }
 
 export interface SettingSection {
@@ -64,7 +66,7 @@ export const SETTINGS_SECTIONS: SettingSection[] = [
   {
     id: "workspace",
     title: "Workspace",
-    summary: "Caminho de um repositório Git real para o diff. Sem isso, o painel mostra dados de demonstração.",
+    summary: "Caminho de um repositório Git real para o diff. Sem isso, o painel fica vazio.",
   },
 ];
 
@@ -113,6 +115,8 @@ export const SETTINGS_FIELDS: SettingField[] = [
     secret: true,
     placeholder: "sk-...",
     priority: true,
+    tokenUrl: "https://platform.deepseek.com/api_keys",
+    tokenHint: "Crie uma chave em API Keys da DeepSeek. Ela fica cifrada no Fred e nunca volta para o navegador.",
   },
   {
     key: "DEEPSEEK_BASE_URL",
@@ -130,13 +134,13 @@ export const SETTINGS_FIELDS: SettingField[] = [
     help: "Sugestões: deepseek-chat para conversa e deepseek-reasoner para raciocínio.",
     priority: true,
   },
-  { key: "OPENAI_API_KEY", label: "Chave OpenAI", section: "outros-modelos", type: "password", secret: true },
+  { key: "OPENAI_API_KEY", label: "Chave OpenAI", section: "outros-modelos", type: "password", secret: true, tokenUrl: "https://platform.openai.com/api-keys", tokenHint: "Crie uma chave de projeto em API keys da OpenAI." },
   { key: "OPENAI_BASE_URL", label: "Base URL OpenAI", section: "outros-modelos", type: "url" },
   { key: "OPENAI_MODEL", label: "Modelo OpenAI", section: "outros-modelos", type: "text" },
-  { key: "GEMINI_API_KEY", label: "Chave Gemini", section: "outros-modelos", type: "password", secret: true },
+  { key: "GEMINI_API_KEY", label: "Chave Gemini", section: "outros-modelos", type: "password", secret: true, tokenUrl: "https://aistudio.google.com/app/apikey", tokenHint: "Gere uma API key no Google AI Studio para o projeto do Fred." },
   { key: "GEMINI_BASE_URL", label: "Base URL Gemini", section: "outros-modelos", type: "url" },
   { key: "GEMINI_MODEL", label: "Modelo Gemini", section: "outros-modelos", type: "text" },
-  { key: "XAI_API_KEY", label: "Chave xAI (Grok)", section: "outros-modelos", type: "password", secret: true },
+  { key: "XAI_API_KEY", label: "Chave xAI (Grok)", section: "outros-modelos", type: "password", secret: true, tokenUrl: "https://console.x.ai", tokenHint: "Crie uma API key no console da xAI. Ela também habilita o Grok Voice." },
   { key: "XAI_BASE_URL", label: "Base URL xAI", section: "outros-modelos", type: "url" },
   { key: "XAI_MODEL", label: "Modelo Grok", section: "outros-modelos", type: "text" },
   { key: "OPENAI_STT_MODEL", label: "Modelo STT OpenAI", section: "voz-provedores", type: "text" },
@@ -158,14 +162,14 @@ export const SETTINGS_FIELDS: SettingField[] = [
     placeholder: "https://openhands.exemplo.com",
     help: "A interface oficial é embutida na aba OpenHands do modo texto.",
   },
-  { key: "GITHUB_TOKEN", label: "Token GitHub", section: "codigo", type: "password", secret: true },
+  { key: "GITHUB_TOKEN", label: "Token GitHub", section: "codigo", type: "password", secret: true, tokenUrl: "https://github.com/settings/tokens", tokenHint: "Use um fine-grained token com Contents, Issues e Pull requests em leitura e escrita." },
   { key: "GITHUB_API_URL", label: "API GitHub", section: "codigo", type: "url" },
-  { key: "GITLAB_TOKEN", label: "Token GitLab", section: "codigo", type: "password", secret: true },
+  { key: "GITLAB_TOKEN", label: "Token GitLab", section: "codigo", type: "password", secret: true, tokenUrl: "https://gitlab.com/-/user_settings/personal_access_tokens", tokenHint: "Crie um personal access token com escopos api e read_repository." },
   { key: "GITLAB_API_URL", label: "API GitLab", section: "codigo", type: "url" },
-  { key: "LINEAR_API_KEY", label: "Chave Linear", section: "codigo", type: "password", secret: true },
+  { key: "LINEAR_API_KEY", label: "Chave Linear", section: "codigo", type: "password", secret: true, tokenUrl: "https://linear.app/settings/api", tokenHint: "Crie uma personal API key em Settings > API do Linear." },
   { key: "JIRA_BASE_URL", label: "URL Jira", section: "codigo", type: "url" },
   { key: "JIRA_EMAIL", label: "E-mail Jira", section: "codigo", type: "text" },
-  { key: "JIRA_API_TOKEN", label: "Token Jira", section: "codigo", type: "password", secret: true },
+  { key: "JIRA_API_TOKEN", label: "Token Jira", section: "codigo", type: "password", secret: true, tokenUrl: "https://id.atlassian.com/manage-profile/security/api-tokens", tokenHint: "Use o e-mail da conta e um API token do Atlassian; a senha não funciona." },
   {
     key: "FRED_TEINTINU_URL",
     label: "URL do teintinu-net",
@@ -179,6 +183,8 @@ export const SETTINGS_FIELDS: SettingField[] = [
     section: "teintinu",
     type: "password",
     secret: true,
+    tokenUrl: "https://net.teintinu.com",
+    tokenHint: "Token de serviço do gerenciador teintinu-net. Use um token só para o Fred quando a API de projetos estiver disponível.",
   },
   { key: "FRED_WORKSPACE_ROOT", label: "Raiz do workspace Git", section: "workspace", type: "text" },
 ];

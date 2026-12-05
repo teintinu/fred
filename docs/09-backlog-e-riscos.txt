@@ -29,7 +29,7 @@ b) Aceite: teste automatizado marca provedor como verificado e falha de forma
 
 a) Estado: pendente.
 b) Escopo: ler issues e PRs reais, mapear etiquetas de papel e repositório,
-   substituir seed por dado real.
+   alimentar o kanban com issues e PRs do workspace real.
 c) Aceite: lista de features e tarefas reflete o repositório sem digitação.
 
 3.2 Integração de API com OpenHands.
@@ -70,7 +70,7 @@ c) Aceite: entrar e sair com conta autorizada, sem código manual.
 
 a) Estado: pendente.
 b) Escopo: coleta de cobertura, tempo de entrega, latência de voz e deploys.
-c) Aceite: gráfico lê dado do projeto, não do seed.
+c) Aceite: gráfico lê dado de um coletor real, não de exemplo.
 
 4.3 Editor de feature flag na interface.
 
@@ -157,21 +157,30 @@ modelos compatíveis.
 7.7 Geração de protótipo a partir de anexos, com LLM, visão e fallback local
 navegável.
 
+7.8 Workspaces com repositório raiz Git, submódulos, clone raso e workspace
+ativo para o diff.
+
+7.9 Remoção total de dados de exemplo: banco vazio, métricas vazias, diff vazio
+e protótipos apenas gerados.
+
+7.10 Tooltips com link de obtenção em cada token do configurador.
+
 8. DÍVIDAS CONSCIENTES DOCUMENTADAS
 
-8.1 Seed demonstrativo no primeiro start.
+8.1 Métricas de negócio sem coletor; a tela mostra estado vazio.
 
-8.2 Métricas demonstrativas.
+8.2 Servidor sem métricas internas de latência.
 
-8.3 Servidor sem métricas internas de latência.
+8.3 Sem teste de carga.
 
-8.4 Sem teste de carga.
+8.4 Sem limite de tamanho de banco, de pasta de anexos ou de clone.
 
-8.5 Sem limite de tamanho de banco ou de pasta de anexos.
+8.5 Sem fila de eventos entre clientes: cada cliente busca o estado ao agir.
 
-8.6 Sem fila de eventos entre clientes: cada cliente busca o estado ao agir.
+8.6 Vídeo não é analisado; fica armazenado e citado.
 
-8.7 Vídeo não é analisado; fica armazenado e citado.
+8.7 O git CLI é dependência de runtime para workspaces; a imagem
+fred-runtime:1.3-git o entrega.
 
 8.8 A geração de protótipo a partir de anexo está implementada com LLM e com
 fallback local; a análise de vídeo continua pendente.

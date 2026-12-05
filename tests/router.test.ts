@@ -13,6 +13,18 @@ let store: Store;
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "fred-router-"));
   store = new Store(dir);
+  store.createFeature({
+    title: "Voz em tempo real com palco visual",
+    stage: "desenvolvimento",
+    repo: "web-frontend",
+    flag: "ff.voice-orb",
+  });
+  store.createFeature({
+    title: "Integrações abstratas por fornecedor",
+    stage: "arquitetura",
+    repo: "core-sdk",
+    flag: "ff.provider-registry",
+  });
 });
 
 afterAll(() => {
@@ -37,17 +49,17 @@ describe("roteador de comandos", () => {
     expect(result.actions[0]).toEqual({ type: "open_canvas", value: "diff" });
   });
 
-  test("escolhe a métrica do gráfico", async () => {
+  test("gráfico sem coletor abre o painel vazio", async () => {
     const result = await handleCommand("me mostre um gráfico de cobertura de testes", deps());
-    expect(result.intent).toBe("canvas.chart");
-    expect(result.actions[0]?.payload?.metric).toBe("coverage");
+    expect(result.intent).toBe("canvas.chart.empty");
+    expect(result.actions[0]).toEqual({ type: "open_canvas", value: "chart" });
+    expect(result.reply).toContain("Nenhum indicador");
   });
 
-  test("gráfico desconhecido cai no padrão com a lista de métricas", async () => {
+  test("gráfico desconhecido também informa ausência de coletor", async () => {
     const result = await handleCommand("gráfico de pizza", deps());
-    expect(result.intent).toBe("canvas.chart.fallback");
-    expect(result.actions[0]?.payload?.metric).toBe("coverage");
-    expect(result.reply).toContain("Cobertura de testes");
+    expect(result.intent).toBe("canvas.chart.empty");
+    expect(result.reply).toContain("Nenhum indicador");
   });
 
   test("abre o kanban de tarefas", async () => {
@@ -90,13 +102,19 @@ describe("roteador de comandos", () => {
   test("abre a instalação do PWA", async () => {
     const result = await handleCommand("instalar o aplicativo", deps());
     expect(result.intent).toBe("pwa.install");
-    expect(result.actions[0]).toEqual({ type: "open_canvas", value: "install" });
+    expect(result.actions[0]).toEqual({ type: "open_canvas", value: "settings" });
   });
 
   test("fecha o palco visual", async () => {
     const result = await handleCommand("fecha o painel", deps());
     expect(result.intent).toBe("canvas.close");
     expect(result.actions[0]).toEqual({ type: "close_canvas" });
+  });
+
+  test("abre o canvas de workspaces", async () => {
+    const result = await handleCommand("criar workspace com o repositório raiz", deps());
+    expect(result.intent).toBe("canvas.workspaces");
+    expect(result.actions[0]).toEqual({ type: "open_canvas", value: "workspaces" });
   });
 
   test("prompt longo é dividido em tópicos antes do LLM", async () => {

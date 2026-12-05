@@ -63,6 +63,31 @@ export interface AttachmentRecord {
   createdAt: string;
 }
 
+export type WorkspaceStatus = "cloning" | "ready" | "error";
+
+export interface WorkspaceRecord {
+  id: number;
+  name: string;
+  rootUrl: string;
+  branch: string;
+  path: string;
+  status: WorkspaceStatus;
+  error: string;
+  active: number;
+  createdAt: string;
+  lastSyncedAt: string;
+}
+
+export interface WorkspaceRepoRecord {
+  id: number;
+  workspaceId: number;
+  name: string;
+  url: string;
+  path: string;
+  branch: string;
+  createdAt: string;
+}
+
 export interface GeneratedPrototypeRecord {
   id: number;
   title: string;
@@ -80,176 +105,6 @@ export interface Snapshot {
   versions: VersionRecord[];
 }
 
-const FEATURE_SEED: Array<Omit<Feature, "id" | "position" | "updatedAt">> = [
-  {
-    title: "Voz em tempo real com palco visual",
-    summary:
-      "Orbe reativo, comandos de voz e canvas que abre sob demanda sem sair do modo voz.",
-    stage: "desenvolvimento",
-    repo: "web-frontend",
-    flag: "ff.voice-orb",
-  },
-  {
-    title: "Integrações abstratas por fornecedor",
-    summary:
-      "Ports e adapters para voz, LLM, Git, issues e runtime; troca de fornecedor sem tocar no domínio.",
-    stage: "arquitetura",
-    repo: "core-sdk",
-    flag: "ff.provider-registry",
-  },
-  {
-    title: "Esteira SCRUM com portões de PR",
-    summary: "Brainstorm, protótipo, arquitetura, planejamento e execução só avançam com merge do PO.",
-    stage: "pronto-squad",
-    repo: "root-workspace",
-    flag: "ff.scrum-gates",
-  },
-  {
-    title: "Multi-repo com worktrees isoladas",
-    summary: "Submodules sob demanda e uma worktree por tarefa, fora da árvore principal.",
-    stage: "pronto-squad",
-    repo: "backend-api",
-    flag: "ff.worktree-pool",
-  },
-  {
-    title: "PWA instalável com modo offline",
-    summary: "Instalação na tela inicial, shell offline e atualização visível para o PO.",
-    stage: "homologacao",
-    repo: "web-frontend",
-    flag: "ff.pwa-install",
-  },
-  {
-    title: "Promoção de versões e feature flags",
-    summary: "Alfa automática por merge; beta e produção sob comando explícito do PO.",
-    stage: "producao",
-    repo: "backend-api",
-    flag: "ff.release-promote",
-  },
-  {
-    title: "Kanban de dois níveis",
-    summary: "Portfólio de features priorizado pelo PO e tarefas técnicas da squad.",
-    stage: "desenvolvimento",
-    repo: "web-frontend",
-    flag: "ff.kanban-levels",
-  },
-  {
-    title: "Agente revisor em threads de PR",
-    summary: "Webhook de comentário aciona o agente responsável para responder ou corrigir.",
-    stage: "backlog",
-    repo: "root-workspace",
-    flag: "ff.pr-review-loop",
-  },
-];
-
-const TASK_SEED: Array<Omit<Task, "id" | "updatedAt">> = [
-  {
-    featureId: 1,
-    title: "Orbe com análise de amplitude do microfone",
-    role: "frontend",
-    repo: "web-frontend",
-    status: "progress",
-    prUrl: "https://github.com/teintinu/fred/pull/41",
-    worktree: "../.worktrees/web-frontend-issue-41",
-  },
-  {
-    featureId: 1,
-    title: "Transcrição em pt-BR com fallback de texto",
-    role: "frontend",
-    repo: "web-frontend",
-    status: "progress",
-    prUrl: "https://github.com/teintinu/fred/pull/42",
-    worktree: "../.worktrees/web-frontend-issue-42",
-  },
-  {
-    featureId: 2,
-    title: "Contratos dos ports de voz e LLM",
-    role: "arquiteto",
-    repo: "core-sdk",
-    status: "review",
-    prUrl: "https://github.com/teintinu/fred/pull/37",
-    worktree: "../.worktrees/core-sdk-issue-37",
-  },
-  {
-    featureId: 2,
-    title: "Adapter Gemini Live com token efêmero",
-    role: "backend",
-    repo: "backend-api",
-    status: "todo",
-    prUrl: "",
-    worktree: "",
-  },
-  {
-    featureId: 3,
-    title: "Validador de merge por fase",
-    role: "qa",
-    repo: "root-workspace",
-    status: "blocked",
-    prUrl: "",
-    worktree: "",
-  },
-  {
-    featureId: 4,
-    title: "Script de spawn de worktree e submodule raso",
-    role: "devops",
-    repo: "root-workspace",
-    status: "todo",
-    prUrl: "",
-    worktree: "",
-  },
-  {
-    featureId: 5,
-    title: "Botão de instalação no painel de ajustes",
-    role: "frontend",
-    repo: "web-frontend",
-    status: "testing",
-    prUrl: "https://github.com/teintinu/fred/pull/39",
-    worktree: "../.worktrees/web-frontend-issue-39",
-  },
-  {
-    featureId: 7,
-    title: "Ordenação persistente do portfólio",
-    role: "backend",
-    repo: "backend-api",
-    status: "done",
-    prUrl: "https://github.com/teintinu/fred/pull/31",
-    worktree: "",
-  },
-];
-
-const EVENT_SEED: Array<Pick<EventRecord, "kind" | "title" | "detail">> = [
-  {
-    kind: "pr",
-    title: "PR 42 aberto por frontend",
-    detail: "Transcrição em pt-BR com fallback de texto — aguardando revisão do PO.",
-  },
-  {
-    kind: "squad",
-    title: "Worker alocado em web-frontend",
-    detail: "Worktree ../.worktrees/web-frontend-issue-41 criada a partir da issue 41.",
-  },
-  {
-    kind: "deploy",
-    title: "Tag alfa v0.4.0-alpha.3 publicada",
-    detail: "Deploy automático em alfa concluído com todas as flags ativas.",
-  },
-  {
-    kind: "merge",
-    title: "Arquitetura aprovada",
-    detail: "PR 28 recebeu merge do PO; fase de planejamento liberada.",
-  },
-  {
-    kind: "voice",
-    title: "Sessão de voz iniciada",
-    detail: "Provedor ativo: navegador. Modo voz com palco visual sob demanda.",
-  },
-];
-
-const VERSION_SEED: Array<Omit<VersionRecord, "id">> = [
-  { tag: "v0.4.0-alpha.3", env: "alfa", status: "publicada", createdAt: "2026-12-05T09:12:00Z" },
-  { tag: "v0.4.0-beta.1", env: "beta", status: "aguardando PO", createdAt: "2026-12-04T18:40:00Z" },
-  { tag: "v0.3.0", env: "producao", status: "estável", createdAt: "2026-11-28T14:05:00Z" },
-];
-
 export class Store {
   readonly db: Database;
 
@@ -259,7 +114,6 @@ export class Store {
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec("PRAGMA synchronous = NORMAL;");
     this.migrate();
-    this.seed();
   }
 
   private migrate(): void {
@@ -314,6 +168,27 @@ export class Store {
         text TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS workspaces (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        root_url TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        path TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT NOT NULL DEFAULT '',
+        active INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        last_synced_at TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS workspace_repos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workspace_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        path TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS generated_prototypes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         title TEXT NOT NULL,
@@ -328,60 +203,6 @@ export class Store {
     `);
   }
 
-  private seed(): void {
-    const count = this.db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM features").get();
-    if ((count?.n ?? 0) > 0) return;
-
-    const now = new Date().toISOString();
-    const insertFeature = this.db.prepare(
-      `INSERT INTO features (title, summary, stage, position, repo, flag, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    );
-    FEATURE_SEED.forEach((feature, index) => {
-      insertFeature.run(
-        feature.title,
-        feature.summary,
-        feature.stage,
-        index + 1,
-        feature.repo,
-        feature.flag,
-        now,
-      );
-    });
-
-    const insertTask = this.db.prepare(
-      `INSERT INTO tasks (feature_id, title, role, repo, status, pr_url, worktree, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    for (const task of TASK_SEED) {
-      insertTask.run(
-        task.featureId,
-        task.title,
-        task.role,
-        task.repo,
-        task.status,
-        task.prUrl,
-        task.worktree,
-        now,
-      );
-    }
-
-    const insertEvent = this.db.prepare(
-      "INSERT INTO events (at, kind, title, detail) VALUES (?, ?, ?, ?)",
-    );
-    EVENT_SEED.forEach((event, index) => {
-      const at = new Date(Date.parse("2026-12-05T09:12:00Z") - index * 3_600_000).toISOString();
-      insertEvent.run(at, event.kind, event.title, event.detail);
-    });
-
-    const insertVersion = this.db.prepare(
-      "INSERT INTO versions (tag, env, status, created_at) VALUES (?, ?, ?, ?)",
-    );
-    for (const version of VERSION_SEED) {
-      insertVersion.run(version.tag, version.env, version.status, version.createdAt);
-    }
-  }
-
   snapshot(): Snapshot {
     return {
       features: this.listFeatures(),
@@ -389,6 +210,35 @@ export class Store {
       events: this.listEvents(30),
       versions: this.listVersions(),
     };
+  }
+
+  createFeature(input: {
+    title: string;
+    summary?: string;
+    stage?: FeatureStage;
+    repo?: string;
+    flag?: string;
+  }): Feature {
+    const now = new Date().toISOString();
+    const row = this.db
+      .query<{ next: number }, []>("SELECT COALESCE(MAX(position), 0) + 1 AS next FROM features")
+      .get();
+    const position = row?.next ?? 1;
+    const result = this.db
+      .query(
+        `INSERT INTO features (title, summary, stage, position, repo, flag, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.title,
+        input.summary ?? "",
+        input.stage ?? "backlog",
+        position,
+        input.repo ?? "",
+        input.flag ?? "",
+        now,
+      );
+    return this.getFeature(Number(result.lastInsertRowid))!;
   }
 
   listFeatures(): Feature[] {
@@ -583,6 +433,122 @@ export class Store {
 
   deleteGeneratedPrototype(id: number): void {
     this.db.query("DELETE FROM generated_prototypes WHERE id = ?").run(id);
+  }
+
+  addWorkspace(input: {
+    name: string;
+    rootUrl: string;
+    branch: string;
+    path: string;
+    status: WorkspaceStatus;
+  }): WorkspaceRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query(
+        `INSERT INTO workspaces (name, root_url, branch, path, status, error, active, created_at, last_synced_at)
+         VALUES (?, ?, ?, ?, ?, '', 0, ?, '')`,
+      )
+      .run(input.name, input.rootUrl, input.branch, input.path, input.status, now);
+    return this.getWorkspace(Number(result.lastInsertRowid))!;
+  }
+
+  listWorkspaces(): WorkspaceRecord[] {
+    return this.db
+      .query<WorkspaceRecord, []>(
+        `SELECT id, name, root_url AS rootUrl, branch, path, status, error, active,
+                created_at AS createdAt, last_synced_at AS lastSyncedAt
+         FROM workspaces ORDER BY id ASC`,
+      )
+      .all();
+  }
+
+  getWorkspace(id: number): WorkspaceRecord | null {
+    return (
+      this.db
+        .query<WorkspaceRecord, [number]>(
+          `SELECT id, name, root_url AS rootUrl, branch, path, status, error, active,
+                  created_at AS createdAt, last_synced_at AS lastSyncedAt
+           FROM workspaces WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  activeWorkspace(): WorkspaceRecord | null {
+    return (
+      this.db
+        .query<WorkspaceRecord, []>(
+          `SELECT id, name, root_url AS rootUrl, branch, path, status, error, active,
+                  created_at AS createdAt, last_synced_at AS lastSyncedAt
+           FROM workspaces WHERE active = 1 LIMIT 1`,
+        )
+        .get() ?? null
+    );
+  }
+
+  setWorkspaceStatus(id: number, status: WorkspaceStatus, error = ""): void {
+    this.db.query("UPDATE workspaces SET status = ?, error = ? WHERE id = ?").run(status, error, id);
+  }
+
+  markWorkspaceSynced(id: number): void {
+    this.db
+      .query("UPDATE workspaces SET status = 'ready', error = '', last_synced_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), id);
+  }
+
+  setActiveWorkspace(id: number): void {
+    const tx = this.db.transaction(() => {
+      this.db.query("UPDATE workspaces SET active = 0").run();
+      this.db.query("UPDATE workspaces SET active = 1 WHERE id = ?").run(id);
+    });
+    tx();
+  }
+
+  deleteWorkspace(id: number): void {
+    const tx = this.db.transaction(() => {
+      this.db.query("DELETE FROM workspace_repos WHERE workspace_id = ?").run(id);
+      this.db.query("DELETE FROM workspaces WHERE id = ?").run(id);
+    });
+    tx();
+  }
+
+  addWorkspaceRepo(input: {
+    workspaceId: number;
+    name: string;
+    url: string;
+    path: string;
+    branch: string;
+  }): WorkspaceRepoRecord {
+    const result = this.db
+      .query(
+        `INSERT INTO workspace_repos (workspace_id, name, url, path, branch, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.workspaceId,
+        input.name,
+        input.url,
+        input.path,
+        input.branch,
+        new Date().toISOString(),
+      );
+    return this.listWorkspaceRepos(input.workspaceId).find(
+      (repo) => repo.id === Number(result.lastInsertRowid),
+    )!;
+  }
+
+  listWorkspaceRepos(workspaceId: number): WorkspaceRepoRecord[] {
+    return this.db
+      .query<WorkspaceRepoRecord, [number]>(
+        `SELECT id, workspace_id AS workspaceId, name, url, path, branch,
+                created_at AS createdAt
+         FROM workspace_repos WHERE workspace_id = ? ORDER BY id ASC`,
+      )
+      .all(workspaceId);
+  }
+
+  deleteWorkspaceRepo(id: number): void {
+    this.db.query("DELETE FROM workspace_repos WHERE id = ?").run(id);
   }
 
   getSetting(key: string): string | null {

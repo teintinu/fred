@@ -315,3 +315,31 @@ restritiva, o iframe abriu com sandbox e o canvas listou G1 e G2.
 24.3 O PO pode gerar, comparar e remover protótipos sem sair do palco visual.
 
 24.4 Health e readiness responderam 200 após o rollout.
+
+25. 2026-12-05 08:06, ZERO DADOS DE EXEMPLO, VOZ LIMPA E WORKSPACES
+
+25.1 O banco deixa de ter seed. Features, tarefas, eventos, versões, métricas,
+diff demonstrativo e protótipos A, B e C foram removidos. Toda tela sem dado
+mostra estado vazio e o próximo passo.
+
+25.2 O modo voz perdeu o botão Digitar, os comandos rápidos, os selos de modo,
+provedor e instalável, o subtítulo da marca e o botão Instalar da barra.
+
+25.3 A instalação do PWA fica apenas no configurador, seção Aplicativo. Não há
+aviso automático nem botão na barra.
+
+25.4 Cada token do configurador tem um botão de ajuda que abre um tooltip com
+dica de escopo e link para a página do provedor.
+
+25.5 Workspaces passam a ser criados pelo link Git do projeto raiz, com clone
+raso, branch opcional e submódulos adicionados dentro do clone. O workspace
+ativo alimenta o diff.
+
+25.6 O Fred é cadastrado como workspace de si mesmo durante o desenvolvimento,
+sem submódulos. O registro é temporário e será removido ao concluir o projeto.
+
+25.7 A imagem de runtime passa a ser fred-runtime:1.3-git, com git instalado,
+porque a imagem Bun pura não traz o binário.
+
+25.8 Motivo: eliminar dados falsos, deixar a tela de voz limpa e permitir que o
+PO conecte o projeto raiz e seus submódulos sem editar arquivo ou reiniciar.

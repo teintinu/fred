@@ -27,8 +27,8 @@ couber, narração.
 2.6 Controle visível. Microfone, parar, anexar, modo e configuração ficam
 sempre ao alcance.
 
-2.7 Estado demonstrativo é declarado. A interface diz quando o dado é de
-exemplo, quando veio do Git e quando veio de anexo.
+2.7 Estado vazio é explícito. A interface não inventa dado: sem workspace,
+métrica, feature, versão ou protótipo, mostra o estado vazio e o próximo passo.
 
 2.8 Configuração segura. O configurador nunca devolve uma chave já gravada; ele
 mostra apenas se o campo está configurado.
@@ -80,13 +80,12 @@ d) respeito absoluto a prefers-reduced-motion.
 
 4. ARQUITETURA DE INFORMAÇÃO
 
-4.1 Nível zero: barra superior fixa com marca, modo, provedor, instalar, modo
-alternado e configurador.
+4.1 Nível zero: barra superior fixa com marca, botão de modo e configurador.
+Sem selo de provedor e sem instalação na barra.
 
 4.2 Nível um: dois palcos mutuamente exclusivos.
 
-a) palco de voz: orbe, status, transcrição, microfone, parar, anexos, digitar e
-   comandos rápidos;
+a) palco de voz: orbe, status, transcrição, microfone, parar, anexos e som;
 b) palco de texto: projetos, fila, conversa, aba OpenHands e atividade.
 
 4.3 Nível dois: canvas lateral com diff, gráfico, kanban, protótipo, anexos,
@@ -287,14 +286,13 @@ menos; o kanban usa texto de fase.
 documentação, próximo tópico.
 
 15.3 Prototipação: anexar imagem, gerar um protótipo com o briefing, comparar
-A, B, C e o gerado, escolher.
+os gerados e escolher.
 
 15.4 Revisão de PR: modo texto, conversa, atividade, diff, comentário.
 
 15.5 Configuração: abrir configurador, colar chave, testar, salvar.
 
-15.6 Instalação: barra superior, painel de instalação, instruções por
-plataforma.
+15.6 Instalação: configurador, seção Aplicativo, instruções por plataforma.
 
 16. MÉTRICAS DE EXPERIÊNCIA
 
@@ -357,3 +355,25 @@ tópicos.
 19.5 docs/04-interface-dual-mode.txt: comportamento funcional.
 
 19.6 docs/07-pwa-instalacao.txt: instalação e offline.
+
+
+20. WORKSPACES NA EXPERIÊNCIA
+
+20.1 O caminho para criar workspace fica visível no rodapé da barra lateral e no
+estado vazio de projetos.
+
+20.2 O formulário pede nome opcional, URL Git da raiz e branch opcional.
+
+20.3 Cada workspace exibe status, raiz, branch, submódulos e as ações Usar para
+diff, Atualizar e Remover.
+
+20.4 O workspace ativo aparece em Projetos, junto com os submódulos.
+
+21. TOKENS NO CONFIGURADOR
+
+21.1 Cada campo de token tem um botão de ajuda ao lado do rótulo.
+
+21.2 O botão abre um tooltip com a dica de escopo e um link para a página do
+provedor onde a chave é criada.
+
+21.3 O tooltip fecha ao clicar fora, ao trocar de aba ou com Esc.

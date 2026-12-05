@@ -10,6 +10,7 @@ import { LoginThrottle } from "../src/auth";
 import { SettingsService } from "../src/settings";
 import { AttachmentService } from "../src/attachments";
 import { PrototypeService } from "../src/prototypes";
+import { WorkspaceService } from "../src/workspaces";
 
 let dir = "";
 let store: Store;
@@ -39,6 +40,7 @@ beforeAll(async () => {
     catalog,
     attachments: new AttachmentService(store, effective),
     prototypes: new PrototypeService(store, effective.dataDir),
+    workspaces: new WorkspaceService(store, effective),
     throttle: new LoginThrottle(),
   });
   server = Bun.serve({
@@ -94,7 +96,7 @@ describe("servidor HTTP", () => {
     const state = await fetch(`${base}/api/state`, { headers: { cookie } });
     expect(state.status).toBe(200);
     const payload = (await state.json()) as { features: unknown[]; providers: unknown };
-    expect(payload.features.length).toBeGreaterThan(0);
+    expect(Array.isArray(payload.features)).toBe(true);
     expect(payload.providers).toBeTruthy();
   });
 
@@ -113,11 +115,6 @@ describe("servidor HTTP", () => {
     const js = await fetch(`${base}/app.js`);
     expect(js.status).toBe(200);
     expect(js.headers.get("content-type")).toContain("javascript");
-  });
-
-  test("protótipos podem ser abertos sem sessão", async () => {
-    const response = await fetch(`${base}/prototypes/vA.html`);
-    expect(response.status).toBe(200);
   });
 
   test("manifesto e service worker são públicos", async () => {
@@ -164,14 +161,15 @@ describe("servidor HTTP", () => {
   });
 
   test("prioridade de feature reordena a fila", async () => {
-    const features = store.listFeatures();
-    const last = features.at(-1);
-    const response = await fetch(`${base}/api/features/${last?.id}/priority`, {
+    const first = store.createFeature({ title: "Primeira feature real", repo: "repo" });
+    const second = store.createFeature({ title: "Segunda feature real", repo: "repo" });
+    const response = await fetch(`${base}/api/features/${second.id}/priority`, {
       method: "POST",
       headers: { cookie },
     });
     expect(response.status).toBe(200);
-    expect(store.listFeatures()[0]?.id).toBe(last?.id);
+    expect(store.listFeatures()[0]?.id).toBe(second.id);
+    expect(first.id).not.toBe(second.id);
   });
 
   test("rota desconhecida da API devolve 404", async () => {
@@ -179,6 +177,22 @@ describe("servidor HTTP", () => {
     expect(response.status).toBe(404);
   });
 
+
+  test("workspaces começam vazios e recusam URL inválida", async () => {
+    const list = await fetch(`${base}/api/workspaces`, { headers: { cookie } });
+    expect(list.status).toBe(200);
+    const payload = (await list.json()) as { workspaces: unknown[] };
+    expect(payload.workspaces).toHaveLength(0);
+
+    const invalid = await fetch(`${base}/api/workspaces`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ url: "file:///tmp/repo" }),
+    });
+    expect(invalid.status).toBe(400);
+    const error = (await invalid.json()) as { code: string };
+    expect(error.code).toBe("INVALID_URL");
+  });
 
   test("protótipo é gerado localmente, servido com sandbox e removido", async () => {
     const generate = await fetch(`${base}/api/prototypes/generate`, {
@@ -289,9 +303,4 @@ describe("servidor HTTP", () => {
       body: JSON.stringify({ text: "teste", provider: "browser" }),
     });
     expect(tts.status).toBe(409);
-  });
-  test("protótipos são servidos para o dono", async () => {
-    const response = await fetch(`${base}/prototypes/vA.html`, { headers: { cookie } });
-    expect(response.status).toBe(200);
-  });
-});
+  });});

@@ -288,8 +288,9 @@ próxima leitura do catálogo.
 
 12. LIMITAÇÕES CONHECIDAS
 
-12.1 A integração de Git e issues ainda não alimenta o kanban automaticamente;
-o catálogo e os testes existem, mas o produto usa seed demonstrativo.
+12.1 A integração de issues ainda não alimenta o kanban automaticamente. O
+workspace já clona repositórios e submódulos e alimenta o diff; as issues reais
+dependem do próximo incremento de ingestão.
 
 12.2 O adapter de Grok assume protocolo compatível com OpenAI Realtime. Se a xAI
 mudar o formato, o handshake precisa de ajuste.
@@ -422,3 +423,22 @@ descartado.
 modelo: é um artefato determinístico criado a partir do briefing.
 
 19.4 O HTML é sanitizado e servido em sandbox. Recursos externos são bloqueados.
+
+
+20. WORKSPACES E SUBMÓDULOS GIT
+
+20.1 O servidor usa git CLI, nunca shell. A URL é validada e os argumentos são
+passados como lista.
+
+20.2 HTTPS e SSH são aceitos. URL HTTPS com usuário ou token embutido é
+recusada; o token vem do configurador.
+
+20.3 O token de clone é selecionado pelo host: GitHub usa x-access-token e
+GitLab usa oauth2. O valor é entregue por GIT_ASKPASS e não entra na linha de
+comando nem no banco do workspace.
+
+20.4 O clone é raso, com --depth 1 e --single-branch. Submódulos também usam
+--depth 1.
+
+20.5 O token do GitHub também serve para issues e PRs; o do GitLab para API e
+repositório. Nenhum token é devolvido ao navegador.

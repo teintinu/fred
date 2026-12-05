@@ -152,6 +152,13 @@ set +a
 [ -n "${FRED_ACCESS_CODE:-}" ] || fail "FRED_ACCESS_CODE ausente em $SECRET_FILE."
 [ -n "${FRED_SESSION_SECRET:-}" ] || fail "FRED_SESSION_SECRET ausente em $SECRET_FILE."
 
+RUNTIME_IMAGE="$(awk '/^[[:space:]]*image: fred-runtime:/{print $2}' "$MANIFEST" | head -1)"
+if [ -n "$RUNTIME_IMAGE" ]; then
+  if ! remote "/usr/local/bin/k3s ctr -n k8s.io images ls -q | grep -Fq '$RUNTIME_IMAGE'"; then
+    fail "Imagem $RUNTIME_IMAGE ausente no nó. Rode scripts/build-runtime-image.sh antes do deploy."
+  fi
+fi
+
 log "Preparando diretórios no control plane ($REMOTE_DIR)"
 remote "mkdir -p '$REMOTE_DIR/data' && chown -R 1000:1000 '$REMOTE_DIR/data' && chmod 750 '$REMOTE_DIR/data'"
 

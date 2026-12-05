@@ -48,7 +48,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: app
-          image: oven/bun:1.3-alpine
+          image: fred-runtime:1.3-git
           imagePullPolicy: IfNotPresent
           command: ["sh", "-c"]
           args:

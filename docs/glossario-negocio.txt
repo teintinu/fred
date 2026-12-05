@@ -137,7 +137,13 @@ ou Jira.
 
 5.17 WAL. Modo de escrita do SQLite que permite leitura durante escrita.
 
-5.18 Seed. Carga inicial de dados demonstrativos.
+5.18 Seed. Carga inicial automática. O Fred não usa seed: o banco nasce vazio.
+
+5.19 Workspace. Clone raso de um repositório raiz Git, com submódulos
+opcionais, usado para diff e contexto.
+
+5.20 Submódulo. Repositório Git aninhado dentro do clone do workspace, em um
+caminho relativo.
 
 5.19 CSP. Política de segurança de conteúdo do navegador.
 
