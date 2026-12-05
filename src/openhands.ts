@@ -76,6 +76,29 @@ export class OpenHandsService {
     };
   }
 
+  async ensureWorkspace(): Promise<boolean> {
+    if (!this.config.openhandsUrl || !this.config.openhandsApiKey) return false;
+    const origin = new URL(this.config.openhandsUrl).origin;
+    const path = (this.config.openhandsWorkspace || "/projects").replace(/\/+$/, "") || "/projects";
+    try {
+      const response = await fetch(`${origin}/api/workspaces`, {
+        method: "POST",
+        headers: {
+          "X-Session-API-Key": this.config.openhandsApiKey,
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({
+          workspaces: [{ id: "fred-projects", name: "Projetos Fred", path }],
+        }),
+        signal: AbortSignal.timeout(8_000),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
   async configureLlm(provider: string = this.provider): Promise<OpenHandsSync> {
     const at = new Date().toISOString();
     if (!this.config.openhandsUrl || !this.config.openhandsApiKey) {
@@ -99,6 +122,7 @@ export class OpenHandsService {
         at,
       });
     }
+    void this.ensureWorkspace();
     try {
       const origin = new URL(this.config.openhandsUrl).origin;
       const headers = {
@@ -156,6 +180,7 @@ export class OpenHandsService {
   }
 
   async createConversation(prompt: string, provider: string = this.provider): Promise<OpenHandsConversation> {
+    void this.ensureWorkspace();
     if (!this.config.openhandsUrl) {
       throw new OpenHandsError("OpenHands sem URL configurada.", "NOT_CONFIGURED", 409);
     }

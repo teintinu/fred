@@ -589,3 +589,16 @@ o PR é mergeado, todas as pendências terminam ou o PO pede para encerrar.
 
 40.4 A lista e o cabeçalho mostram ticket e PR; tasks e review guardam
 conversation_id.
+
+
+41. 2026-12-05 16:10, OPENHANDS AUTENTICADO E COM WORKSPACE
+
+41.1 O Fred registra automaticamente /projects em /api/workspaces do OpenHands,
+para que a UI mostre o workspace e as conversas criadas pelo Fred.
+
+41.2 O Ingress do OpenHands ganhou forwardAuth para /api/auth/verify do Fred.
+O cookie de sessão passou a usar Domain=.teintinu.com em produção e
+/api/auth/refresh replica o cookie para o subdomínio.
+
+41.3 O static server injeta a chave de sessão no HTML apenas em requisição
+autenticada; sem cookie, o OpenHands responde 401.

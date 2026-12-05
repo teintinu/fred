@@ -3854,6 +3854,7 @@ async function boot() {
   await registerServiceWorker();
 
   try {
+    await api("/api/auth/refresh", { method: "POST" }).catch(() => null);
     await loadRoles();
     await refreshState();
     await loadConversations();

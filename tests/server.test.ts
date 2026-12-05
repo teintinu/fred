@@ -176,6 +176,16 @@ describe("servidor HTTP", () => {
     expect(first.id).not.toBe(second.id);
   });
 
+  test("verificação de sessão para o OpenHands e renovação do cookie", async () => {
+    const without = await fetch(`${base}/api/auth/verify`);
+    expect(without.status).toBe(401);
+    const withCookie = await fetch(`${base}/api/auth/verify`, { headers: { cookie } });
+    expect(withCookie.status).toBe(200);
+    const refresh = await fetch(`${base}/api/auth/refresh`, { method: "POST", headers: { cookie } });
+    expect(refresh.status).toBe(200);
+    expect(refresh.headers.get("set-cookie")).toContain("fred_session=");
+  });
+
   test("rota desconhecida da API devolve 404", async () => {
     const response = await fetch(`${base}/api/inexistente`, { headers: { cookie } });
     expect(response.status).toBe(404);

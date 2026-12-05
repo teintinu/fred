@@ -200,7 +200,7 @@ c) A instância OpenHands roda na teintinu-net em openhands.teintinu.com/canvas,
 d) O Fred cria conversas no OpenHands por POST /api/openhands/conversation,
    com a chave de sessão e o LLM ativo do Fred no servidor. O comando
    "mande para o OpenHands: ..." e o formulário da aba usam essa rota.
-e) Sem serviço encontrado, o runtime local permanece e o Fred informa que o
+f) Sem serviço encontrado, o runtime local permanece e o Fred informa que o
    OpenHands não está configurado.
 
 3.16 Anotação rápida e brainstorm.

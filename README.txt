@@ -115,7 +115,11 @@ direita e as do agente à esquerda.
 
 2.25 Não há botão Resolver. A conversa vira ticket ou PR e é removida
 automaticamente quando a tarefa conclui, o PR é mergeado, as pendências acabam
-ou o PO pede para encerrar. Tarefa
+ou o PO pede para encerrar.
+
+2.26 O OpenHands usa o workspace /projects registrado automaticamente pelo Fred.
+O iframe é protegido pelo forwardAuth do Traefik, que valida a sessão do PO antes
+de o static server injetar a chave de sessão. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

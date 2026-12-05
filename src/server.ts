@@ -134,9 +134,19 @@ function isHttps(request: Request, config: AppConfig): boolean {
 function sessionCookie(config: AppConfig, request: Request): string {
   const token = createSessionToken(config.sessionSecret, config.sessionTtlDays);
   const secure = isHttps(request, config) ? "; Secure" : "";
+  let domain = "";
+  if (config.env === "production") {
+    try {
+      const host = new URL(config.publicOrigin).hostname;
+      const parts = host.split(".");
+      if (parts.length > 2) domain = `; Domain=.${parts.slice(1).join(".")}`;
+    } catch {
+      // cookie fica no host atual
+    }
+  }
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${
     config.sessionTtlDays * 86_400
-  }${secure}`;
+  }${domain}${secure}`;
 }
 
 function clearCookie(): string {
@@ -942,6 +952,10 @@ export function createApp(ctx: AppContext) {
       }
     }
 
+    if (pathname === "/api/auth/verify") {
+      return new Response(null, { status: isAuthenticated(request, ctx.config) ? 200 : 401 });
+    }
+
     if (pathname === "/api/session" && method === "POST") {
       if (githubOAuthConfigured(ctx.config)) {
         return json(
@@ -973,6 +987,14 @@ export function createApp(ctx: AppContext) {
       ctx.store.addEvent("auth", "PO entrou no Fred", "Sessão do dono iniciada.");
       return json(
         { authenticated: true, user: { name: "PO" } },
+        200,
+        { ...headers, "set-cookie": sessionCookie(ctx.config, request) },
+      );
+    }
+
+    if (pathname === "/api/auth/refresh" && method === "POST") {
+      return json(
+        { authenticated: true },
         200,
         { ...headers, "set-cookie": sessionCookie(ctx.config, request) },
       );
