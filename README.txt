@@ -137,7 +137,11 @@ feature priorizada e aponta o Kanban; não pede para conectar um workspace.
 
 2.31 O texto e os anexos selecionados no campo da conversa ficam em localStorage
 por workspace e conversa. Refresh, troca de conversa ou de workspace restauram o
-rascunho; enviar remove. Tarefa
+rascunho; enviar remove.
+
+2.32 Uma frase conversacional não vira comando de canvas por classificação do
+Laya. Só uma mensagem que comece com comando explícito pode abrir diff, kanban,
+protótipos, ajustes ou workspace. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

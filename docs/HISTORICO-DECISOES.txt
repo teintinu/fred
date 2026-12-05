@@ -659,3 +659,15 @@ em localStorage por workspace e conversa.
 envio remove o rascunho.
 
 46.3 O rascunho nunca sai do navegador antes do envio.
+
+
+47. 2026-12-05 19:10, LAYA NÃO ABRE CANVAS POR FRASE
+
+47.1 Uma conversa de teste apareceu no histórico de produção; o texto era de um
+teste automatizado de animação, não do PO. A conversa foi removida.
+
+47.2 A frase "quero conversar sobre o onboarding do produto" foi classificada
+pelo Laya como protótipo, abrindo o canvas errado.
+
+47.3 O Laya só pode escolher uma ação quando a mensagem começa com comando
+explícito. Frases conversacionais seguem para o chat normal.

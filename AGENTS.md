@@ -185,7 +185,9 @@ c) O modo voz trabalha com um workspace ativo por vez. O comando "usar workspace
 3.14 Laya para escolhas simples.
 
 a) Laya é um decisor HTTP externo, opcional. O Fred usa /v1/systemone para
-   escolher workspace ambíguo e classificar intenção simples.
+   escolher workspace ambíguo e classificar intenção simples. Laya só pode
+   transformar em ação uma mensagem que comece com comando explícito; frase
+   conversacional nunca abre canvas por classificação do Laya.
 b) Sem LAYA_URL, ou se o Laya não responder, o Fred usa as regras locais.
 c) O Fred nunca envia chave de LLM ao Laya; envia apenas o pedido e as opções.
 d) O laya-serve roda no namespace fred em http://laya-serve:8000, com o

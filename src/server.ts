@@ -27,7 +27,7 @@ import { OpenHandsService, OpenHandsError } from "./openhands";
 import { consolidateUtterance } from "./conversation";
 import { configSummary, guideFor, keyForProvider, parseConfigIntent } from "./config-assistant";
 import { AGENT_ROLES, detectAgentRole } from "./roles";
-import { detectConversationKind } from "./conversation-kind";
+import { detectConversationKind, isCommandLike } from "./conversation-kind";
 import { listMetrics, loadDiff } from "./workspace";
 import {
   buildCatalog,
@@ -2533,8 +2533,9 @@ export function createApp(ctx: AppContext) {
         const known = /\b(diff|kanban|grafico|graficos|prototipo|prototipos|workspace|ajuste|ajustes|configurador|instalar|modo|priorizar|prioridade|promover|versao|ajuda|help)\b/.test(
           normalizeCommand(text),
         );
+        const commandLike = isCommandLike(text);
         const earlyLabel =
-          ctx.laya.enabled && text.length <= 140 && !known
+          ctx.laya.enabled && commandLike && text.length <= 140 && !known
             ? await ctx.laya.classifyIntent(text)
             : null;
         if (earlyLabel && earlyLabel !== "chat" && LAYA_INTENTS[earlyLabel]) {
@@ -2549,7 +2550,7 @@ export function createApp(ctx: AppContext) {
               : { ...routed, intent: `laya.${routed.intent}`, source: "laya" };
         } else {
           outcome = await handleCommand(text, commandDeps);
-          if (outcome.intent === "llm.fallback" && ctx.laya.enabled) {
+          if (outcome.intent === "llm.fallback" && ctx.laya.enabled && commandLike) {
             const label = await ctx.laya.classifyIntent(text);
             const phrase = label ? LAYA_INTENTS[label] : undefined;
             if (label && label !== "chat" && phrase) {
