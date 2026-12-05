@@ -147,10 +147,10 @@ function githubOAuthConfigured(config: AppConfig): boolean {
 }
 
 function githubCallbackUrl(config: AppConfig, request: Request): string {
-  return (
-    config.githubOAuth.callbackUrl ||
-    `${new URL(request.url).origin}/auth/github/callback`
-  );
+  if (config.githubOAuth.callbackUrl) return config.githubOAuth.callbackUrl;
+  const target = new URL(request.url);
+  const proto = isHttps(request, config) ? "https" : target.protocol.replace(":", "");
+  return `${proto}://${target.host}/auth/github/callback`;
 }
 
 function oauthStateCookie(state: string, config: AppConfig, request: Request): string {
