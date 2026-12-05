@@ -9,70 +9,70 @@ export const AGENT_ROLES: AgentRole[] = [
   {
     id: "pm",
     prefix: "PM",
-    name: "Product Manager",
+    name: "Gerente de produto",
     mission:
       "Conduz prioridades, escopo, decisões de produto e a conversa com o PO; coordena os demais papéis.",
   },
   {
     id: "dba",
     prefix: "DBA",
-    name: "Database Administrator",
+    name: "Administrador de banco de dados",
     mission:
       "Modelagem, desempenho e segurança dos bancos; cuida da qualidade das migrações e das histórias de schema-change.",
   },
   {
     id: "ux",
     prefix: "UX",
-    name: "UX Designer",
+    name: "Designer de experiência do usuário",
     mission:
       "Jornada, usabilidade, pesquisa e experiência geral do usuário.",
   },
   {
     id: "ui",
     prefix: "UI",
-    name: "UI Designer",
+    name: "Designer de interface",
     mission:
       "Elementos visuais, telas, tipografia e sistema de design.",
   },
   {
     id: "pd",
     prefix: "PD",
-    name: "Product Designer",
+    name: "Designer de produto",
     mission:
       "Design híbrido de produto: pesquisa e estratégia de UX somadas à interface de UI.",
   },
   {
     id: "secops",
     prefix: "SecOps",
-    name: "Security Operations",
+    name: "Operações de segurança",
     mission:
       "Segurança de aplicação em todo o ciclo de desenvolvimento.",
   },
   {
     id: "sre",
     prefix: "SRE",
-    name: "Site Reliability Engineer",
+    name: "Engenheiro de confiabilidade",
     mission:
       "Disponibilidade, confiabilidade, monitoração e desempenho em produção.",
   },
   {
     id: "de",
     prefix: "DE",
-    name: "Data Engineer",
+    name: "Engenheiro de dados",
     mission:
       "Pipelines e infraestrutura para coletar e processar grandes volumes de dados.",
   },
   {
     id: "ds",
     prefix: "DS",
-    name: "Data Scientist",
+    name: "Cientista de dados",
     mission:
       "Modelos estatísticos, aprendizado de máquina e análise preditiva.",
   },
   {
     id: "da",
     prefix: "DA",
-    name: "Data Analyst",
+    name: "Analista de dados",
     mission:
       "Métricas de uso e negócio, relatórios que apoiam decisões de PO e PM.",
   },
