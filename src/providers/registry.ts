@@ -242,7 +242,7 @@ abstract class OpenAiCompatibleLlm implements LlmProvider {
       {
         model: this.model,
         temperature: 0.3,
-        max_tokens: 420,
+        max_tokens: 1400,
         messages: [{ role: "system", content: input.system }, ...messages],
       },
       { authorization: `Bearer ${this.apiKey}` },
@@ -364,7 +364,7 @@ class GeminiLlm implements LlmProvider {
       {
         systemInstruction: { parts: [{ text: input.system }] },
         contents,
-        generationConfig: { temperature: 0.3, maxOutputTokens: 420 },
+        generationConfig: { temperature: 0.3, maxOutputTokens: 1400 },
       },
       { "x-goog-api-key": apiKey },
       35_000,
