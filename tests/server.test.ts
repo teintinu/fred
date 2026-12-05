@@ -9,6 +9,7 @@ import { buildCatalog } from "../src/providers/registry";
 import { LoginThrottle } from "../src/auth";
 import { SettingsService } from "../src/settings";
 import { AttachmentService } from "../src/attachments";
+import { PrototypeService } from "../src/prototypes";
 
 let dir = "";
 let store: Store;
@@ -37,6 +38,7 @@ beforeAll(async () => {
     store,
     catalog,
     attachments: new AttachmentService(store, effective),
+    prototypes: new PrototypeService(store, effective.dataDir),
     throttle: new LoginThrottle(),
   });
   server = Bun.serve({
@@ -177,6 +179,34 @@ describe("servidor HTTP", () => {
     expect(response.status).toBe(404);
   });
 
+
+  test("protótipo é gerado localmente, servido com sandbox e removido", async () => {
+    const generate = await fetch(`${base}/api/prototypes/generate`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ prompt: "Painel de aprovação do PO", attachmentIds: [] }),
+    });
+    expect(generate.status).toBe(201);
+    const payload = (await generate.json()) as {
+      prototype: { id: number; source: string; url: string };
+      note: string;
+    };
+    expect(payload.prototype.source).toBe("local");
+    expect(payload.note).toContain("local");
+
+    const content = await fetch(`${base}${payload.prototype.url}`, { headers: { cookie } });
+    expect(content.status).toBe(200);
+    expect(content.headers.get("content-security-policy")).toContain("default-src 'none'");
+    const html = await content.text();
+    expect(html).toContain("<!doctype html>");
+    expect(html).toContain("Painel de aprovação do PO");
+
+    const removed = await fetch(`${base}/api/prototypes/${payload.prototype.id}`, {
+      method: "DELETE",
+      headers: { cookie },
+    });
+    expect(removed.status).toBe(200);
+  });
 
   test("configurador mascara segredos e aplica a chave DeepSeek", async () => {
     const viewResponse = await fetch(`${base}/api/config`, { headers: { cookie } });

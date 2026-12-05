@@ -323,3 +323,16 @@ decodificação falhar, o áudio original é enviado.
 
 16.4 O objetivo é reduzir custo, evitar transcrição de ar e mandar ao LLM um
 texto mais limpo.
+
+
+17. PROTÓTIPO GERADO
+
+17.1 O canvas de protótipo lista A, B, C e os protótipos gerados, identificados
+por G e o número.
+
+17.2 O PO escreve o objetivo, usa os anexos da fase e toca em Gerar protótipo.
+
+17.3 O resultado abre em iframe isolado, com sandbox, e pode ser removido.
+
+17.4 Sem LLM, o Fred gera um protótipo local navegável a partir do briefing e
+avisa a origem.

@@ -330,6 +330,7 @@ do OpenHands configurado.
 | events      | Trilha de auditoria visível                         |
 | versions    | Tags e status de promoção                           |
 | attachments | Metadados e texto extraído dos anexos               |
+| generated_prototypes | Protótipos gerados e caminho do HTML       |
 +-------------+-----------------------------------------------------+
 
 11.3 O seed roda apenas quando features está vazia. Ele cria oito features, oito
@@ -365,6 +366,10 @@ dado.
 | /api/voice/config            | GET    | Configuração da cascata       |
 | /api/voice/stt               | POST   | Transcrever áudio             |
 | /api/voice/tts               | POST   | Sintetizar fala               |
+| /api/prototypes              | GET    | Listar protótipos gerados     |
+| /api/prototypes/generate     | POST   | Gerar protótipo do briefing   |
+| /api/prototypes/:id/content  | GET    | Servir HTML em sandbox        |
+| /api/prototypes/:id          | DELETE | Remover protótipo gerado      |
 | /api/diff                    | GET    | Diff por repositório          |
 | /api/metrics                 | GET    | Métricas                      |
 | /api/command                 | POST   | Interpretar comando           |
@@ -521,3 +526,25 @@ provedor disponível com visão.
 20.5 Prompt acima de aproximadamente 800 caracteres vira plano de tópicos em
 src/topics.ts. O cliente recebe a ação open_canvas topics e discute um tópico
 por vez.
+
+
+21. GERAÇÃO DE PROTÓTIPO
+
+21.1 POST /api/prototypes/generate recebe prompt e ids de anexos.
+
+21.2 O serviço monta o contexto dos anexos, escolhe um LLM com visão quando há
+imagem e pede um HTML autocontido, responsivo e sem recursos externos.
+
+21.3 Se o LLM não estiver disponível ou não devolver HTML válido, o fallback
+local monta um protótipo navegável a partir do briefing. O PO nunca fica sem
+resultado.
+
+21.4 O HTML gerado é sanitizado: sem script externo, link, iframe, object,
+embed, base ou atributo de evento inline. O arquivo fica em
+DATA_DIR/generated.
+
+21.5 O conteúdo é servido em /api/prototypes/:id/content com
+Content-Security-Policy restritiva e o iframe usa sandbox sem same-origin.
+
+21.6 O protótipo gerado aparece ao lado de A, B e C no canvas de prototipação e
+pode ser removido.

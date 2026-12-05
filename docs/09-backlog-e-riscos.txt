@@ -154,6 +154,9 @@ modelos compatíveis.
 
 7.6 Ciclo de checkpoint a cada dez minutos com PR em draft.
 
+7.7 Geração de protótipo a partir de anexos, com LLM, visão e fallback local
+navegável.
+
 8. DÍVIDAS CONSCIENTES DOCUMENTADAS
 
 8.1 Seed demonstrativo no primeiro start.
@@ -170,8 +173,8 @@ modelos compatíveis.
 
 8.7 Vídeo não é analisado; fica armazenado e citado.
 
-8.8 Geração automática de protótipo a partir de anexo é evolução, não está
-nesta fase.
+8.8 A geração de protótipo a partir de anexo está implementada com LLM e com
+fallback local; a análise de vídeo continua pendente.
 
 8.9 Integração de API com OpenHands continua pendente; hoje é iframe.
 

@@ -13,6 +13,7 @@ import {
 import { Store } from "./store";
 import { SettingsService } from "./settings";
 import { AttachmentService } from "./attachments";
+import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
 import { cascadeCatalog, synthesize, transcribe, voiceRuntimeConfig, VoiceProviderError } from "./voice";
 import { trimWavSilence } from "./audio";
 import { handleCommand } from "./router";
@@ -52,6 +53,7 @@ export interface AppContext {
   store: Store;
   catalog: ProviderCatalog;
   attachments: AttachmentService;
+  prototypes: PrototypeService;
   throttle: LoginThrottle;
 }
 
@@ -368,6 +370,7 @@ export function createApp(ctx: AppContext) {
           metrics: listMetrics(),
           prototypes: PROTOTYPES,
           attachments: ctx.attachments.list(),
+          generatedPrototypes: ctx.prototypes.list(),
           voice: voiceRuntimeConfig(ctx.config, active.llm),
           providers: { active, catalog: catalogForClient(ctx.catalog) },
         },
@@ -471,6 +474,112 @@ export function createApp(ctx: AppContext) {
     if (attachmentMatch && method === "DELETE") {
       const id = Number.parseInt(attachmentMatch[1]!, 10);
       const removed = ctx.attachments.remove(id);
+      return json({ removed }, removed ? 200 : 404, headers);
+    }
+
+    if (pathname === "/api/prototypes" && method === "GET") {
+      return json({ prototypes: ctx.prototypes.list() }, 200, headers);
+    }
+
+    if (pathname === "/api/prototypes/generate" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 4_000).trim() : "";
+      const attachmentIds = Array.isArray(body.attachmentIds)
+        ? body.attachmentIds
+            .map((id) => (typeof id === "number" ? id : Number.parseInt(String(id), 10)))
+            .filter((id) => Number.isInteger(id) && id > 0)
+        : [];
+      if (!prompt && attachmentIds.length === 0) {
+        return json(
+          { code: "EMPTY_BRIEFING", error: "Descreva o protótipo ou envie ao menos um anexo." },
+          400,
+          headers,
+        );
+      }
+      const context = ctx.attachments.buildContext(attachmentIds);
+      const active = activeProviders(ctx);
+      let llm = findProvider(ctx.catalog.llm, active.llm);
+      if (context.images.length > 0 && !llm?.descriptor.vision) {
+        llm =
+          ctx.catalog.llm.find(
+            (candidate) => candidate.descriptor.available && candidate.descriptor.vision,
+          ) ?? llm;
+      }
+      const title =
+        prompt.replace(/\s+/g, " ").slice(0, 70) ||
+        `Protótipo com ${attachmentIds.length} anexo(s)`;
+      let html: string | null = null;
+      let source = "local";
+      let note = "";
+      if (llm?.descriptor.available) {
+        try {
+          const raw = await llm.complete({
+            system:
+              "Você é um designer de produto sênior. Gere um protótipo HTML autocontido, responsivo, em português do Brasil, com tema escuro e acento verde. Sem recursos externos, sem imagens remotas, sem fetch, sem localStorage. Use dados fictícios. Devolva somente o documento HTML completo, começando em <!doctype html>.",
+            messages: [
+              {
+                role: "user",
+                content: buildPrototypePrompt(
+                  context,
+                  prompt || "Criar um protótipo a partir dos anexos.",
+                  context.videos.map((video) => video.name),
+                ),
+              },
+            ],
+            images: context.images,
+          });
+          html = extractHtml(raw);
+          if (html) {
+            source = "llm";
+            note = `Protótipo gerado com ${llm.descriptor.label}.`;
+          } else {
+            note = `O provedor ${llm.descriptor.label} não devolveu HTML válido; usei o protótipo local.`;
+          }
+        } catch (error) {
+          note = `Falha no provedor ${llm.descriptor.label}: ${(error as Error).message}. Usei o protótipo local.`;
+        }
+      } else {
+        note = "Nenhum LLM disponível; usei o protótipo local a partir do briefing.";
+      }
+      if (!html) {
+        html = localPrototypeHtml({ prompt, context, title, source: "local" });
+        source = "local";
+      }
+      const prototype = ctx.prototypes.save({
+        title,
+        prompt,
+        source,
+        attachmentIds,
+        html,
+      });
+      return json({ prototype, note }, 201, headers);
+    }
+
+    const prototypeContentMatch = pathname.match(/^\/api\/prototypes\/(\d+)\/content$/);
+    if (prototypeContentMatch && method === "GET") {
+      const id = Number.parseInt(prototypeContentMatch[1]!, 10);
+      const content = ctx.prototypes.content(id);
+      if (!content) return json({ code: "NOT_FOUND", error: "Protótipo não encontrado." }, 404, headers);
+      return new Response(content.html, {
+        headers: {
+          ...securityHeaders(ctx.config),
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "content-security-policy":
+            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+        },
+      });
+    }
+
+    const prototypeMatch = pathname.match(/^\/api\/prototypes\/(\d+)$/);
+    if (prototypeMatch && method === "DELETE") {
+      const id = Number.parseInt(prototypeMatch[1]!, 10);
+      const removed = ctx.prototypes.remove(id);
       return json({ removed }, removed ? 200 : 404, headers);
     }
 
@@ -708,6 +817,7 @@ export function startServer(baseConfig: AppConfig): {
   const config = settings.apply();
   const catalog = buildCatalog(config);
   const attachments = new AttachmentService(store, config);
+  const prototypes = new PrototypeService(store, config.dataDir);
   const ctx: AppContext = {
     config,
     baseConfig,
@@ -715,6 +825,7 @@ export function startServer(baseConfig: AppConfig): {
     store,
     catalog,
     attachments,
+    prototypes,
     throttle: new LoginThrottle(),
   };
   const handler = createApp(ctx);

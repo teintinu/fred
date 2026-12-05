@@ -286,7 +286,8 @@ menos; o kanban usa texto de fase.
 15.2 Brainstorm com anexos: enviar documento, discutir tópico, atualizar
 documentação, próximo tópico.
 
-15.3 Prototipação: anexar imagem, comparar A, B e C, escolher.
+15.3 Prototipação: anexar imagem, gerar um protótipo com o briefing, comparar
+A, B, C e o gerado, escolher.
 
 15.4 Revisão de PR: modo texto, conversa, atividade, diff, comentário.
 

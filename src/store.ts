@@ -63,6 +63,16 @@ export interface AttachmentRecord {
   createdAt: string;
 }
 
+export interface GeneratedPrototypeRecord {
+  id: number;
+  title: string;
+  prompt: string;
+  source: string;
+  attachmentIds: string;
+  path: string;
+  createdAt: string;
+}
+
 export interface Snapshot {
   features: Feature[];
   tasks: Task[];
@@ -304,6 +314,15 @@ export class Store {
         text TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS generated_prototypes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        source TEXT NOT NULL,
+        attachment_ids TEXT NOT NULL,
+        path TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
       CREATE INDEX IF NOT EXISTS idx_features_position ON features(position);
       CREATE INDEX IF NOT EXISTS idx_tasks_feature ON tasks(feature_id);
     `);
@@ -525,6 +544,45 @@ export class Store {
 
   deleteAttachment(id: number): void {
     this.db.query("DELETE FROM attachments WHERE id = ?").run(id);
+  }
+
+  addGeneratedPrototype(
+    input: Omit<GeneratedPrototypeRecord, "id" | "createdAt">,
+  ): GeneratedPrototypeRecord {
+    const createdAt = new Date().toISOString();
+    const result = this.db
+      .query(
+        `INSERT INTO generated_prototypes (title, prompt, source, attachment_ids, path, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(input.title, input.prompt, input.source, input.attachmentIds, input.path, createdAt);
+    return { ...input, id: Number(result.lastInsertRowid), createdAt };
+  }
+
+  listGeneratedPrototypes(): GeneratedPrototypeRecord[] {
+    return this.db
+      .query<GeneratedPrototypeRecord, []>(
+        `SELECT id, title, prompt, source, attachment_ids AS attachmentIds, path,
+                created_at AS createdAt
+         FROM generated_prototypes ORDER BY id DESC`,
+      )
+      .all();
+  }
+
+  getGeneratedPrototype(id: number): GeneratedPrototypeRecord | null {
+    return (
+      this.db
+        .query<GeneratedPrototypeRecord, [number]>(
+          `SELECT id, title, prompt, source, attachment_ids AS attachmentIds, path,
+                  created_at AS createdAt
+           FROM generated_prototypes WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  deleteGeneratedPrototype(id: number): void {
+    this.db.query("DELETE FROM generated_prototypes WHERE id = ?").run(id);
   }
 
   getSetting(key: string): string | null {

@@ -288,3 +288,30 @@ sticky, para não cobrir campos no meio da leitura.
 não encostar na borda do canvas em telas estreitas.
 
 22.2 Versão publicada: v0.4.0-alpha.8. Health e readiness em 200.
+
+
+23. 2026-12-05 07:46, PROTÓTIPO A PARTIR DE ANEXOS
+
+23.1 Antes: a prototipação tinha A, B e C estáticos e anexos apenas como
+contexto de conversa.
+
+23.2 Agora: o canvas gera um protótipo HTML a partir do objetivo e dos anexos,
+com LLM e visão quando disponíveis e fallback local determinístico quando não.
+
+23.3 O HTML gerado é sanitizado e servido em iframe sandbox com CSP restritiva.
+
+23.4 Motivo: fechar o ciclo pedido pelo PO de transformar material de briefing
+em protótipo navegável.
+
+
+24. 2026-12-05 07:41, ALFA 9 COM PROTÓTIPO GERADO
+
+24.1 A versão v0.4.0-alpha.9 foi publicada em fred.teintinu.com.
+
+24.2 A geração de protótipo foi testada em produção: POST criou o protótipo,
+a API marcou source local por falta de chave, o conteúdo foi servido com CSP
+restritiva, o iframe abriu com sandbox e o canvas listou G1 e G2.
+
+24.3 O PO pode gerar, comparar e remover protótipos sem sair do palco visual.
+
+24.4 Health e readiness responderam 200 após o rollout.

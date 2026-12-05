@@ -317,5 +317,9 @@ o canvas de tópicos.
 15.7 Voz em cascata: segurar o microfone, falar, soltar e interromper a
 resposta com Parar.
 
+15.8 Protótipo: abrir Protótipo, escrever um objetivo e gerar. Sem chave, o
+resultado é local; com chave, vem do LLM. O HTML abre em sandbox e pode ser
+removido.
+
 15.8 A configuração do configurador sobrevive a reinício do Pod. Se
 FRED_SECRETS_KEY mudar, ela se perde; trate a chave como segredo de backup.

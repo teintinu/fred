@@ -357,6 +357,6 @@ vídeos usam disposição inline; documentos usam attachment.
 14.7 O backup do Fred passa a incluir:
 
 a) /srv/fred/data/fred.db e arquivos WAL;
-b) /srv/fred/data/uploads;
+b) /srv/fred/data/uploads e /srv/fred/data/generated;
 c) o Secret fred-env e o arquivo local .fred-secrets.env;
 d) a chave FRED_SECRETS_KEY, sem a qual o configurador não abre.

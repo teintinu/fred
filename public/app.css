@@ -1890,3 +1890,23 @@ body.canvas-open .toast {
 .canvas-body {
   padding-bottom: 84px;
 }
+
+.proto-prompt {
+  width: 100%;
+  resize: vertical;
+  min-height: 74px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: #0b131a;
+  color: var(--text);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin-bottom: 6px;
+}
+
+.proto-prompt:focus {
+  outline: none;
+  border-color: rgba(124, 247, 160, 0.4);
+  box-shadow: 0 0 0 3px rgba(124, 247, 160, 0.07);
+}

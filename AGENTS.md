@@ -144,6 +144,8 @@ b) Texto é extraído; imagem entra no contexto quando o modelo tem visão; víd
    fica disponível para prévia e citação.
 c) O limite padrão é 25 MB por arquivo, configurável no configurador.
 d) Anexo não é segredo. Nunca envie credencial em anexo.
+e) O canvas de protótipo pode gerar um protótipo a partir dos anexos. Sem LLM,
+   o fallback local é obrigatório; HTML gerado é sanitizado e servido em sandbox.
 
 4. ARQUITETURA E FRONTEIRAS
 
@@ -197,6 +199,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   | + store.ts                     SQLite, tabelas e seed inicial
   | + settings.ts                  Configurador cifrado e schema de campos
   | + attachments.ts               Upload, extração de texto e contexto
+  | + prototypes.ts                Geração, sanitização e sandbox
   | + topics.ts                    Divisão de prompt longo em tópicos
   | + voice.ts                     STT/TTS em cascata e descritores
   | + router.ts                    Intenção de voz/texto para ações
@@ -231,10 +234,11 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 6.3 Endpoints protegidos por sessão: /api/state, /api/config (GET e PUT),
 /api/providers, /api/providers (POST), /api/integrations/test,
 /api/teintinu/test, /api/attachments (GET, POST e DELETE),
-/api/attachments/:id/content, /api/voice/config, /api/voice/stt,
-/api/voice/tts, /api/voice/session, /api/diff, /api/metrics, /api/command,
-/api/features/:id/priority, /api/versions, /api/deploy/promote, /api/events,
-/api/openhands/status.
+/api/attachments/:id/content, /api/prototypes, /api/prototypes/generate,
+/api/prototypes/:id/content, /api/prototypes/:id (DELETE), /api/voice/config,
+/api/voice/stt, /api/voice/tts, /api/voice/session, /api/diff, /api/metrics,
+/api/command, /api/features/:id/priority, /api/versions, /api/deploy/promote,
+/api/events, /api/openhands/status.
 
 6.4 Toda resposta de erro usa JSON com code, error e, quando aplicável,
 recovery. Nunca devolva pilha de erro ao cliente.
@@ -245,7 +249,8 @@ lista de ações. O cliente nunca inventa ação; ele executa a lista.
 7. ESTADO E DADOS
 
 7.1 SQLite em DATA_DIR/fred.db com WAL. Tabelas: settings, features, tasks,
-events, versions, attachments. Anexos ficam em DATA_DIR/uploads.
+events, versions, attachments, generated_prototypes. Anexos ficam em
+DATA_DIR/uploads e protótipos em DATA_DIR/generated.
 
 7.2 O seed é demonstrativo na primeira execução. Ao conectar um workspace real,
 o diff usa Git quando FRED_WORKSPACE_ROOT aponta para repositório. Métricas de

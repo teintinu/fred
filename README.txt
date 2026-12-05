@@ -44,7 +44,8 @@ e) Git: GitHub, GitLab;
 f) issues: GitHub, GitLab, Linear, Jira;
 g) teintinu-net: URL e token.
 
-2.4 Enviar documentos, imagens e vídeos no brainstorm e na prototipação.
+2.4 Enviar documentos, imagens e vídeos no brainstorm e na prototipação e gerar
+um protótipo a partir deles.
 
 2.5 Enviar prompt longo: o Fred divide em tópicos e discute um por vez.
 
@@ -64,7 +65,8 @@ Sem isso, mostra diff de demonstração com aviso na tela.
 
 3.3.1 Vídeo é armazenado e citado; a análise de vídeo ainda não existe.
 
-3.3.2 Geração automática de protótipo a partir de anexo é evolução.
+3.3.2 O protótipo gerado a partir de anexo usa LLM quando há chave e um fallback
+local navegável quando não há.
 
 3.4 A ligação real com GitHub, Linear e Jira tem adapter e teste de conexão, mas
 ainda não alimenta o kanban sozinha.

@@ -408,3 +408,17 @@ aplica uma segunda limpeza.
 melhor esforço, nunca bloqueio.
 
 18.4 O texto transcrito é o que chega ao LLM; o áudio original não é persistido.
+
+
+19. GERAÇÃO DE PROTÓTIPO
+
+19.1 A geração usa o LLM ativo. Se houver imagem no briefing e o LLM ativo não
+tiver visão, o servidor escolhe o primeiro provedor disponível com visão.
+
+19.2 O provedor precisa devolver um documento HTML. Texto sem HTML válido é
+descartado.
+
+19.3 Sem LLM, o fallback local monta o protótipo. Ele não é uma simulação de
+modelo: é um artefato determinístico criado a partir do briefing.
+
+19.4 O HTML é sanitizado e servido em sandbox. Recursos externos são bloqueados.

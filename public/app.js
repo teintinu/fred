@@ -46,6 +46,7 @@ const state = {
   diffRepo: 0,
   kanbanLevel: "features",
   protoId: "A",
+  generatedProtoId: null,
   chartId: "coverage",
   tests: {},
   sw: null,
@@ -1293,27 +1294,72 @@ async function prioritizeFeature(id) {
 
 function renderPrototypeCanvas() {
   const prototypes = state.data?.prototypes ?? [];
+  const generated = state.data?.generatedPrototypes ?? [];
+  const selectedGenerated = generated.find((item) => item.id === state.generatedProtoId) ?? null;
   const selected = prototypes.find((item) => item.id === state.protoId) ?? prototypes[0];
-  if (!selected) return;
+  const activeUrl = selectedGenerated?.url ?? selected?.url;
+  const activeTitle = selectedGenerated?.title ?? selected?.title ?? "Protótipo";
+  if (!activeUrl) return;
+
+  const protoAttachments = (state.attachments ?? []).filter((item) => item.phase === "prototype");
+  const picked = [...state.selectedAttachments].filter((id) =>
+    protoAttachments.some((item) => item.id === id),
+  );
+
   canvasBody.innerHTML = `
     <div class="repo-tabs">
       ${prototypes
         .map(
           (item) =>
-            `<button class="repo-tab ${item.id === selected.id ? "active" : ""}" type="button" data-proto="${item.id}">${item.id} · ${escapeHtml(item.title)}</button>`,
+            `<button class="repo-tab ${!selectedGenerated && item.id === selected?.id ? "active" : ""}" type="button" data-proto="${item.id}">${item.id} · ${escapeHtml(item.title)}</button>`,
+        )
+        .join("")}
+      ${generated
+        .map(
+          (item) =>
+            `<button class="repo-tab ${selectedGenerated?.id === item.id ? "active" : ""}" type="button" data-generated-proto="${item.id}">G${item.id} · ${escapeHtml(item.title.slice(0, 22))}</button>`,
         )
         .join("")}
     </div>
-    <iframe class="proto-frame" src="${escapeHtml(selected.url)}" title="Protótipo ${escapeHtml(selected.id)}"></iframe>
-    <p class="proto-note">${escapeHtml(selected.note)}</p>
+    <iframe
+      class="proto-frame"
+      src="${escapeHtml(activeUrl)}"
+      title="${escapeHtml(activeTitle)}"
+      ${selectedGenerated ? 'sandbox="allow-scripts"' : ""}
+    ></iframe>
+    <p class="proto-note">${
+      selectedGenerated
+        ? `Protótipo gerado ${selectedGenerated.source === "llm" ? "com LLM" : "localmente"} em ${escapeHtml(selectedGenerated.createdAt.slice(0, 16).replace("T", " "))}. ${escapeHtml(selectedGenerated.prompt)}`
+        : escapeHtml(selected?.note ?? "")
+    }</p>
+    ${
+      selectedGenerated
+        ? `<button class="btn ghost" type="button" id="delete-generated-proto">Remover este protótipo</button>`
+        : ""
+    }
+    <section class="settings-section">
+      <h3>Gerar protótipo a partir do briefing</h3>
+      <p>O Fred usa o texto e as imagens dos anexos de prototipação. Sem LLM disponível, gera um protótipo local navegável.</p>
+      <textarea id="proto-prompt" class="proto-prompt" rows="3" placeholder="Descreva o produto, o fluxo ou a decisão que o protótipo deve apoiar..."></textarea>
+      <div class="hint">
+        ${
+          picked.length
+            ? `${picked.length} anexo(s) marcado(s) serão usados.`
+            : protoAttachments.length
+              ? `${protoAttachments.length} anexo(s) desta fase serão usados.`
+              : "Nenhum anexo nesta fase; o objetivo escrito é suficiente."
+        }
+      </div>
+      <button class="btn accent" type="button" id="generate-prototype">Gerar protótipo</button>
+      <div id="proto-gen-status" class="test-result"></div>
+    </section>
     <section class="settings-section">
       <h3>Anexos da prototipação</h3>
       <p>Documentos, imagens e vídeos enviados nesta fase alimentam a leitura do agente e ficam disponíveis para comparação.</p>
       <div class="proto-attachments">
         ${
-          (state.attachments ?? [])
-            .filter((item) => item.phase === "prototype")
-            .slice(0, 6)
+          protoAttachments
+            .slice(0, 8)
             .map(
               (item) => `
                 <button class="chip" type="button" data-proto-attachment="${item.id}" title="${escapeHtml(item.name)}">
@@ -1327,9 +1373,17 @@ function renderPrototypeCanvas() {
       <button class="btn ghost" type="button" id="proto-briefing">Abrir anexos de prototipação</button>
     </section>
   `;
+
   $$("[data-proto]", canvasBody).forEach((button) => {
     button.addEventListener("click", () => {
       state.protoId = button.getAttribute("data-proto");
+      state.generatedProtoId = null;
+      renderPrototypeCanvas();
+    });
+  });
+  $$("[data-generated-proto]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      state.generatedProtoId = Number(button.getAttribute("data-generated-proto"));
       renderPrototypeCanvas();
     });
   });
@@ -1339,27 +1393,56 @@ function renderPrototypeCanvas() {
       if (state.selectedAttachments.has(id)) state.selectedAttachments.delete(id);
       else state.selectedAttachments.add(id);
       renderAttachmentChips();
-      toast(state.selectedAttachments.has(id) ? "Anexo marcado para o próximo comando." : "Anexo desmarcado.");
+      renderPrototypeCanvas();
     });
   });
   $("#proto-briefing")?.addEventListener("click", () => {
     state.uploadPhase = "prototype";
     openCanvas("attachments");
   });
-}
-
-function providerOptions(capability) {
-  const catalog = state.data?.providers?.catalog?.[capability] ?? [];
-  const active = state.data?.providers?.active?.[capability];
-  return catalog
-    .map(
-      (provider) => `
-        <option value="${escapeHtml(provider.id)}" ${provider.id === active ? "selected" : ""} ${provider.available ? "" : "disabled"}>
-          ${escapeHtml(provider.label)}${provider.available ? "" : " (não configurado)"}
-        </option>
-      `,
-    )
-    .join("");
+  $("#generate-prototype")?.addEventListener("click", async () => {
+    const prompt = $("#proto-prompt")?.value.trim() ?? "";
+    const ids = picked.length ? picked : protoAttachments.slice(0, 8).map((item) => item.id);
+    if (!prompt && ids.length === 0) {
+      toast("Descreva o protótipo ou envie um anexo de prototipação.");
+      return;
+    }
+    const button = $("#generate-prototype");
+    const status = $("#proto-gen-status");
+    button.disabled = true;
+    button.textContent = "Gerando...";
+    status.textContent = "Montando o protótipo com o briefing.";
+    try {
+      const result = await api("/api/prototypes/generate", {
+        method: "POST",
+        body: JSON.stringify({ prompt, attachmentIds: ids }),
+      });
+      state.data.generatedPrototypes = [
+        result.prototype,
+        ...(state.data.generatedPrototypes ?? []).filter((item) => item.id !== result.prototype.id),
+      ];
+      state.generatedProtoId = result.prototype.id;
+      toast(result.note || "Protótipo gerado.");
+      renderPrototypeCanvas();
+    } catch (error) {
+      status.textContent = `Falha: ${error.message}`;
+      status.className = "test-result fail";
+      button.disabled = false;
+      button.textContent = "Gerar protótipo";
+    }
+  });
+  $("#delete-generated-proto")?.addEventListener("click", async () => {
+    if (!selectedGenerated) return;
+    try {
+      await api(`/api/prototypes/${selectedGenerated.id}`, { method: "DELETE" });
+      state.data.generatedPrototypes = generated.filter((item) => item.id !== selectedGenerated.id);
+      state.generatedProtoId = null;
+      renderPrototypeCanvas();
+      toast("Protótipo removido.");
+    } catch (error) {
+      toast(`Falha ao remover: ${error.message}`);
+    }
+  });
 }
 
 function formatBytes(value) {
