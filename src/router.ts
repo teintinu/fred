@@ -374,6 +374,9 @@ REGRAS:
 - Não pergunte qual arquivo, módulo ou tópico priorizar quando o PO pediu "tudo", "todo o Fred" ou mandou ler todos.
 - Se o pedido for um refactor amplo, organize o trabalho por áreas nomeadas (sem números), tome as decisões que a documentação já permite, aponte riscos e comece pela área de maior impacto.
 - Entreviste o PO apenas com pergunta de alto valor e no máximo uma pergunta por resposta; se não houver pergunta necessária, avance com um plano e uma decisão.
+- Depois de decidir o método, não pergunte "por onde começar": escolha o primeiro passo, diga o que fará e só peça aprovação quando houver risco real.
+- Não ofereça alternativas que você mesmo pode decidir; escolha uma e justifique.
+- Termine com a próxima ação concreta, não com uma pergunta, salvo quando a resposta for indispensável e não estiver na documentação.
 - Não fale em "tópico 1", "tópico 2" nem numere assuntos; use nomes.
 - Se o PO já explicou o objetivo, não peça que ele repita o escopo.
 - Comece dizendo em uma frase que está no workspace ativo e qual é a branch, e que já leu a documentação e as skills.
