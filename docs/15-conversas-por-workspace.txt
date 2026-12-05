@@ -10,14 +10,18 @@ resolver conversas.
 
 2. LISTA
 
-2.1 A barra lateral mostra a seção Conversas do workspace ativo.
+2.1 A barra lateral mostra a seção Conversas do workspace ativo. Toda conversa
+nova nasce como brainstorm; a primeira mensagem operacional muda o tipo para
+trabalho.
 
-2.2 Cada item mostra o título e um ponto de status:
+2.2 Cada item mostra o título e um ponto de status. A aba Conversa tem um ícone
+com popover de tipo, andamento, GitHub, OpenHands, ticket e PR:
 
 a) cinza: ociosa;
 b) verde pulsando: trabalhando;
-c) ticket: a conversa virou tarefa no kanban;
-d) PR: a conversa virou pull request.
+c) brainstorm ocioso: interrogação amarela, aguardando a resposta do PO;
+d) ticket: a conversa virou tarefa no kanban;
+e) PR: a conversa virou pull request.
 
 2.3 O título é criado automaticamente a partir da primeira mensagem do PO.
 

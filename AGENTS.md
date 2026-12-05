@@ -203,15 +203,16 @@ d) O Fred cria conversas no OpenHands por POST /api/openhands/conversation,
 f) Sem serviço encontrado, o runtime local permanece e o Fred informa que o
    OpenHands não está configurado.
 
-3.16 Anotação rápida e brainstorm.
+3.16 Brainstorm como conversa.
 
-a) O comando "anotar ... no workspace nome" cria ou continua um brainstorm
-   persistente daquele workspace. Brainstorm é sempre filtrado pelo workspace
-   ativo.
-b) O brainstorm fica ativo até o PO concluir; a sessão e as notas ficam no
-   SQLite e podem ser retomadas depois.
-c) O canvas Brainstorm lista sessões, notas e ações Novo, Anotar e Concluir.
-d) Sem workspace explícito, a anotação usa o workspace ativo.
+a) Toda conversa nova nasce como brainstorm. A primeira mensagem define o tipo:
+   brainstorm ou trabalho.
+b) Comando operacional no início da primeira mensagem, como mostrar o diff,
+   abrir o kanban, revisar um PR ou enviar ao OpenHands, muda o tipo para
+   trabalho.
+c) O botão Brainstorm da barra lateral foi removido.
+d) O ícone ao lado da aba Conversa e o popover mostram o estado: brainstorm
+   aguardando resposta, trabalhando, ticket, PR ou ociosa.
 
 3.17 Conversa entre voz e texto.
 
@@ -309,7 +310,9 @@ c) /api/laya/proxy aceita apenas /health e /v1/systemone.
 
 a) Cada workspace tem suas conversas; a barra lateral mostra a lista do
    workspace ativo.
-b) O título da conversa é criado a partir da primeira mensagem do PO.
+b) O título da conversa é criado a partir da primeira mensagem do PO. Toda
+   conversa nova começa como brainstorm; a primeira mensagem operacional vira
+   trabalho.
 c) O status working aparece como ponto verde pulsando e é compartilhado por
    SSE; ao terminar volta para idle.
 d) Não existe botão Resolver. A conversa vira ticket ao criar tarefa e vira PR
@@ -325,7 +328,8 @@ a) status idle, working, ticket e PR; resolvida é removida.
 b) Criar tarefa com conversationId marca ticket; URL de PR ou review marca PR.
 c) Tarefa concluída, PR mergeado, pendências concluídas ou pedido explícito do
    PO removem a conversa automaticamente.
-d) A lista mostra ticket e PR; o cabeçalho mostra o estágio atual.
+d) A lista mostra ticket e PR; o cabeçalho mostra o estágio atual e o ícone
+   abre o popover com tipo, andamento, GitHub e OpenHands.
 
 3.29 Papéis dos agentes.
 

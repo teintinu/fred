@@ -139,7 +139,103 @@ spec:
     - host: openhands.teintinu.com
       http:
         paths:
+          - path: /canvas
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
           - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openhands-backend
+  namespace: openhands
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: openhands-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - openhands.teintinu.com
+      secretName: openhands-teintinu-tls
+  rules:
+    - host: openhands.teintinu.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /sockets
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /server_info
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /alive
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /health
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /ready
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /docs
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /redoc
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /openapi.json
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /vscode
             pathType: Prefix
             backend:
               service:

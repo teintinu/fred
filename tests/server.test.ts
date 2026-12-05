@@ -256,11 +256,12 @@ describe("servidor HTTP", () => {
     });
     expect(response.status).toBe(201);
     const payload = (await response.json()) as {
-      conversation: { id: number; title: string; agentRole: string };
+      conversation: { id: number; title: string; agentRole: string; kind: string };
       messages: Array<{ role: string; agentRole: string; mode: string; content: string }>;
       consolidation: { final: string } | null;
     };
     expect(payload.conversation.title).toContain("quero isso");
+    expect(payload.conversation.kind).toBe("brainstorm");
     expect(payload.conversation.agentRole).toBe("pm");
     expect(payload.messages.find((message) => message.role === "assistant")?.agentRole).toBe("pm");
     expect(payload.consolidation?.final).toBe("quero aquilo");
@@ -268,6 +269,30 @@ describe("servidor HTTP", () => {
       true,
     );
     expect(payload.messages.some((message) => message.role === "decision")).toBe(true);
+  });
+
+  test("primeira mensagem operacional define conversa de trabalho", async () => {
+    const created = await fetch(`${base}/api/conversations`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    const conversation = ((await created.json()) as { conversation: { id: number } }).conversation;
+    const response = await fetch(`${base}/api/conversation`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        conversationId: conversation.id,
+        user: "mostre o diff",
+        assistant: "Mostrando.",
+        mode: "text",
+      }),
+    });
+    const payload = (await response.json()) as { conversation: { kind: string } };
+    expect(payload.conversation.kind).toBe("task");
+    await fetch(`${base}/api/conversations/${conversation.id}/resolve`, {
+      method: "POST",
+      headers: { cookie },
+    });
   });
 
   test("catálogo de papéis identifica PM, DBA e especialistas", async () => {

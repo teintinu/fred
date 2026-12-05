@@ -66,7 +66,6 @@
           <ul id="conversation-list" class="conversation-list"></ul>
           <div class="sidebar-foot">
             <button id="open-workspaces" class="btn ghost wide" type="button">Workspaces</button>
-            <button id="open-brainstorm" class="btn ghost wide" type="button">Brainstorm</button>
             <button id="open-pending" class="btn ghost wide" type="button">Pendências</button>
             <button id="open-kanban" class="btn ghost wide" type="button">Abrir Kanban</button>
           </div>
@@ -81,8 +80,12 @@
             </div>
             <div class="tabs" role="tablist">
               <button class="tab active" data-pane="chat" type="button" role="tab">Conversa</button>
+              <button id="conversation-info" class="conversation-info" type="button" aria-label="Informações e status da conversa" aria-expanded="false">
+                <span id="conversation-status-icon" class="conversation-status-icon">○</span>
+              </button>
               <button class="tab" data-pane="openhands" type="button" role="tab">OpenHands</button>
             </div>
+            <div id="conversation-popover" class="conversation-popover hidden" role="dialog" aria-label="Informações da conversa"></div>
           </div>
           <div id="pane-chat" class="pane">
             <div id="messages" class="messages" aria-live="polite"></div>
@@ -91,7 +94,7 @@
               <button id="attach-button" class="btn icon ghost" type="button" aria-label="Anexar documento, imagem ou vídeo">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.5 12.5 21a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l8-8"/></svg>
               </button>
-              <textarea id="prompt" rows="1" placeholder="Peça algo ao Fred: mostre o diff, abra o kanban, priorize uma feature..." aria-label="Mensagem"></textarea>
+              <textarea id="prompt" rows="1" placeholder="Comece um brainstorm ou peça algo ao Fred..." aria-label="Mensagem"></textarea>
               <button class="btn" type="submit">Enviar</button>
             </form>
           </div>

@@ -2,10 +2,15 @@ FRED — ANOTAÇÃO RÁPIDA E BRAINSTORM
 
 1. OBJETIVO
 
-1.1 Registrar uma ideia em segundos por voz, sem abrir formulário, e manter a
-sessão de brainstorm disponível para continuar no modo texto ou em outro dia.
+1.1 Toda conversa nova nasce como brainstorm. O PO fala ou escreve livremente e
+a conversa vira o registro da ideação.
 
-1.2 A anotação pertence a um workspace. Sem workspace explícito, usa o ativo.
+1.2 A conversa pertence a um workspace. Sem workspace explícito, usa o ativo.
+
+1.3 A primeira mensagem define o tipo: brainstorm ou trabalho. Se ela começar
+com um comando operacional, como mostrar o diff, abrir o kanban, revisar um PR ou
+enviar ao OpenHands, a conversa vira trabalho; caso contrário, continua
+brainstorm.
 
 2. COMANDOS DE VOZ
 
@@ -23,9 +28,8 @@ c) "anotar revisar a tela de aprovação no workspace Fred".
 
 "iniciar brainstorm no workspace Fred: ideias para o onboarding".
 
-2.4 Abrir o canvas:
-
-"abrir brainstorm".
+2.4 O botão Brainstorm foi removido da barra lateral. A conversa atual já é o
+brainstorm.
 
 3. PERSISTÊNCIA
 
@@ -39,15 +43,17 @@ guardam conteúdo e horário.
 
 3.4 Depois de concluída, uma nova anotação cria outra sessão.
 
-4. CANVAS BRAINSTORM
+4. STATUS DA CONVERSA
 
-4.1 O botão Brainstorm fica no rodapé da barra lateral do modo texto.
+4.1 O ícone ao lado da aba Conversa mostra o estado atual.
 
-4.2 O canvas lista as sessões do workspace ativo, mostra as notas em ordem,
-permite anotar, criar uma sessão nova e concluir. Brainstorm é por workspace; o
-quadro não mistura sessões de projetos diferentes.
+4.2 No brainstorm ocioso, o ícone fica amarelo com interrogação e o tooltip diz
+que a conversa está aguardando a resposta do PO.
 
-4.3 O estado vazio explica o comando de voz para começar.
+4.3 O popover da conversa mostra tipo, papel, workspace, GitHub, OpenHands,
+ticket e PR.
+
+4.4 Enquanto o Fred trabalha, o ícone fica verde e pulsando.
 
 5. CONTINUIDADE ENTRE MODOS
 

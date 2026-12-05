@@ -27,6 +27,7 @@ import { OpenHandsService, OpenHandsError } from "./openhands";
 import { consolidateUtterance } from "./conversation";
 import { configSummary, guideFor, keyForProvider, parseConfigIntent } from "./config-assistant";
 import { AGENT_ROLES, detectAgentRole } from "./roles";
+import { detectConversationKind } from "./conversation-kind";
 import { listMetrics, loadDiff } from "./workspace";
 import {
   buildCatalog,
@@ -1808,6 +1809,8 @@ export function createApp(ctx: AppContext) {
             typeof body.agentRole === "string" && AGENT_ROLES.some((role) => role.id === body.agentRole)
               ? body.agentRole
               : undefined,
+          kind:
+            body.kind === "brainstorm" || body.kind === "task" ? body.kind : undefined,
         },
       );
       if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
@@ -1927,7 +1930,8 @@ export function createApp(ctx: AppContext) {
         const title = user.replace(/\s+/g, " ").trim().slice(0, 62);
         ctx.store.updateConversation(conversation.id, { title });
       }
-      conversation = ctx.store.updateConversation(conversation.id, { agentRole })!;
+      const kind = before === 0 ? detectConversationKind(user) : conversation.kind;
+      conversation = ctx.store.updateConversation(conversation.id, { agentRole, kind })!;
       const normalizedUser = user.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
       if (/(conversa|assunto|tudo)\s+(resolvid|concluid|finalizad)|pode encerrar (a )?conversa/.test(normalizedUser)) {
         ctx.store.deleteConversation(conversation.id);

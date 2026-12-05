@@ -121,6 +121,7 @@ export interface ConversationRecord {
   workspaceId: number;
   title: string;
   status: "idle" | "working" | "ticket" | "pr" | "resolved";
+  kind: "brainstorm" | "task";
   agentRole: string;
   ticketId: number;
   ticketTitle: string;
@@ -316,6 +317,7 @@ export class Store {
         workspace_id INTEGER NOT NULL,
         title TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'idle',
+        kind TEXT NOT NULL DEFAULT 'brainstorm',
         agent_role TEXT NOT NULL DEFAULT 'pm',
         ticket_id INTEGER NOT NULL DEFAULT 0,
         ticket_title TEXT NOT NULL DEFAULT '',
@@ -398,6 +400,9 @@ export class Store {
       .map((column) => column.name);
     if (!conversationColumns.includes("agent_role")) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN agent_role TEXT NOT NULL DEFAULT 'pm';");
+    }
+    if (!conversationColumns.includes("kind")) {
+      this.db.exec("ALTER TABLE conversations ADD COLUMN kind TEXT NOT NULL DEFAULT 'brainstorm';");
     }
     if (!conversationColumns.includes("ticket_id")) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN ticket_id INTEGER NOT NULL DEFAULT 0;");
@@ -901,7 +906,7 @@ export class Store {
     return (
       this.db
         .query<ConversationRecord, [number]>(
-          `SELECT id, workspace_id AS workspaceId, title, status, agent_role AS agentRole,
+          `SELECT id, workspace_id AS workspaceId, title, status, kind, agent_role AS agentRole,
                   ticket_id AS ticketId, ticket_title AS ticketTitle, pr_url AS prUrl,
                   created_at AS createdAt, updated_at AS updatedAt
            FROM conversations WHERE id = ?`,
@@ -913,7 +918,7 @@ export class Store {
   listConversations(workspaceId: number): ConversationRecord[] {
     return this.db
       .query<ConversationRecord, [number]>(
-        `SELECT id, workspace_id AS workspaceId, title, status, agent_role AS agentRole,
+        `SELECT id, workspace_id AS workspaceId, title, status, kind, agent_role AS agentRole,
                 ticket_id AS ticketId, ticket_title AS ticketTitle, pr_url AS prUrl,
                 created_at AS createdAt, updated_at AS updatedAt
          FROM conversations WHERE workspace_id = ? AND status != 'resolved'
@@ -926,7 +931,7 @@ export class Store {
     return (
       this.db
         .query<ConversationRecord, [number]>(
-          `SELECT id, workspace_id AS workspaceId, title, status, agent_role AS agentRole,
+          `SELECT id, workspace_id AS workspaceId, title, status, kind, agent_role AS agentRole,
                   ticket_id AS ticketId, ticket_title AS ticketTitle, pr_url AS prUrl,
                   created_at AS createdAt, updated_at AS updatedAt
            FROM conversations WHERE workspace_id = ? AND status != 'resolved'
@@ -941,6 +946,7 @@ export class Store {
     input: {
       title?: string;
       status?: "idle" | "working" | "ticket" | "pr" | "resolved";
+      kind?: "brainstorm" | "task";
       agentRole?: string;
       ticketId?: number;
       ticketTitle?: string;
@@ -951,12 +957,13 @@ export class Store {
     if (!conversation) return null;
     this.db
       .query(
-        `UPDATE conversations SET title = ?, status = ?, agent_role = ?, ticket_id = ?,
+        `UPDATE conversations SET title = ?, status = ?, kind = ?, agent_role = ?, ticket_id = ?,
                 ticket_title = ?, pr_url = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         input.title ?? conversation.title,
         input.status ?? conversation.status,
+        input.kind ?? conversation.kind,
         input.agentRole ?? conversation.agentRole,
         input.ticketId ?? conversation.ticketId,
         input.ticketTitle ?? conversation.ticketTitle,

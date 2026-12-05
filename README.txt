@@ -119,7 +119,11 @@ ou o PO pede para encerrar.
 
 2.26 O OpenHands usa o workspace /projects registrado automaticamente pelo Fred.
 O iframe é protegido pelo forwardAuth do Traefik, que valida a sessão do PO antes
-de o static server injetar a chave de sessão. Tarefa
+de o static server injetar a chave de sessão.
+
+2.27 Toda conversa nova é um brainstorm, a menos que a primeira mensagem comece
+com um comando operacional. O botão Brainstorm foi removido. O ícone da aba
+Conversa abre o popover de status, GitHub, OpenHands, ticket e PR. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

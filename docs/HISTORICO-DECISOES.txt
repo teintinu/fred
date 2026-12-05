@@ -602,3 +602,19 @@ O cookie de sessão passou a usar Domain=.teintinu.com em produção e
 
 41.3 O static server injeta a chave de sessão no HTML apenas em requisição
 autenticada; sem cookie, o OpenHands responde 401.
+
+
+42. 2026-12-05 17:05, BRAINSTORM É A CONVERSA
+
+42.1 O botão Brainstorm foi removido.
+
+42.2 Toda conversa nova começa como brainstorm. A primeira mensagem só vira
+trabalho se começar com um comando operacional.
+
+42.3 A aba Conversa ganhou um ícone de estado e um popover com andamento,
+tipo, papel, GitHub, OpenHands, ticket e PR. Brainstorm ocioso aparece como
+aguardando a resposta do PO.
+
+42.4 O OpenHands passou a registrar /projects automaticamente, usar forwardAuth
+do Fred e injetar a chave só em requisição autenticada. A chave de sessão foi
+rotacionada.

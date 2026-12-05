@@ -433,10 +433,11 @@ class OpenHandsRuntime implements RuntimeProvider {
   async status(): Promise<RuntimeStatus> {
     if (!this.baseUrl) return { ok: false, detail: "FRED_OPENHANDS_URL não configurada." };
     try {
-      const response = await fetch(this.baseUrl, {
+      const healthUrl = `${new URL(this.baseUrl).origin}/alive`;
+      const response = await fetch(healthUrl, {
         method: "GET",
         signal: AbortSignal.timeout(5_000),
-        headers: { accept: "text/html,application/json" },
+        headers: { accept: "application/json" },
       });
       return {
         ok: response.ok,

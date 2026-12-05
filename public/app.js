@@ -76,6 +76,8 @@ const state = {
   currentConversationId: null,
   roles: [],
   rolesById: {},
+  conversationPopoverOpen: false,
+  openhandsStatus: null,
   workspaces: [],
   activeWorkspace: null,
   topics: [],
@@ -1029,6 +1031,7 @@ async function handleCommandInternal(text) {
   const clean = String(text ?? "").trim();
   if (!clean) return;
   const mode = state.mode;
+  await setInitialConversationKind(clean);
   if (await handleWorkflowCommand(clean)) return;
   closeCanvasIf("help");
   const agentRole = detectRoleForText(clean, currentConversationRole());
@@ -3513,9 +3516,19 @@ function setupEventListeners() {
 
   $("#open-kanban").addEventListener("click", () => openCanvas("kanban", { level: "features" }));
   $("#open-workspaces").addEventListener("click", () => openCanvas("workspaces"));
-  $("#open-brainstorm").addEventListener("click", () => openCanvas("brainstorm"));
   $("#open-pending").addEventListener("click", () => openPendingCanvas());
   $("#new-conversation")?.addEventListener("click", newConversation);
+  $("#conversation-info")?.addEventListener("click", async (event) => {
+    event.stopPropagation();
+    await toggleConversationPopover();
+  });
+  $("#conversation-popover")?.addEventListener("click", (event) => event.stopPropagation());
+  document.addEventListener("click", (event) => {
+    if (!state.conversationPopoverOpen) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest("#conversation-popover, #conversation-info")) return;
+    toggleConversationPopover(false);
+  });
   $("#refresh-state").addEventListener("click", async () => {
     await refreshState();
     toast("Estado atualizado.");
@@ -3765,6 +3778,137 @@ async function refreshConversationList() {
   }
 }
 
+function detectConversationKindClient(text) {
+  const lower = String(text ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+  if (!lower) return "brainstorm";
+  if (/^(brainstorm|vamos pensar|ideia|ideias)\b/.test(lower)) return "brainstorm";
+  if (
+    /^(mostre|mostrar|abrir|abra|fechar|feche|instalar|configurar|ajustes|configuracao|usar workspace|ativar workspace|escolher workspace|trocar workspace|qual workspace|mande|envie|delegue|passe|implemente|resolver pendencias|revisar|revise|fazer merge|merge|publicar|deploy|criar tarefa|crie tarefa|adicionar tarefa|priorizar|status|pare|parar|abra o kanban|kanban|diff|grafico|prototipo|prototipos)\b/.test(lower)
+  ) {
+    return "task";
+  }
+  return "brainstorm";
+}
+
+async function setInitialConversationKind(text) {
+  if (!state.currentConversationId) return;
+  const conversation = state.conversations.find((item) => item.id === state.currentConversationId);
+  if (!conversation) return;
+  if (state.messages.some((message) => message.role === "user")) return;
+  const kind = detectConversationKindClient(text);
+  if ((conversation.kind || "brainstorm") === kind) return;
+  try {
+    const payload = await api(`/api/conversations/${conversation.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ kind }),
+    });
+    state.conversations = state.conversations.map((item) =>
+      item.id === payload.conversation.id ? payload.conversation : item,
+    );
+    renderConversationList();
+  } catch {
+    // a primeira mensagem ainda define o tipo no servidor
+  }
+}
+
+function conversationStatusMeta(conversation) {
+  if (!conversation) return { id: "empty", icon: "·", label: "Nenhuma conversa" };
+  if (conversation.status === "working") return { id: "working", icon: "●", label: "Trabalhando agora" };
+  if (conversation.status === "ticket") {
+    return {
+      id: "ticket",
+      icon: "◇",
+      label: `Ticket${conversation.ticketId ? ` #${conversation.ticketId}` : ""} criado`,
+    };
+  }
+  if (conversation.status === "pr") return { id: "pr", icon: "↗", label: "Pull request em andamento" };
+  if ((conversation.kind || "brainstorm") === "brainstorm") {
+    return { id: "waiting", icon: "?", label: "Brainstorm aguardando sua resposta" };
+  }
+  return { id: "idle", icon: "○", label: "Ociosa" };
+}
+
+function updateConversationInfo(conversation) {
+  const button = $("#conversation-info");
+  const icon = $("#conversation-status-icon");
+  if (!button || !icon) return;
+  const meta = conversationStatusMeta(conversation);
+  button.className = `conversation-info status-${meta.id}`;
+  button.title = meta.label;
+  button.setAttribute("aria-label", `${meta.label}. Abrir informações da conversa.`);
+  icon.textContent = meta.icon;
+}
+
+function renderConversationPopover(conversation) {
+  const popover = $("#conversation-popover");
+  if (!popover) return;
+  if (!state.conversationPopoverOpen || !conversation) {
+    popover.classList.add("hidden");
+    return;
+  }
+  const meta = conversationStatusMeta(conversation);
+  const role = roleInfo(conversation.agentRole || "pm");
+  const auth = state.data?.auth;
+  const github = auth?.githubLogin
+    ? `@${auth.githubLogin} · ${(auth.githubScopes ?? []).length} escopos`
+    : state.data?.providers?.active?.scm === "github"
+      ? "GitHub configurado"
+      : "GitHub não conectado";
+  const openhands = state.openhandsStatus
+    ? state.openhandsStatus.ok
+      ? `Conectado · ${state.openhandsStatus.detail ?? ""}`
+      : `Indisponível · ${state.openhandsStatus.detail ?? "sem resposta"}`
+    : "Consultando...";
+  const workspace = state.activeWorkspace?.name ?? "sem workspace";
+  const kind = (conversation.kind || "brainstorm") === "brainstorm" ? "Brainstorm" : "Trabalho";
+  popover.innerHTML = `
+    <header class="conversation-popover-head">
+      <div><strong>${escapeHtml(kind)}</strong><small>${escapeHtml(conversation.title)}</small></div>
+      <button id="conversation-popover-close" class="btn icon ghost" type="button" aria-label="Fechar">×</button>
+    </header>
+    <div class="conversation-popover-status status-${meta.id}">
+      <span class="conversation-popover-icon">${escapeHtml(meta.icon)}</span>
+      <strong>${escapeHtml(meta.label)}</strong>
+    </div>
+    <dl class="conversation-popover-list">
+      <div><dt>Papel</dt><dd>${escapeHtml(role.prefix)} · ${escapeHtml(role.name)}</dd></div>
+      <div><dt>Workspace</dt><dd>${escapeHtml(workspace)}</dd></div>
+      <div><dt>GitHub</dt><dd>${escapeHtml(github)}</dd></div>
+      <div><dt>OpenHands</dt><dd>${escapeHtml(openhands)}</dd></div>
+      ${conversation.ticketId ? `<div><dt>Ticket</dt><dd>#${conversation.ticketId} · ${escapeHtml(conversation.ticketTitle || "")}</dd></div>` : ""}
+      ${conversation.prUrl ? `<div><dt>PR</dt><dd><a href="${escapeHtml(conversation.prUrl)}" target="_blank" rel="noreferrer noopener">${escapeHtml(conversation.prUrl)}</a></dd></div>` : ""}
+    </dl>
+    <p class="hint">${kind === "Brainstorm" ? "A conversa começa como brainstorm; comandos operacionais na primeira mensagem mudam o tipo." : "Conversa de trabalho iniciada por um comando operacional."}</p>
+  `;
+  popover.classList.remove("hidden");
+  $("#conversation-popover-close")?.addEventListener("click", () => toggleConversationPopover(false));
+}
+
+async function loadOpenHandsStatus() {
+  try {
+    state.openhandsStatus = await api("/api/openhands/status");
+  } catch (error) {
+    state.openhandsStatus = { ok: false, detail: error.message };
+  }
+  if (state.conversationPopoverOpen) {
+    const current = state.conversations.find((item) => item.id === state.currentConversationId);
+    renderConversationPopover(current);
+  }
+}
+
+async function toggleConversationPopover(force) {
+  state.conversationPopoverOpen = typeof force === "boolean" ? force : !state.conversationPopoverOpen;
+  const button = $("#conversation-info");
+  button?.setAttribute("aria-expanded", state.conversationPopoverOpen ? "true" : "false");
+  const current = state.conversations.find((item) => item.id === state.currentConversationId);
+  renderConversationPopover(current);
+  if (state.conversationPopoverOpen && !state.openhandsStatus) void loadOpenHandsStatus();
+}
+
 function renderConversationList() {
   const list = $("#conversation-list");
   if (!list) return;
@@ -3800,6 +3944,8 @@ function renderConversationList() {
     stage.textContent = label;
     stage.className = `thread-stage ${current?.status === "pr" || current?.status === "ticket" ? `visible ${current.status}` : "hidden"}`;
   }
+  updateConversationInfo(current);
+  renderConversationPopover(current);
   $$("[data-conversation]", list).forEach((item) => {
     const open = () => selectConversation(Number(item.getAttribute("data-conversation")));
     item.addEventListener("click", open);
