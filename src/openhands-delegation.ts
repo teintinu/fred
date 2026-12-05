@@ -16,7 +16,7 @@ export function shouldDelegateToOpenHands(input: {
   if (input.kind === "task" && /\b(implement|corrig|ajust|refator|refactor|conserte|crie|faca|faça|execute|resolva|adicione|remova|divida|extraia|teste|revise|mude|altera|reorganiz)\b/.test(lower)) {
     return true;
   }
-  return /\b(refator|refactor|implement|corrig|conserte|ajuste|resolva|execute|crie|faca|faça|adicione|remova|divida|extraia|reorganiz|arrume)\b/.test(lower);
+  return /\b(refator|refactor|implement|corrig|conserte|ajuste|resolva|execute|crie|faca|faça|adicione|remova|divida|extraia|reorganiz|arrume|analis|diagnostic|audit)\b/.test(lower);
 }
 
 

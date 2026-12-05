@@ -2697,7 +2697,7 @@ export function createApp(ctx: AppContext) {
         })
       ) {
         const workspacePath = ctx.workspaces.activeRoot();
-        const broad = /\b(refator|refactor|todo o fred|arquitetura|frontend|backend|divid|areas|módulos|modulos|implemente|prototip|documenta|spec|especifica)/.test(
+        const broad = /\b(refator|refactor|todo o fred|arquitetura|frontend|backend|divid|areas|módulos|modulos|implemente|prototip|documenta|spec|especifica|analis|diagnostic|duas frentes|frentes independentes|paralel)/.test(
           text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
         );
         const planned = await planAgentJobs({
