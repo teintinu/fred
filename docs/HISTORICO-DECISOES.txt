@@ -280,3 +280,11 @@ sticky, para não cobrir campos no meio da leitura.
 21.2 O aviso do PWA foi reposicionado para não cobrir o cabeçalho do canvas.
 
 21.3 Versão publicada: v0.4.0-alpha.7. Health e readiness em 200.
+
+
+22. 2026-12-05 07:38, ALFA 8 E QUEBRA DE LINHA NO CONFIGURADOR
+
+22.1 A linha de botões do diagnóstico passou a quebrar, para o botão de salvar
+não encostar na borda do canvas em telas estreitas.
+
+22.2 Versão publicada: v0.4.0-alpha.8. Health e readiness em 200.
