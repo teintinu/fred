@@ -132,7 +132,8 @@ merge e sem deploy.
 
 ./scripts/dns-upsert.sh
 
-7.2 Imagem de runtime com git, apenas quando ainda não estiver no nó:
+7.2 Imagem de runtime com git para linux/amd64, apenas quando ainda não estiver
+no nó:
 
 ./scripts/build-runtime-image.sh
 

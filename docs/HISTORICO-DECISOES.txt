@@ -366,3 +366,27 @@ notificação; o alpha.13 expõe a seção de LLMs no configurador.
 
 26.6 O deploy alpha.10 falhou por arquitetura arm64 em nó amd64. A correção foi
 reconstruir a imagem para linux/amd64.
+
+27. 2026-12-05 08:35, AUDITORIA DE ESPECIFICAÇÕES E ALFA 14
+
+27.1 O assistente de LLMs passou a pesquisar o catálogo público do OpenRouter
+(https://openrouter.ai/api/v1/models), com timeout de oito segundos, cache de
+cinco minutos e fallback para a tabela local. Os preços do catálogo não incluem
+desconto off-peak; a interface declara a fonte e a hora da consulta.
+
+27.2 O kanban ganhou criação manual de tarefa e remoção, além de Concluir e
+Bloquear. Tarefa manual é dado real do PO, não seed, e pode ser removida.
+
+27.3 Textos residuais de protótipo A, B e C foram removidos da ajuda do roteador
+e do fallback local.
+
+27.4 O script da imagem de runtime foi fixado em linux/amd64, porque os nós são
+amd64 e um build arm64 em máquina Apple falha com exec format error.
+
+27.5 A produção alpha.14 foi verificada com preços ao vivo do OpenRouter, SSE de
+tarefa bloqueada, criação e remoção de tarefa sem resíduo, workspace Fred
+sincronizado e diff Git.
+
+27.6 Permanecem declarados: notificação com o PWA totalmente fechado exige Web
+Push/VAPID; OpenHands é externo; ingestão GitHub e sync teintinu-net continuam
+backlog.
