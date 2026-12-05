@@ -64,14 +64,25 @@ function normalize(text: string): string {
     .toLowerCase();
 }
 
-export function configSummary(config: AppConfig): string {
+export function configSummary(config: AppConfig, activeProvider = "deepseek"): string {
   const voice = config.voiceMode === "live" ? "voz ao vivo" : "voz em cascata";
+  const labels: Record<string, string> = {
+    deepseek: "DeepSeek",
+    openai: "OpenAI",
+    gemini: "Gemini",
+    grok: "Grok",
+  };
+  const llm = config.llm[activeProvider as keyof AppConfig["llm"]];
   return [
     `Modo: ${voice}.`,
     `Ouvir: ${config.sttProvider}; falar: ${config.ttsProvider}.`,
-    `LLM principal: ${config.llm.deepseek.apiKey ? "DeepSeek" : "sem chave DeepSeek"}; modelos ${config.llm.deepseek.model}, ${config.llm.openai.model}, ${config.llm.gemini.model}, ${config.llm.grok.model}.`,
+    `LLM principal: ${labels[activeProvider] ?? activeProvider}${llm?.apiKey ? "" : " sem chave"}; modelos ${config.llm.deepseek.model}, ${config.llm.openai.model}, ${config.llm.gemini.model}, ${config.llm.grok.model}.`,
     `OpenHands: ${config.openhandsUrl ? "conectado" : "sem URL"}. Laya: ${config.laya.url ? "conectado" : "sem URL"}.`,
   ].join(" ");
+}
+
+export function keyForProvider(provider: string): string {
+  return PROVIDER_GUIDES[provider]?.key ?? "";
 }
 
 export function parseConfigIntent(text: string, config: AppConfig): ConfigIntent {

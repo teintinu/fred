@@ -25,7 +25,7 @@ import { handleCommand, normalize as normalizeCommand, type CommandResult } from
 import { LayaService } from "./laya";
 import { OpenHandsService, OpenHandsError } from "./openhands";
 import { consolidateUtterance } from "./conversation";
-import { configSummary, guideFor, parseConfigIntent } from "./config-assistant";
+import { configSummary, guideFor, keyForProvider, parseConfigIntent } from "./config-assistant";
 import { listMetrics, loadDiff } from "./workspace";
 import {
   buildCatalog,
@@ -1535,7 +1535,20 @@ export function createApp(ctx: AppContext) {
       if (!message) return json({ code: "EMPTY", error: "Mensagem vazia." }, 400, headers);
       const intent = parseConfigIntent(message, ctx.config);
       const view = ctx.settings.publicView();
-      const missing = intent.needs.filter((key) => !view.configured[key]);
+      const currentProvider = activeProviders(ctx).llm;
+      const projectedProvider = intent.provider || currentProvider;
+      const projectedStt = intent.changes.FRED_STT_PROVIDER ?? ctx.config.sttProvider;
+      const projectedTts = intent.changes.FRED_TTS_PROVIDER ?? ctx.config.ttsProvider;
+      const projectedNeeds: string[] = [];
+      const sttKey = keyForProvider(projectedStt);
+      const ttsKey = keyForProvider(projectedTts);
+      const llmKey = keyForProvider(projectedProvider);
+      if (projectedStt !== "browser" && sttKey) projectedNeeds.push(sttKey);
+      if (projectedTts !== "browser" && ttsKey) projectedNeeds.push(ttsKey);
+      if (llmKey) projectedNeeds.push(llmKey);
+      const missing = [...new Set([...intent.needs, ...projectedNeeds])].filter(
+        (key) => !view.configured[key],
+      );
       let applied: string[] = [];
       if (missing.length === 0 && Object.keys(intent.changes).length > 0) {
         try {
@@ -1570,7 +1583,7 @@ export function createApp(ctx: AppContext) {
             messages: [
               {
                 role: "user",
-                content: `Configuração atual: ${configSummary(ctx.config)}\nPedido: ${message}\nMudanças detectadas: ${JSON.stringify(intent.changes)}\nAplicadas: ${applied.join(", ") || "nenhuma"}\nChaves faltando: ${missing.join(", ") || "nenhuma"}\nPreços: ${priceNote || "não consultados"}`,
+                content: `Configuração atual: ${configSummary(ctx.config, projectedProvider)}\nPedido: ${message}\nMudanças detectadas: ${JSON.stringify(intent.changes)}\nAplicadas: ${applied.join(", ") || "nenhuma"}\nChaves faltando: ${missing.join(", ") || "nenhuma"}\nPreços: ${priceNote || "não consultados"}`,
               },
             ],
           });
@@ -1587,7 +1600,7 @@ export function createApp(ctx: AppContext) {
           changes: missing.length > 0 ? intent.changes : {},
           prices,
           priceNote,
-          summary: configSummary(ctx.config),
+          summary: configSummary(ctx.config, projectedProvider),
           dynamic: dynamicConfig(ctx),
         },
         200,

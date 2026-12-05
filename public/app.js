@@ -2917,6 +2917,17 @@ async function renderSettingsCanvas() {
   ]
     .map(([label, key]) => `<span class="stage-pill">${escapeHtml(label)}: ${view.configured[key] ? "ok" : "sem chave"}</span>`)
     .join(" ");
+  const providerKey = { deepseek: "DEEPSEEK_API_KEY", openai: "OPENAI_API_KEY", gemini: "GEMINI_API_KEY", grok: "XAI_API_KEY" };
+  const configWarnings = [];
+  if (view.values.FRED_STT_PROVIDER && view.values.FRED_STT_PROVIDER !== "browser" && !view.configured[providerKey[view.values.FRED_STT_PROVIDER]]) {
+    configWarnings.push(`Ouvir com ${view.values.FRED_STT_PROVIDER} exige chave; sem ela a voz pode falhar.`);
+  }
+  if (view.values.FRED_TTS_PROVIDER && view.values.FRED_TTS_PROVIDER !== "browser" && !view.configured[providerKey[view.values.FRED_TTS_PROVIDER]]) {
+    configWarnings.push(`Falar com ${view.values.FRED_TTS_PROVIDER} exige chave; sem ela a voz pode falhar.`);
+  }
+  if (active?.llm && !view.configured[providerKey[active.llm]]) {
+    configWarnings.push(`O LLM ativo ${active.llm} está sem chave; o Fred usa o fallback local.`);
+  }
   const messages = (state.configMessages ?? [])
     .map(
       (message) => `
@@ -2948,6 +2959,7 @@ async function renderSettingsCanvas() {
       <p>${escapeHtml(view.values.FRED_VOICE_MODE === "live" ? "Voz ao vivo" : "Voz em cascata")} · ouvir: ${escapeHtml(view.values.FRED_STT_PROVIDER ?? "browser")} · falar: ${escapeHtml(view.values.FRED_TTS_PROVIDER ?? "browser")}</p>
       <p>LLM: ${escapeHtml(activeLlm?.label ?? active.llm ?? "não definido")} ${activeLlm ? `· ${escapeHtml(activeLlm.detail ?? "")}` : ""}</p>
       <div class="assistant-keys">${keyStatus}</div>
+      ${configWarnings.map((warning) => `<p class="hint warn">${escapeHtml(warning)}</p>`).join("")}
       <p class="hint">Laya e OpenHands são serviços internos gerenciados pelo Fred; você não precisa acessar o endereço do cluster.</p>
       <div class="field-row"><span class="stage-pill">Laya: ${view.values.LAYA_URL ? "interno conectado" : "sem serviço"}</span><button class="btn ghost" type="button" id="assistant-laya-test">Testar Laya pelo Fred</button></div>
     </section>
