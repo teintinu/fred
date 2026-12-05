@@ -68,6 +68,8 @@ const state = {
   configView: null,
   configTab: "voz",
   projectFilter: null,
+  brainstormId: null,
+  brainstorms: [],
   workspaces: [],
   activeWorkspace: null,
   topics: [],
@@ -921,6 +923,15 @@ async function executeActions(actions = []) {
     else if (action.type === "open_dialog") openCanvas(action.value, action.payload ?? {});
     else if (action.type === "refresh_state") await refreshState();
     else if (action.type === "stop_audio") interrupt();
+    else if (action.type === "open_url") {
+      const opened = window.open(action.value, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        toast(`Abra a conversa do OpenHands: ${action.value}`, {
+          label: "Abrir",
+          onClick: () => window.open(action.value, "_blank", "noopener,noreferrer"),
+        });
+      }
+    }
     else if (action.type === "reorder_feature") {
       state.diff = null;
     }
@@ -930,6 +941,7 @@ async function executeActions(actions = []) {
 async function handleCommand(text) {
   const clean = String(text ?? "").trim();
   if (!clean) return;
+  const mode = state.mode;
   closeCanvasIf("help");
   const attachmentIds = [...state.selectedAttachments];
   const abort = new AbortController();
@@ -942,7 +954,7 @@ async function handleCommand(text) {
   try {
     const result = await api("/api/command", {
       method: "POST",
-      body: JSON.stringify({ text: clean, attachmentIds }),
+      body: JSON.stringify({ text: clean, attachmentIds, mode }),
       signal: abort.signal,
     });
     state.commandAbort = null;
@@ -960,6 +972,7 @@ async function handleCommand(text) {
       setTranscript(clean, result.reply);
       speak(result.speech || result.reply);
     }
+    await recordConversation(clean, result.reply, result.intent, mode);
     await executeActions(result.actions);
     if (result.actions?.some((action) => action.type === "refresh_state")) {
       await refreshState();
@@ -987,6 +1000,7 @@ async function refreshState() {
   state.workspaces = data.workspaces ?? [];
   state.activeWorkspace = data.activeWorkspace ?? null;
   state.llmSchedule = data.llmSchedule ?? null;
+  state.brainstorms = data.brainstorms ?? [];
   updateVoiceWorkspace();
   state.chartId = data.metrics.some((metric) => metric.id === state.chartId) ? state.chartId : data.metrics[0]?.id ?? "coverage";
   renderSidebar();
@@ -1119,14 +1133,21 @@ function renderOpenHands() {
   const url = state.data?.config?.openhandsUrl;
   const frame = $("#openhands-frame");
   const empty = $("#openhands-empty");
+  const bar = $("#openhands-bar");
   if (!frame || !empty) return;
   if (url) {
     frame.hidden = false;
     empty.hidden = true;
+    bar?.classList.remove("hidden");
+    const link = $("#openhands-open");
+    if (link) link.href = url;
+    const label = $("#openhands-url");
+    if (label) label.textContent = url;
     if (frame.getAttribute("src") !== url) frame.setAttribute("src", url);
   } else {
     frame.hidden = true;
     empty.hidden = false;
+    bar?.classList.add("hidden");
   }
 }
 
@@ -1154,6 +1175,7 @@ const CANVAS_TITLES = {
   prototype: "Protótipo",
   settings: "Configurador",
   workspaces: "Workspaces e submódulos",
+  brainstorm: "Brainstorm e anotações",
   "llm-schedule": "Uso de LLMs por horário",
   attachments: "Anexos e briefing",
   topics: "Tópicos da conversa",
@@ -1236,6 +1258,7 @@ function renderCanvas() {
   if (type === "prototype") return renderPrototypeCanvas();
   if (type === "settings") return renderSettingsCanvas();
   if (type === "workspaces") return renderWorkspacesCanvas();
+  if (type === "brainstorm") return renderBrainstormCanvas();
   if (type === "llm-schedule") return renderLlmScheduleCanvas();
   if (type === "attachments") return renderAttachmentsCanvas();
   if (type === "topics") return renderTopicsCanvas();
@@ -1879,6 +1902,112 @@ function configFieldHtml(field, view) {
       ${field.help ? `<span class="hint">${escapeHtml(field.help)}</span>` : ""}
     </div>
   `;
+}
+
+async function renderBrainstormCanvas() {
+  const sessions = state.brainstorms ?? [];
+  const selectedId =
+    state.brainstormId && sessions.some((item) => item.id === state.brainstormId)
+      ? state.brainstormId
+      : sessions[0]?.id ?? null;
+  state.brainstormId = selectedId;
+  let detail = null;
+  if (selectedId) {
+    try {
+      detail = (await api(`/api/brainstorms/${selectedId}`)).session;
+    } catch {
+      detail = null;
+    }
+  }
+  canvasBody.innerHTML = `
+    <p class="source-tag">anotações rápidas · sessões persistentes</p>
+    <div class="repo-tabs">
+      ${sessions
+        .map(
+          (session) =>
+            `<button class="repo-tab ${session.id === selectedId ? "active" : ""}" type="button" data-brainstorm="${session.id}">B${session.id} · ${escapeHtml(session.title.slice(0, 26))}</button>`,
+        )
+        .join("")}
+      ${sessions.length ? "" : `<span class="source-tag">nenhum brainstorm ainda</span>`}
+    </div>
+    ${
+      detail
+        ? `<section class="settings-section">
+             <div class="brainstorm-head">
+               <div><h3>${escapeHtml(detail.title)}</h3><p>${escapeHtml(detail.workspaceName)} · ${detail.status === "active" ? "em andamento" : "concluído"} · ${detail.notes.length} nota(s)</p></div>
+               <div class="field-row">
+                 <button class="btn ghost" type="button" id="brainstorm-new">Novo</button>
+                 ${detail.status === "active" ? `<button class="btn ghost" type="button" id="brainstorm-close">Concluir</button>` : ""}
+               </div>
+             </div>
+             <ol class="brainstorm-notes">
+               ${detail.notes
+                 .map(
+                   (note) =>
+                     `<li><span>${escapeHtml(note.createdAt.slice(11, 16))}</span><p>${escapeHtml(note.content)}</p></li>`,
+                 )
+                 .join("") || `<li class="hint">Nenhuma anotação. Fale "anotar no workspace ${escapeHtml(detail.workspaceName)}: ...".</li>`}
+             </ol>
+             <textarea id="brainstorm-note" class="proto-prompt" rows="3" placeholder="Continuar o brainstorm..."></textarea>
+             <button class="btn accent" type="button" id="brainstorm-add">Anotar</button>
+             <div id="brainstorm-status" class="test-result"></div>
+           </section>`
+        : `<div class="empty-state"><div class="empty-mark" aria-hidden="true"></div><h2>Nenhum brainstorm</h2><p>Abra o modo voz e diga "anotar no workspace ${escapeHtml(state.activeWorkspace?.name ?? "Fred")}: primeira ideia". A sessão fica ativa para continuar depois.</p><button class="btn accent" type="button" id="brainstorm-new">Iniciar brainstorm</button></div>`
+    }
+  `;
+
+  const refresh = async (id = state.brainstormId) => {
+    await refreshState();
+    state.brainstormId = id;
+    renderBrainstormCanvas();
+  };
+
+  $$("[data-brainstorm]", canvasBody).forEach((button) => {
+    button.addEventListener("click", () => {
+      state.brainstormId = Number(button.getAttribute("data-brainstorm"));
+      renderBrainstormCanvas();
+    });
+  });
+  $("#brainstorm-new")?.addEventListener("click", async () => {
+    try {
+      const result = await api("/api/brainstorms", {
+        method: "POST",
+        body: JSON.stringify({ workspaceId: state.activeWorkspace?.id }),
+      });
+      state.brainstormId = result.session.id;
+      await refresh(result.session.id);
+      toast("Brainstorm iniciado.");
+    } catch (error) {
+      toast(`Falha ao iniciar: ${error.message}`);
+    }
+  });
+  $("#brainstorm-add")?.addEventListener("click", async () => {
+    const input = $("#brainstorm-note");
+    const content = input?.value.trim() ?? "";
+    if (!content) {
+      toast("Escreva a anotação.");
+      return;
+    }
+    try {
+      await api(`/api/brainstorms/${detail.id}/notes`, {
+        method: "POST",
+        body: JSON.stringify({ content }),
+      });
+      input.value = "";
+      await refresh(detail.id);
+    } catch (error) {
+      toast(`Falha ao anotar: ${error.message}`);
+    }
+  });
+  $("#brainstorm-close")?.addEventListener("click", async () => {
+    try {
+      await api(`/api/brainstorms/${detail.id}/close`, { method: "POST" });
+      await refresh(detail.id);
+      toast("Brainstorm concluído.");
+    } catch (error) {
+      toast(`Falha ao concluir: ${error.message}`);
+    }
+  });
 }
 
 async function renderLlmScheduleCanvas() {
@@ -2763,6 +2892,7 @@ function setMode(mode, persist = true) {
   if (persist) safeStorageSet("fred.mode", state.mode);
   updateVoiceWorkspace();
   if (state.mode === "text") {
+    void syncConversation();
     checkOpenHands();
     setTimeout(() => $("#prompt")?.focus(), 60);
   } else {
@@ -2823,6 +2953,40 @@ function setupEventListeners() {
   $("#open-settings").addEventListener("click", () => openCanvas("settings"));
   $("#attach-voice").addEventListener("click", () => openCanvas("attachments"));
   $("#attach-button").addEventListener("click", () => openCanvas("attachments"));
+  $("#openhands-create")?.addEventListener("click", async () => {
+    const input = $("#openhands-task");
+    const prompt = input?.value.trim() ?? "";
+    if (!prompt) {
+      toast("Descreva a tarefa para o OpenHands.");
+      return;
+    }
+    const button = $("#openhands-create");
+    button.disabled = true;
+    button.textContent = "Enviando...";
+    try {
+      const result = await api("/api/openhands/conversation", {
+        method: "POST",
+        body: JSON.stringify({ prompt }),
+      });
+      window.open(result.conversation.url, "_blank", "noopener,noreferrer");
+      input.value = "";
+      toast("Tarefa criada no OpenHands.");
+    } catch (error) {
+      toast(`Falha no OpenHands: ${error.message}`);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Enviar ao OpenHands";
+    }
+  });
+
+  $("#openhands-reload")?.addEventListener("click", () => {
+    const frame = $("#openhands-frame");
+    const url = frame?.getAttribute("src");
+    if (frame && url) {
+      frame.setAttribute("src", "about:blank");
+      setTimeout(() => frame.setAttribute("src", url), 50);
+    }
+  });
   $("#stop-button").addEventListener("click", () => interrupt());
   $("#canvas-close").addEventListener("click", closeCanvas);
   scrim.addEventListener("click", closeCanvas);
@@ -2883,6 +3047,7 @@ function setupEventListeners() {
 
   $("#open-kanban").addEventListener("click", () => openCanvas("kanban", { level: "features" }));
   $("#open-workspaces").addEventListener("click", () => openCanvas("workspaces"));
+  $("#open-brainstorm").addEventListener("click", () => openCanvas("brainstorm"));
   $("#refresh-state").addEventListener("click", async () => {
     await refreshState();
     toast("Estado atualizado.");
@@ -2945,6 +3110,41 @@ function restoreMessages() {
   }
 }
 
+function conversationToMessages(list) {
+  return (list ?? []).slice(-40).map((message) => ({
+    role: message.role === "user" ? "user" : "assistant",
+    content: message.content,
+    meta:
+      message.role === "decision"
+        ? "consolidado"
+        : message.mode === "voice"
+          ? "voz"
+          : message.intent || "texto",
+    at: Date.parse(message.createdAt) || Date.now(),
+  }));
+}
+
+async function syncConversation() {
+  const list = state.data?.conversation ?? [];
+  if (!Array.isArray(list) || list.length === 0) return;
+  state.messages = conversationToMessages(list);
+  safeStorageSet("fred.messages", JSON.stringify(state.messages));
+  renderMessages();
+}
+
+async function recordConversation(user, assistant, intent, mode) {
+  try {
+    const result = await api("/api/conversation", {
+      method: "POST",
+      body: JSON.stringify({ user, assistant, intent, mode }),
+    });
+    if (state.data) state.data.conversation = result.messages;
+    return result;
+  } catch {
+    return null;
+  }
+}
+
 async function boot() {
   setupOrb();
   setupEventListeners();
@@ -2958,6 +3158,7 @@ async function boot() {
 
   try {
     await refreshState();
+    await syncConversation();
   } catch (error) {
     toast(`Não consegui carregar o estado: ${error.message}`);
   }

@@ -334,6 +334,9 @@ do OpenHands configurado.
 | generated_prototypes | Protótipos gerados e caminho do HTML       |
 | workspaces   | Raiz Git, branch, clone, status e ativo           |
 | workspace_repos | Submódulos de cada workspace                   |
+| brainstorm_sessions | Sessões de anotação por workspace            |
+| brainstorm_notes | Notas de cada sessão                            |
+| conversation_messages | Falas de voz/texto e decisões consolidadas |
 +-------------+-----------------------------------------------------+
 
 11.3 O banco nasce vazio. Não há seed, features, tarefas, eventos, versões,
@@ -387,6 +390,13 @@ estado vazio; nenhum número é inventado.
 | /api/notifications           | GET    | SSE de tarefas                |
 | /api/tasks                   | POST   | Criar tarefa                  |
 | /api/tasks/:id/status        | POST   | Mudar status e notificar      |
+| /api/conversation            | POST   | Persistir fala e consolidar   |
+| /api/brainstorms             | GET    | Listar brainstorms            |
+| /api/brainstorms             | POST   | Criar brainstorm              |
+| /api/brainstorms/:id         | GET    | Detalhe com notas             |
+| /api/brainstorms/:id/notes   | POST   | Anotar no brainstorm          |
+| /api/brainstorms/:id/close   | POST   | Concluir brainstorm           |
+| /api/conversation            | GET    | Histórico de voz e texto      |
 | /api/diff                    | GET    | Diff do workspace ativo       |
 | /api/metrics                 | GET    | Métricas                      |
 | /api/command                 | POST   | Interpretar comando           |
@@ -649,14 +659,34 @@ remover. A criação manual não é seed e desaparece quando o PO remove.
 
 25. LAYA E OPENHANDS AUTOMÁTICOS
 
-25.1 LAYA_URL e LAYA_API_KEY ficam no configurador. Em produção, o Fred sonda
-http://laya-serve:8000 e http://laya:8000 na inicialização e grava a URL se
-encontrar um serviço saudável.
+25.1 LAYA_URL e LAYA_API_KEY ficam no configurador. O laya-serve roda no
+namespace fred em http://laya-serve:8000, com o checkpoint multilingual e cache
+em /srv/fred/laya. Em produção, o Fred também sonda esse serviço ao iniciar.
 
-25.2 Se FRED_OPENHANDS_URL estiver definida, o runtime OpenHands é selecionado
-automaticamente. Em produção, o Fred sonda candidatos conhecidos de OpenHands e
-grava a URL se encontrar um serviço saudável. Sem serviço, permanece o runtime
-local.
+25.2 O OpenHands roda na teintinu-net em openhands.teintinu.com/canvas,
+namespace openhands, imagem openhands-canvas:latest. O Fred usa essa URL como
+runtime e sonda o serviço; a chave de sessão fica no Secret openhands-env e no
+configurador cifrado.
+
+25.4 POST /api/openhands/conversation cria uma conversa no agente com
+initial_message, workspace /projects e o modelo DeepSeek. O Fred devolve o id e
+a URL da conversa. O comando "mande para o OpenHands: ..." e o formulário da aba
+usam essa rota.
 
 25.3 O comando de voz que abre ajustes, assistente de LLMs ou workspaces muda
 para o modo texto antes de abrir o canvas.
+
+
+26. CONVERSA PERSISTENTE E BRAINSTORM
+
+26.1 POST /api/conversation grava a fala do PO, a resposta e a decisão
+consolidada quando há correção. O modo voice ou text fica registrado.
+
+26.2 A regra de consolidação reconhece "ou melhor", "na verdade", "corrigindo",
+"em vez disso", "quero dizer" e "não, quero". O trecho final vira uma mensagem
+com o rótulo consolidado.
+
+26.3 O canvas Brainstorm lista sessões e notas. A primeira anotação cria a
+sessão; as seguintes continuam a sessão ativa do workspace.
+
+26.4 O botão Brainstorm fica no rodapé da barra lateral do modo texto.

@@ -12,6 +12,7 @@ import { AttachmentService } from "../src/attachments";
 import { PrototypeService } from "../src/prototypes";
 import { WorkspaceService } from "../src/workspaces";
 import { LayaService } from "../src/laya";
+import { OpenHandsService } from "../src/openhands";
 
 let dir = "";
 let store: Store;
@@ -43,6 +44,7 @@ beforeAll(async () => {
     prototypes: new PrototypeService(store, effective.dataDir),
     workspaces: new WorkspaceService(store, effective),
     laya: new LayaService(effective),
+    openhands: new OpenHandsService(effective),
     throttle: new LoginThrottle(),
   });
   server = Bun.serve({
@@ -196,6 +198,29 @@ describe("servidor HTTP", () => {
     expect(error.code).toBe("INVALID_URL");
   });
 
+  test("fala de voz é persistida e correção é consolidada", async () => {
+    const response = await fetch(`${base}/api/conversation`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        user: "quero isso ou melhor quero aquilo",
+        assistant: "Entendi: quero aquilo.",
+        mode: "voice",
+        intent: "llm.fallback",
+      }),
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as {
+      messages: Array<{ role: string; mode: string; content: string }>;
+      consolidation: { final: string } | null;
+    };
+    expect(payload.consolidation?.final).toBe("quero aquilo");
+    expect(payload.messages.some((message) => message.role === "user" && message.mode === "voice")).toBe(
+      true,
+    );
+    expect(payload.messages.some((message) => message.role === "decision")).toBe(true);
+  });
+
   test("comando de voz troca o workspace ativo", async () => {
     store.addWorkspace({
       name: "Workspace de teste",
@@ -214,6 +239,32 @@ describe("servidor HTTP", () => {
     expect(payload.intent).toBe("workspace.switch");
     expect(payload.reply).toContain("Workspace de teste");
     expect(store.activeWorkspace()?.name).toBe("Workspace de teste");
+  });
+
+  test("anotação rápida cria e continua um brainstorm", async () => {
+    const first = await fetch(`${base}/api/command`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ text: "anotar no workspace Workspace de teste: primeira ideia" }),
+    });
+    expect(first.status).toBe(200);
+    const start = (await first.json()) as { intent: string; reply: string };
+    expect(start.intent).toBe("brainstorm.start");
+    expect(start.reply).toContain("Entendi");
+    expect(start.reply).toContain("primeira ideia");
+
+    const second = await fetch(`${base}/api/command`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ text: "anotar no workspace Workspace de teste: segunda ideia" }),
+    });
+    const note = (await second.json()) as { intent: string; reply: string };
+    expect(note.intent).toBe("brainstorm.note");
+    expect(note.reply).toContain("Anotei");
+
+    const list = await fetch(`${base}/api/brainstorms`, { headers: { cookie } });
+    const payload = (await list.json()) as { sessions: Array<{ id: number; noteCount: number }> };
+    expect(payload.sessions[0]?.noteCount).toBe(2);
   });
 
   test("programação de LLM inválida é recusada", async () => {

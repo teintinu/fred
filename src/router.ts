@@ -11,7 +11,8 @@ export type CommandActionType =
   | "reorder_feature"
   | "open_dialog"
   | "refresh_state"
-  | "stop_audio";
+  | "stop_audio"
+  | "open_url";
 
 export interface CommandAction {
   type: CommandActionType;
@@ -24,7 +25,7 @@ export interface CommandResult {
   reply: string;
   speech: string;
   actions: CommandAction[];
-  source: "rules" | "llm" | "laya";
+  source: "rules" | "llm" | "laya" | "openhands";
 }
 
 export interface CommandDeps {
@@ -92,6 +93,8 @@ const HELP_LINES = [
   "promover versão v0.4.0-beta.1 para beta ou produção",
   "instalar o aplicativo",
   "criar workspace",
+  "anotar no workspace nome: ideia",
+  "abrir brainstorm",
   "trocar para o workspace nome ou alternar workspace",
   "replanejar uso de llms",
   "ajustes ou configurações",
@@ -293,6 +296,14 @@ export async function handleCommand(input: string, deps: CommandDeps): Promise<C
       "canvas.llm-schedule",
       "Abrindo o assistente de LLMs por horário. Ele compara a tabela de referência, sugere faixas e não envia tokens ao LLM.",
       [{ type: "open_canvas", value: "llm-schedule" }],
+    );
+  }
+
+  if (/\b(brainstorm|anotacoes|anotacao)\b/.test(normalized)) {
+    return result(
+      "canvas.brainstorm",
+      "Abrindo brainstorm e anotações. Sessões ativas ficam salvas para continuar depois.",
+      [{ type: "open_canvas", value: "brainstorm" }],
     );
   }
 

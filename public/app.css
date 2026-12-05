@@ -2269,3 +2269,94 @@ body[data-mode="voice"] #open-settings {
 .voice-workspace:empty {
   display: none;
 }
+
+.openhands-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 10.5px;
+  color: var(--muted-2);
+  flex-wrap: wrap;
+}
+
+.openhands-bar span {
+  flex: 1;
+  min-width: 200px;
+  overflow-wrap: anywhere;
+}
+
+.openhands-bar .btn {
+  min-height: 28px;
+  font-size: 10px;
+  padding: 0 9px;
+}
+
+.openhands-bar input {
+  flex: 1 1 220px;
+  min-height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: #0b131a;
+  color: var(--text);
+  padding: 0 9px;
+  font-size: 10.5px;
+}
+
+.openhands-bar input:focus {
+  outline: none;
+  border-color: rgba(124, 247, 160, 0.4);
+}
+
+.brainstorm-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.brainstorm-head h3 {
+  margin-bottom: 2px;
+}
+
+.brainstorm-head p {
+  margin: 0 0 10px;
+  color: var(--muted-2);
+  font-size: 11px;
+}
+
+.brainstorm-notes {
+  list-style: none;
+  margin: 8px 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+  max-height: 280px;
+  overflow: auto;
+}
+
+.brainstorm-notes li {
+  display: grid;
+  grid-template-columns: 42px 1fr;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.brainstorm-notes li span {
+  color: var(--accent);
+  font-size: 9.5px;
+  font-family: var(--mono);
+}
+
+.brainstorm-notes li p {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}

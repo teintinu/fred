@@ -24,6 +24,8 @@ export interface AppConfig {
   sessionTtlDays: number;
   publicOrigin: string;
   openhandsUrl: string;
+  openhandsApiKey: string;
+  openhandsWorkspace: string;
   workspaceRoot: string;
   uploadsDir: string;
   maxUploadMb: number;
@@ -111,6 +113,8 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     sessionTtlDays: envInt("FRED_SESSION_TTL_DAYS", 30),
     publicOrigin: envString("FRED_PUBLIC_ORIGIN", ""),
     openhandsUrl: envString("FRED_OPENHANDS_URL"),
+    openhandsApiKey: envString("FRED_OPENHANDS_API_KEY"),
+    openhandsWorkspace: envString("FRED_OPENHANDS_WORKSPACE", "/projects"),
     workspaceRoot: envString("FRED_WORKSPACE_ROOT", join(process.cwd(), "workspace")),
     uploadsDir,
     maxUploadMb: envInt("FRED_MAX_UPLOAD_MB", 25),

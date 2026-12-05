@@ -414,3 +414,17 @@ e title "Alternar para modo texto" ou "Alternar para modo voz".
 
 22.5 Com mais de um workspace candidato, o Fred pode pedir a escolha ao Laya;
 sem Laya, usa correspondência exata ou parcial única.
+
+23. CONVERSA ENTRE MODOS E BRAINSTORM
+
+23.1 O histórico de voz e texto é o mesmo, persistido no servidor. Ao abrir o
+modo texto, as falas de voz aparecem com o rótulo voz.
+
+23.2 Uma correção falada gera uma linha "Decisão consolidada: ..." com o trecho
+final.
+
+23.3 O canvas Brainstorm lista sessões por workspace, notas e ações Novo,
+Anotar e Concluir.
+
+23.4 A anotação rápida por voz não interrompe o modo voz; a sessão fica ativa
+para continuar no canvas ou no texto.

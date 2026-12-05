@@ -204,8 +204,25 @@ export const SETTINGS_FIELDS: SettingField[] = [
     label: "URL do OpenHands",
     section: "runtime",
     type: "url",
-    placeholder: "https://openhands.exemplo.com",
+    placeholder: "https://openhands.teintinu.com/canvas",
     help: "A interface oficial é embutida na aba OpenHands do modo texto.",
+  },
+  {
+    key: "FRED_OPENHANDS_API_KEY",
+    label: "Chave de sessão do OpenHands",
+    section: "runtime",
+    type: "password",
+    secret: true,
+    tokenUrl: "https://docs.openhands.dev/openhands/usage/agent-canvas/backends",
+    tokenHint: "Chave LOCAL_BACKEND_API_KEY da instância. O Fred usa no servidor para criar conversas e enviar tarefas; não vai ao navegador.",
+  },
+  {
+    key: "FRED_OPENHANDS_WORKSPACE",
+    label: "Workspace do OpenHands",
+    section: "runtime",
+    type: "text",
+    placeholder: "/projects",
+    help: "Caminho dentro do container do OpenHands onde o agente trabalha.",
   },
   { key: "GITHUB_TOKEN", label: "Token GitHub", section: "codigo", type: "password", secret: true, tokenUrl: "https://github.com/settings/tokens", tokenHint: "Use um fine-grained token com Contents, Issues e Pull requests em leitura e escrita." },
   { key: "GITHUB_API_URL", label: "API GitHub", section: "codigo", type: "url" },
@@ -290,6 +307,11 @@ export function applySettings(base: AppConfig, values: Record<string, string>): 
   config.sttProvider = pick(values, "FRED_STT_PROVIDER", config.sttProvider);
   config.ttsProvider = pick(values, "FRED_TTS_PROVIDER", config.ttsProvider);
   config.openhandsUrl = pick(values, "FRED_OPENHANDS_URL", config.openhandsUrl);
+  config.openhandsApiKey =
+    values.FRED_OPENHANDS_API_KEY === "__clear__"
+      ? ""
+      : pick(values, "FRED_OPENHANDS_API_KEY", config.openhandsApiKey);
+  config.openhandsWorkspace = pick(values, "FRED_OPENHANDS_WORKSPACE", config.openhandsWorkspace);
   config.workspaceRoot = pick(values, "FRED_WORKSPACE_ROOT", config.workspaceRoot);
   config.teintinu.url = pick(values, "FRED_TEINTINU_URL", config.teintinu.url);
   config.teintinu.token =
@@ -426,6 +448,8 @@ export class SettingsService {
         return config.ttsProvider;
       case "FRED_OPENHANDS_URL":
         return config.openhandsUrl;
+      case "FRED_OPENHANDS_WORKSPACE":
+        return config.openhandsWorkspace;
       case "FRED_TEINTINU_URL":
         return config.teintinu.url;
       case "FRED_WORKSPACE_ROOT":
@@ -513,6 +537,8 @@ export class SettingsService {
           : "";
       case "LAYA_API_KEY":
         return config.laya.apiKey;
+      case "FRED_OPENHANDS_API_KEY":
+        return config.openhandsApiKey;
       default:
         return "";
     }

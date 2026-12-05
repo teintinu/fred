@@ -471,8 +471,9 @@ continua valendo.
 
 22. LAYA
 
-22.1 Laya é Apache-2.0 e roda como serviço Python laya-serve. O Fred não
-embarca o runtime Python; fala HTTP em /v1/systemone.
+22.1 Laya é Apache-2.0 e roda como serviço Python laya-serve no namespace fred,
+em http://laya-serve:8000, com o checkpoint multilingual. O Fred fala HTTP em
+/v1/systemone.
 
 22.2 O Fred envia state e questions do tipo choice. O Laya devolve choice,
 probabilidades, prediction_set e route. O Fred só aceita choice com route auto e
@@ -492,5 +493,10 @@ selecionado automaticamente.
 http://openhands-serve:3000 e https://openhands.teintinu.com. Se um responder,
 a URL é gravada no configurador.
 
-23.3 A integração continua sendo iframe e status por /health; a API de conversa
-do OpenHands permanece backlog.
+23.3 A instância roda em https://openhands.teintinu.com/canvas com a imagem
+openhands-canvas:latest. O Fred usa iframe, status e criação de conversa por
+API autenticada com X-Session-API-Key.
+
+23.4 A conversa nasce com workspace /projects e o modelo DeepSeek. O Fred
+devolve a URL da conversa e oferece abrir em nova aba; o onboarding do OpenHands
+ainda pode pedir a chave na primeira visita.

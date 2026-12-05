@@ -65,6 +65,36 @@ export interface AttachmentRecord {
 
 export type WorkspaceStatus = "cloning" | "ready" | "error";
 
+export type BrainstormStatus = "active" | "closed";
+
+export type ConversationRole = "user" | "assistant" | "decision";
+
+export interface ConversationMessageRecord {
+  id: number;
+  role: ConversationRole;
+  content: string;
+  mode: string;
+  intent: string;
+  createdAt: string;
+}
+
+export interface BrainstormSessionRecord {
+  id: number;
+  title: string;
+  workspaceId: number;
+  workspaceName: string;
+  status: BrainstormStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BrainstormNoteRecord {
+  id: number;
+  sessionId: number;
+  content: string;
+  createdAt: string;
+}
+
 export interface WorkspaceRecord {
   id: number;
   name: string;
@@ -179,6 +209,29 @@ export class Store {
         active INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         last_synced_at TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS conversation_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        mode TEXT NOT NULL DEFAULT 'text',
+        intent TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS brainstorm_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        workspace_id INTEGER NOT NULL DEFAULT 0,
+        workspace_name TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS brainstorm_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS workspace_repos (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -481,6 +534,130 @@ export class Store {
 
   deleteGeneratedPrototype(id: number): void {
     this.db.query("DELETE FROM generated_prototypes WHERE id = ?").run(id);
+  }
+
+  addConversationMessage(input: {
+    role: ConversationRole;
+    content: string;
+    mode: string;
+    intent?: string;
+  }): ConversationMessageRecord {
+    const result = this.db
+      .query(
+        `INSERT INTO conversation_messages (role, content, mode, intent, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(input.role, input.content, input.mode, input.intent ?? "", new Date().toISOString());
+    return {
+      id: Number(result.lastInsertRowid),
+      role: input.role,
+      content: input.content,
+      mode: input.mode,
+      intent: input.intent ?? "",
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  listConversationMessages(limit = 80): ConversationMessageRecord[] {
+    return this.db
+      .query<ConversationMessageRecord, [number]>(
+        `SELECT id, role, content, mode, intent, created_at AS createdAt
+         FROM conversation_messages ORDER BY id DESC LIMIT ?`,
+      )
+      .all(limit)
+      .reverse();
+  }
+
+  createBrainstormSession(input: {
+    title: string;
+    workspaceId: number;
+    workspaceName: string;
+  }): BrainstormSessionRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query(
+        `INSERT INTO brainstorm_sessions (title, workspace_id, workspace_name, status, created_at, updated_at)
+         VALUES (?, ?, ?, 'active', ?, ?)`,
+      )
+      .run(input.title, input.workspaceId, input.workspaceName, now, now);
+    return this.getBrainstormSession(Number(result.lastInsertRowid))!;
+  }
+
+  listBrainstormSessions(workspaceId?: number): BrainstormSessionRecord[] {
+    const rows =
+      workspaceId === undefined
+        ? this.db
+            .query<BrainstormSessionRecord, []>(
+              `SELECT id, title, workspace_id AS workspaceId, workspace_name AS workspaceName,
+                      status, created_at AS createdAt, updated_at AS updatedAt
+               FROM brainstorm_sessions ORDER BY updated_at DESC, id DESC`,
+            )
+            .all()
+        : this.db
+            .query<BrainstormSessionRecord, [number]>(
+              `SELECT id, title, workspace_id AS workspaceId, workspace_name AS workspaceName,
+                      status, created_at AS createdAt, updated_at AS updatedAt
+               FROM brainstorm_sessions WHERE workspace_id = ? ORDER BY updated_at DESC, id DESC`,
+            )
+            .all(workspaceId);
+    return rows;
+  }
+
+  getBrainstormSession(id: number): BrainstormSessionRecord | null {
+    return (
+      this.db
+        .query<BrainstormSessionRecord, [number]>(
+          `SELECT id, title, workspace_id AS workspaceId, workspace_name AS workspaceName,
+                  status, created_at AS createdAt, updated_at AS updatedAt
+           FROM brainstorm_sessions WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  latestActiveBrainstorm(workspaceId: number): BrainstormSessionRecord | null {
+    return (
+      this.db
+        .query<BrainstormSessionRecord, [number]>(
+          `SELECT id, title, workspace_id AS workspaceId, workspace_name AS workspaceName,
+                  status, created_at AS createdAt, updated_at AS updatedAt
+           FROM brainstorm_sessions WHERE workspace_id = ? AND status = 'active'
+           ORDER BY updated_at DESC, id DESC LIMIT 1`,
+        )
+        .get(workspaceId) ?? null
+    );
+  }
+
+  addBrainstormNote(sessionId: number, content: string): BrainstormNoteRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query("INSERT INTO brainstorm_notes (session_id, content, created_at) VALUES (?, ?, ?)")
+      .run(sessionId, content, now);
+    this.db
+      .query("UPDATE brainstorm_sessions SET updated_at = ? WHERE id = ?")
+      .run(now, sessionId);
+    return {
+      id: Number(result.lastInsertRowid),
+      sessionId,
+      content,
+      createdAt: now,
+    };
+  }
+
+  listBrainstormNotes(sessionId: number): BrainstormNoteRecord[] {
+    return this.db
+      .query<BrainstormNoteRecord, [number]>(
+        `SELECT id, session_id AS sessionId, content, created_at AS createdAt
+         FROM brainstorm_notes WHERE session_id = ? ORDER BY id ASC`,
+      )
+      .all(sessionId);
+  }
+
+  closeBrainstormSession(id: number): BrainstormSessionRecord | null {
+    this.db
+      .query("UPDATE brainstorm_sessions SET status = 'closed', updated_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), id);
+    return this.getBrainstormSession(id);
   }
 
   addWorkspace(input: {

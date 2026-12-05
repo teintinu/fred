@@ -329,12 +329,18 @@ FRED_SECRETS_KEY mudar, ela se perde; trate a chave como segredo de backup.
 
 16. DESCOBERTA AUTOMÁTICA DE LAYA E OPENHANDS
 
-16.1 Em produção, o Fred sonda laya-serve:8000 e laya:8000. Se encontrar um
-serviço saudável, grava LAYA_URL e passa a usar o Laya.
+16.1 O laya-serve roda no namespace fred em http://laya-serve:8000, com imagem
+laya-serve:0.5.12, checkpoint multilingual e cache em /srv/fred/laya. O Fred
+sonda o serviço e usa LAYA_URL.
 
-16.2 Em produção, o Fred sonda openhands:3000, openhands-serve:3000 e
-openhands.teintinu.com. Se encontrar, grava FRED_OPENHANDS_URL e seleciona o
-runtime OpenHands.
+16.2 O OpenHands roda no namespace openhands em
+https://openhands.teintinu.com/canvas, com imagem openhands-canvas:latest,
+estado em /srv/openhands/state e projetos em /srv/openhands/projects. A chave de
+sessão fica no Secret openhands-env e no configurador cifrado do Fred.
+
+16.3 POST /api/openhands/conversation usa a chave e o modelo DeepSeek no
+servidor para criar conversas. A interface pode ser aberta em nova aba se o
+iframe ficar em branco no onboarding.
 
 16.3 Sem serviço encontrado, o runtime local e as regras locais continuam. O
 deploy não falha por ausência desses serviços.

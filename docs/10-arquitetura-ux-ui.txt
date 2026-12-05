@@ -413,3 +413,14 @@ ambíguo e intenção simples; quando não, as regras locais mantêm o fluxo.
 
 24.5 OpenHands é selecionado automaticamente quando a URL existe; a descoberta
 tenta serviços conhecidos, sem impedir o uso local quando não há instância.
+
+
+25. ANOTAÇÃO RÁPIDA
+
+25.1 O modo voz aceita "anotar ... no workspace nome" sem abrir formulário.
+
+25.2 O canvas Brainstorm é a continuação visual: sessões, notas e status.
+
+25.3 A conversa de voz entra no histórico do modo texto com o rótulo voz.
+
+25.4 Correções do tipo "ou melhor" são consolidadas em uma linha separada.

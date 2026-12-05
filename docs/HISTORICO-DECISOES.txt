@@ -417,3 +417,41 @@ continua.
 28.6 Não havia instância de Laya nem de OpenHands no cluster no momento do
 deploy. As integrações estão prontas para os serviços, mas o fallback local é o
 que responde enquanto eles não existirem.
+
+
+29. 2026-12-05 09:10, LAYA E OPENHANDS NA TEINTINU-NET
+
+29.1 O laya-serve foi publicado no namespace fred, imagem laya-serve:0.5.12,
+checkpoint multilingual, cache em /srv/fred/laya e Service em
+http://laya-serve:8000. O Fred gravou LAYA_URL e passou a usar o classificador;
+o comando de intenção ambígua retornou laya.canvas.diff.
+
+29.2 O OpenHands foi publicado no namespace openhands, imagem
+openhands-canvas:latest, estado em /srv/openhands/state, projetos em
+/srv/openhands/projects, Ingress em https://openhands.teintinu.com/canvas e
+certificado Let's Encrypt.
+
+29.3 A chave de sessão do OpenHands foi gravada no Secret openhands-env e no
+configurador cifrado do Fred. O runtime OpenHands ficou ativo.
+
+29.4 O Fred cria conversas no OpenHands por POST /api/openhands/conversation,
+com workspace /projects, initial_message, X-Session-API-Key e o modelo DeepSeek.
+O comando "mande para o OpenHands: ..." e o formulário da aba usam a rota.
+
+29.5 O iframe do OpenHands pode ficar em branco no onboarding; a barra oferece
+abrir em nova aba e recarregar. A criação de conversa por API não depende do
+iframe.
+
+
+30. 2026-12-05 09:30, CONVERSA PERSISTENTE E ANOTAÇÃO RÁPIDA
+
+30.1 A conversa de voz e texto passou a usar o mesmo histórico no SQLite. A fala
+de voz aparece no modo texto com o rótulo voz, e a sessão continua por texto.
+
+30.2 Correções do tipo "quero isso ou melhor quero aquilo" gravam uma decisão
+consolidada "quero aquilo"; a fala original permanece no histórico.
+
+30.3 Foi criado o modo de anotação rápida por voz. A anotação cria ou continua
+um brainstorm do workspace, com sessão ativa e notas persistidas.
+
+30.4 O canvas Brainstorm lista sessões, notas e ações Novo, Anotar e Concluir.

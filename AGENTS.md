@@ -15,7 +15,8 @@ c) docs/02-arquitetura-aplicacao.txt.
 d) docs/03-arquitetura-infra-dados.txt.
 e) O documento específico da área tocada: 01 para negócio, 04 para interface,
    05 para esteira SCRUM, 06 para integrações, 07 para PWA, 08 para operação,
-   10 para arquitetura de UX e UI e 11 para workspaces e submódulos.
+   10 para arquitetura de UX e UI, 11 para workspaces e submódulos e 12 para
+   brainstorm e anotação rápida.
 
 1.2 A pasta rascunhos/ é material legado congelado.
 
@@ -183,6 +184,8 @@ a) Laya é um decisor HTTP externo, opcional. O Fred usa /v1/systemone para
    escolher workspace ambíguo e classificar intenção simples.
 b) Sem LAYA_URL, ou se o Laya não responder, o Fred usa as regras locais.
 c) O Fred nunca envia chave de LLM ao Laya; envia apenas o pedido e as opções.
+d) O laya-serve roda no namespace fred em http://laya-serve:8000, com o
+   checkpoint multilingual e cache em /srv/fred/laya.
 
 3.15 OpenHands automático.
 
@@ -190,10 +193,34 @@ a) Se FRED_OPENHANDS_URL estiver definida, o runtime OpenHands é selecionado
    automaticamente.
 b) Na inicialização em produção, o Fred sonda candidatos conhecidos de OpenHands
    e grava a URL se encontrar um serviço saudável.
-c) Sem serviço encontrado, o runtime local permanece e o Fred informa que o
+c) A instância OpenHands roda na teintinu-net em openhands.teintinu.com/canvas,
+   namespace openhands, com chave em openhands-env.
+d) O Fred cria conversas no OpenHands por POST /api/openhands/conversation,
+   com a chave de sessão e o modelo DeepSeek no servidor. O comando
+   "mande para o OpenHands: ..." e o formulário da aba usam essa rota.
+e) Sem serviço encontrado, o runtime local permanece e o Fred informa que o
    OpenHands não está configurado.
 
-3.16 Notificações de tarefa.
+3.16 Anotação rápida e brainstorm.
+
+a) O comando "anotar ... no workspace nome" cria ou continua um brainstorm
+   persistente daquele workspace.
+b) O brainstorm fica ativo até o PO concluir; a sessão e as notas ficam no
+   SQLite e podem ser retomadas depois.
+c) O canvas Brainstorm lista sessões, notas e ações Novo, Anotar e Concluir.
+d) Sem workspace explícito, a anotação usa o workspace ativo.
+
+3.17 Conversa entre voz e texto.
+
+a) A fala do modo voz e a conversa do modo texto usam o mesmo histórico
+   persistido em conversation_messages.
+b) O histórico de voz aparece no modo texto com o rótulo voz.
+c) Quando o PO se corrige, a decisão final é gravada como uma mensagem
+   consolidada, sem apagar a fala original.
+d) O Fred só considera a conversa continuada quando o texto e a voz apontam
+   para o mesmo histórico do servidor.
+
+3.18 Notificações de tarefa.
 
 a) Tarefa concluída ou bloqueada gera evento no SSE /api/notifications.
 b) O PWA usa a notificação do sistema quando o PO autoriza. No celular, a
@@ -248,6 +275,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   + docs/                          Fonte de verdade em texto plano
   | + 10-arquitetura-ux-ui.txt     Sistema de design e experiência
   | + 11-workspaces.txt            Workspaces, raiz e submódulos
+  | + 12-brainstorm.txt            Anotação rápida e sessões de brainstorm
   + rascunhos/                     Material legado, leitura só sob pedido
   + src/
   | + config.ts                    Leitura de ambiente e defaults
@@ -301,8 +329,10 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 /api/command, /api/features/:id/priority, /api/versions, /api/deploy/promote,
 /api/events, /api/openhands/status, /api/llm-schedule,
 /api/llm-schedule/suggest, /api/llm-schedule/prices, /api/laya/test,
-/api/notifications, /api/tasks, /api/tasks/:id/status,
-/api/tasks/:id (DELETE).
+/api/openhands/conversation, /api/openhands/configure,
+/api/brainstorms, /api/brainstorms/:id, /api/brainstorms/:id/notes,
+/api/brainstorms/:id/close, /api/conversation, /api/notifications, /api/tasks,
+/api/tasks/:id/status, /api/tasks/:id (DELETE).
 
 6.4 Toda resposta de erro usa JSON com code, error e, quando aplicável,
 recovery. Nunca devolva pilha de erro ao cliente.
@@ -314,8 +344,10 @@ lista de ações. O cliente nunca inventa ação; ele executa a lista.
 
 7.1 SQLite em DATA_DIR/fred.db com WAL. Tabelas: settings, features, tasks,
 events, versions, attachments, generated_prototypes, workspaces e
-workspace_repos. Anexos ficam em DATA_DIR/uploads, protótipos em
-DATA_DIR/generated e clones em DATA_DIR/workspaces.
+workspace_repos, brainstorm_sessions, brainstorm_notes e conversation_messages.
+Anexos ficam em
+DATA_DIR/uploads, protótipos em DATA_DIR/generated e clones em
+DATA_DIR/workspaces.
 
 7.2 O banco nasce vazio. Não há seed, features, tarefas, eventos, versões,
 métricas ou protótipos de exemplo. O diff usa o clone do workspace ativo; sem

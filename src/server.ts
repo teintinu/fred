@@ -21,6 +21,8 @@ import { cascadeCatalog, synthesize, transcribe, voiceRuntimeConfig, VoiceProvid
 import { trimWavSilence } from "./audio";
 import { handleCommand, normalize as normalizeCommand, type CommandResult } from "./router";
 import { LayaService } from "./laya";
+import { OpenHandsService, OpenHandsError } from "./openhands";
+import { consolidateUtterance } from "./conversation";
 import { listMetrics, loadDiff } from "./workspace";
 import {
   buildCatalog,
@@ -60,6 +62,7 @@ export interface AppContext {
   prototypes: PrototypeService;
   workspaces: WorkspaceService;
   laya: LayaService;
+  openhands: OpenHandsService;
   throttle: LoginThrottle;
 }
 
@@ -195,6 +198,7 @@ function applyConfiguration(ctx: AppContext): void {
   ctx.config = ctx.settings.apply();
   ctx.catalog = buildCatalog(ctx.config);
   ctx.laya.configure(ctx.config);
+  ctx.openhands.configure(ctx.config);
   if (ctx.config.openhandsUrl && !ctx.store.getSetting("provider.runtime")) {
     ctx.store.setSetting("provider.runtime", "openhands");
   }
@@ -206,12 +210,139 @@ const LAYA_INTENTS: Record<string, string> = {
   chart: "abrir gráficos",
   prototype: "abrir protótipos",
   workspace: "alternar workspace",
+  brainstorm: "abrir brainstorm",
   settings: "abrir ajustes",
   install: "instalar o aplicativo",
   help: "ajuda",
   mode_text: "mudar para modo texto",
   mode_voice: "mudar para modo voz",
 };
+
+interface ParsedAnnotation {
+  content: string;
+  workspaceQuery: string;
+  startNew: boolean;
+}
+
+function parseAnnotation(text: string): ParsedAnnotation | null {
+  const raw = text.trim();
+  const patterns: Array<{ re: RegExp; content: number; workspace: number; startNew?: boolean }> = [
+    {
+      re: /^(?:anotar|anota|anote|registrar|registra|adicionar|adiciona)\s+(?:rapidamente\s+)?(?:no\s+|na\s+|em\s+)?(?:workspace|projeto|area|área)\s+(.+?)\s*:\s*([\s\S]+)$/i,
+      workspace: 1,
+      content: 2,
+    },
+    {
+      re: /^(?:anotar|anota|anote|registrar|registra|adicionar|adiciona)\s+(?:rapidamente\s+)?(?:que\s+)?([\s\S]+?)\s+(?:no|na|em)\s+(?:workspace|projeto|area|área)\s+(.+)$/i,
+      content: 1,
+      workspace: 2,
+    },
+    {
+      re: /^(?:iniciar|comecar|começar|novo|nova)\s+brainstorm(?:\s+(?:no|na|em)\s+(?:workspace|projeto|area|área)\s+(.+?))?\s*:\s*([\s\S]+)$/i,
+      workspace: 1,
+      content: 2,
+      startNew: true,
+    },
+    {
+      re: /^(?:anotar|anota|anote|registrar|registra|adicionar|adiciona)\s+(?:rapidamente\s+)?(?:que\s+)?([\s\S]+)$/i,
+      workspace: -1,
+      content: 1,
+    },
+  ];
+  for (const pattern of patterns) {
+    const match = raw.match(pattern.re);
+    if (!match) continue;
+    const content = (match[pattern.content] ?? "").trim();
+    if (!content) continue;
+    return {
+      content,
+      workspaceQuery: pattern.workspace === -1 ? "" : (match[pattern.workspace] ?? "").trim(),
+      startNew: Boolean(pattern.startNew),
+    };
+  }
+  return null;
+}
+
+function brainstormSummary(ctx: AppContext, sessionId: number): Record<string, unknown> | null {
+  const session = ctx.store.getBrainstormSession(sessionId);
+  if (!session) return null;
+  const notes = ctx.store.listBrainstormNotes(sessionId);
+  return {
+    ...session,
+    notes,
+    noteCount: notes.length,
+  };
+}
+
+async function handleAnnotation(ctx: AppContext, text: string): Promise<CommandResult | null> {
+  const parsed = parseAnnotation(text);
+  if (!parsed) return null;
+  const workspaces = ctx.workspaces.list();
+  const active = ctx.workspaces.active();
+  let workspace = active;
+  let source: "rules" | "laya" = "rules";
+  if (parsed.workspaceQuery) {
+    const needle = normalizeCommand(parsed.workspaceQuery);
+    const exact = workspaces.find(
+      (item) => normalizeCommand(item.name) === needle || normalizeCommand(item.rootUrl) === needle,
+    );
+    const partial = workspaces.filter(
+      (item) =>
+        normalizeCommand(item.name).includes(needle) ||
+        normalizeCommand(item.rootUrl).includes(needle),
+    );
+    workspace = exact ?? (partial.length === 1 ? partial[0]! : null);
+    if (!workspace && partial.length > 1 && ctx.laya.enabled) {
+      workspace = await ctx.laya.chooseWorkspace(text, partial);
+      if (workspace) source = "laya";
+    }
+    if (!workspace) {
+      return {
+        intent: "brainstorm.workspace-missing",
+        reply: `Não encontrei o workspace "${parsed.workspaceQuery}". Disponíveis: ${workspaces.map((item) => item.name).join("; ") || "nenhum"}.`,
+        speech: "Não encontrei esse workspace.",
+        actions: [],
+        source: "rules",
+      };
+    }
+  }
+  if (!workspace) {
+    return {
+      intent: "brainstorm.no-workspace",
+      reply: "Nenhum workspace ativo. Crie ou selecione um workspace antes de anotar.",
+      speech: "Nenhum workspace ativo.",
+      actions: [],
+      source: "rules",
+    };
+  }
+  let session = parsed.startNew ? null : ctx.store.latestActiveBrainstorm(workspace.id);
+  const created = !session;
+  if (!session) {
+    session = ctx.store.createBrainstormSession({
+      title: `Brainstorm ${workspace.name}`,
+      workspaceId: workspace.id,
+      workspaceName: workspace.name,
+    });
+  }
+  const note = ctx.store.addBrainstormNote(session.id, parsed.content);
+  ctx.store.addEvent(
+    "brainstorm",
+    created ? `Brainstorm iniciado: ${session.title}` : `Anotação em ${session.title}`,
+    `${workspace.name}: ${parsed.content.slice(0, 180)}`,
+  );
+  const understanding = parsed.content.length > 280 ? `${parsed.content.slice(0, 277)}...` : parsed.content;
+  return {
+    intent: created ? "brainstorm.start" : "brainstorm.note",
+    reply: created
+      ? `Entendi que você quer iniciar um brainstorm no workspace ${workspace.name} com esta ideia: "${understanding}". Criei a sessão ${session.id} (${session.title}); ela fica ativa para continuar depois.`
+      : `Entendi que você quer acrescentar ao brainstorm ${session.title}, no workspace ${workspace.name}, esta ideia: "${understanding}". Anotei como nota ${note.id}; a sessão continua ativa para continuar depois.`,
+    speech: created
+      ? `Entendi: ${understanding}. Iniciei o brainstorm ${session.title} no workspace ${workspace.name}, e ele fica ativo para continuar.`
+      : `Entendi: ${understanding}. Anotei no brainstorm ${session.title}, que continua ativo.`,
+    actions: [{ type: "refresh_state" }],
+    source,
+  };
+}
 
 function workspaceCommand(text: string): { kind: "switch" | "cycle" | "current"; query: string } | null {
   const normalized = normalizeCommand(text).replace(/[.!?]+$/g, "").trim();
@@ -520,6 +651,11 @@ export function createApp(ctx: AppContext) {
           workspaces: ctx.workspaces.list(),
           activeWorkspace: ctx.workspaces.active(),
           llmSchedule: llmScheduleState(ctx),
+          conversation: ctx.store.listConversationMessages(),
+          brainstorms: ctx.store.listBrainstormSessions().map((session) => ({
+            ...session,
+            noteCount: ctx.store.listBrainstormNotes(session.id).length,
+          })),
           voice: voiceRuntimeConfig(ctx.config, active.llm),
           providers: { active, catalog: catalogForClient(ctx.catalog) },
         },
@@ -691,6 +827,144 @@ export function createApp(ctx: AppContext) {
       );
       broadcastTask(task);
       return json({ task, tasks: ctx.store.listTasks() }, 200, headers);
+    }
+
+    if (pathname === "/api/conversation" && method === "GET") {
+      return json({ messages: ctx.store.listConversationMessages() }, 200, headers);
+    }
+
+    if (pathname === "/api/conversation" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const user = typeof body.user === "string" ? body.user.trim().slice(0, 4_000) : "";
+      const assistant = typeof body.assistant === "string" ? body.assistant.trim().slice(0, 8_000) : "";
+      const mode = body.mode === "voice" ? "voice" : "text";
+      const intent = typeof body.intent === "string" ? body.intent.slice(0, 120) : "";
+      if (!user || !assistant) {
+        return json({ code: "EMPTY", error: "Mensagem vazia." }, 400, headers);
+      }
+      ctx.store.addConversationMessage({ role: "user", content: user, mode, intent });
+      ctx.store.addConversationMessage({ role: "assistant", content: assistant, mode, intent });
+      const consolidation = consolidateUtterance(user);
+      if (consolidation.changed) {
+        ctx.store.addConversationMessage({
+          role: "decision",
+          content: `Decisão consolidada: ${consolidation.final}`,
+          mode,
+          intent: "consolidacao",
+        });
+        ctx.store.addEvent(
+          "conversation",
+          "Fala consolidada",
+          `${consolidation.original.slice(0, 120)} -> ${consolidation.final}`,
+        );
+      }
+      return json(
+        {
+          messages: ctx.store.listConversationMessages(),
+          consolidation: consolidation.changed ? consolidation : null,
+        },
+        201,
+        headers,
+      );
+    }
+
+    if (pathname === "/api/brainstorms" && method === "GET") {
+      const workspaceId = Number.parseInt(url.searchParams.get("workspaceId") ?? "", 10);
+      const sessions = ctx.store
+        .listBrainstormSessions(Number.isInteger(workspaceId) ? workspaceId : undefined)
+        .map((session) => ({
+          ...session,
+          noteCount: ctx.store.listBrainstormNotes(session.id).length,
+          lastNote: ctx.store.listBrainstormNotes(session.id).at(-1)?.content ?? "",
+        }));
+      return json({ sessions }, 200, headers);
+    }
+
+    if (pathname === "/api/brainstorms" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const active = ctx.workspaces.active();
+      const workspaceId =
+        typeof body.workspaceId === "number" ? body.workspaceId : active?.id ?? 0;
+      const workspace = workspaceId ? ctx.workspaces.list().find((item) => item.id === workspaceId) : active;
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Workspace não encontrado." }, 400, headers);
+      const session = ctx.store.createBrainstormSession({
+        title:
+          typeof body.title === "string" && body.title.trim()
+            ? body.title.trim().slice(0, 120)
+            : `Brainstorm ${workspace.name}`,
+        workspaceId: workspace.id,
+        workspaceName: workspace.name,
+      });
+      ctx.store.addEvent("brainstorm", `Brainstorm iniciado: ${session.title}`, workspace.name);
+      return json({ session, sessions: ctx.store.listBrainstormSessions() }, 201, headers);
+    }
+
+    const brainstormNotesMatch = pathname.match(/^\/api\/brainstorms\/(\d+)\/notes$/);
+    if (brainstormNotesMatch && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const sessionId = Number.parseInt(brainstormNotesMatch[1]!, 10);
+      const session = ctx.store.getBrainstormSession(sessionId);
+      if (!session) return json({ code: "NOT_FOUND", error: "Brainstorm não encontrado." }, 404, headers);
+      const content = typeof body.content === "string" ? body.content.trim() : "";
+      if (!content) return json({ code: "EMPTY", error: "Anotação vazia." }, 400, headers);
+      ctx.store.addBrainstormNote(sessionId, content.slice(0, 5_000));
+      ctx.store.addEvent("brainstorm", `Anotação em ${session.title}`, content.slice(0, 180));
+      return json(brainstormSummary(ctx, sessionId), 200, headers);
+    }
+
+    const brainstormCloseMatch = pathname.match(/^\/api\/brainstorms\/(\d+)\/close$/);
+    if (brainstormCloseMatch && method === "POST") {
+      const sessionId = Number.parseInt(brainstormCloseMatch[1]!, 10);
+      const session = ctx.store.closeBrainstormSession(sessionId);
+      if (!session) return json({ code: "NOT_FOUND", error: "Brainstorm não encontrado." }, 404, headers);
+      return json({ session, sessions: ctx.store.listBrainstormSessions() }, 200, headers);
+    }
+
+    const brainstormMatch = pathname.match(/^\/api\/brainstorms\/(\d+)$/);
+    if (brainstormMatch && method === "GET") {
+      const detail = brainstormSummary(ctx, Number.parseInt(brainstormMatch[1]!, 10));
+      if (!detail) return json({ code: "NOT_FOUND", error: "Brainstorm não encontrado." }, 404, headers);
+      return json({ session: detail }, 200, headers);
+    }
+
+    if (pathname === "/api/openhands/configure" && method === "POST") {
+      const result = await ctx.openhands.configureLlm();
+      return json(result, result.ok ? 200 : 502, headers);
+    }
+
+    if (pathname === "/api/openhands/conversation" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+      if (!prompt) return json({ code: "EMPTY", error: "Descreva a tarefa." }, 400, headers);
+      try {
+        const conversation = await ctx.openhands.createConversation(prompt.slice(0, 8_000));
+        return json({ conversation }, 201, headers);
+      } catch (error) {
+        if (error instanceof OpenHandsError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "OPENHANDS_FAILED", error: (error as Error).message }, 502, headers);
+      }
     }
 
     if (pathname === "/api/laya/test" && method === "POST") {
@@ -1108,6 +1382,39 @@ export function createApp(ctx: AppContext) {
           : undefined,
         attachments: attachmentContext,
       };
+      const annotationOutcome = await handleAnnotation(ctx, text);
+      if (annotationOutcome) return json(annotationOutcome, 200, headers);
+      const openHandsMatch = text.match(
+        /^(?:mande|envie|delegue|passe|implemente)\s+(?:para\s+|no\s+|ao\s+)?(?:o\s+)?openhands\s*[:\-]?\s*([\s\S]+)$/i,
+      );
+      if (openHandsMatch?.[1]?.trim()) {
+        try {
+          const conversation = await ctx.openhands.createConversation(openHandsMatch[1].trim());
+          return json(
+            {
+              intent: "openhands.task",
+              reply: `Tarefa enviada ao OpenHands. Conversa ${conversation.id}: ${conversation.url}`,
+              speech: "Tarefa enviada ao OpenHands.",
+              actions: [{ type: "open_url", value: conversation.url }],
+              source: "openhands",
+            },
+            200,
+            headers,
+          );
+        } catch (error) {
+          return json(
+            {
+              intent: "openhands.error",
+              reply: `Não consegui criar a conversa no OpenHands: ${(error as Error).message}`,
+              speech: "Falha ao enviar para o OpenHands.",
+              actions: [],
+              source: "openhands",
+            },
+            200,
+            headers,
+          );
+        }
+      }
       const workspaceOutcome = await handleWorkspaceCommand(ctx, text);
       let outcome: CommandResult;
       if (workspaceOutcome) {
@@ -1261,10 +1568,11 @@ async function discoverOpenHands(ctx: AppContext): Promise<void> {
   for (const candidate of candidates) {
     if (!(await probe(candidate))) continue;
     try {
-      ctx.settings.save({ FRED_OPENHANDS_URL: candidate });
+      const ui = `${candidate.replace(/\/+$/, "")}/canvas`;
+      ctx.settings.save({ FRED_OPENHANDS_URL: ui });
       applyConfiguration(ctx);
       ctx.store.setSetting("provider.runtime", "openhands");
-      ctx.store.addEvent("config", "OpenHands configurado automaticamente", candidate);
+      ctx.store.addEvent("config", "OpenHands configurado automaticamente", ui);
       return;
     } catch {
       // segue para o próximo candidato
@@ -1300,6 +1608,7 @@ export function startServer(baseConfig: AppConfig): {
   const prototypes = new PrototypeService(store, config.dataDir);
   const workspaces = new WorkspaceService(store, config);
   const laya = new LayaService(config);
+  const openhands = new OpenHandsService(config);
   const ctx: AppContext = {
     config,
     baseConfig,
@@ -1310,6 +1619,7 @@ export function startServer(baseConfig: AppConfig): {
     prototypes,
     workspaces,
     laya,
+    openhands,
     throttle: new LoginThrottle(),
   };
   const handler = createApp(ctx);
@@ -1326,6 +1636,7 @@ export function startServer(baseConfig: AppConfig): {
 
   if (config.openhandsUrl) {
     store.setSetting("provider.runtime", "openhands");
+    void openhands.configureLlm();
   }
   if (config.env === "production") {
     void discoverOpenHands(ctx);

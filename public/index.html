@@ -64,6 +64,7 @@
           <ol id="feature-list" class="feature-list"></ol>
           <div class="sidebar-foot">
             <button id="open-workspaces" class="btn ghost wide" type="button">Workspaces</button>
+            <button id="open-brainstorm" class="btn ghost wide" type="button">Brainstorm</button>
             <button id="open-kanban" class="btn ghost wide" type="button">Abrir Kanban</button>
           </div>
         </aside>
@@ -101,6 +102,13 @@
                 <li>Reinicie o deployment e recarregue esta página.</li>
               </ol>
               <a class="btn ghost" href="https://github.com/OpenHands/OpenHands" target="_blank" rel="noreferrer noopener">Abrir repositório do OpenHands</a>
+            </div>
+            <div id="openhands-bar" class="openhands-bar hidden">
+              <span id="openhands-url"></span>
+              <input id="openhands-task" placeholder="Descreva a tarefa para o OpenHands..." aria-label="Tarefa para o OpenHands" />
+              <button id="openhands-create" class="btn accent" type="button">Enviar ao OpenHands</button>
+              <a id="openhands-open" class="btn ghost" href="https://github.com/OpenHands/OpenHands" target="_blank" rel="noreferrer noopener">Abrir em nova aba</a>
+              <button id="openhands-reload" class="btn ghost" type="button">Recarregar</button>
             </div>
             <iframe id="openhands-frame" title="OpenHands" hidden></iframe>
           </div>

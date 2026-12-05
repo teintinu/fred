@@ -66,7 +66,13 @@ local.
 2.10 Trocar de workspace por voz: "usar workspace nome", "alternar workspace" ou
 "qual workspace está ativo". O modo voz opera um workspace ativo por vez.
 
-2.11 Ativar notificações de tarefa no configurador, seção Aplicativo. Tarefa
+2.11 Ativar notificações de tarefa no configurador, seção Aplicativo.
+
+2.12 Anotar rápido por voz: "anotar no workspace Fred: ideia". A anotação cria
+ou continua um brainstorm persistente, visível no canvas Brainstorm.
+
+2.13 O histórico de voz aparece no modo texto; correções como "ou melhor"
+geram uma decisão consolidada. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 
@@ -91,11 +97,14 @@ ainda não alimenta o kanban sozinha.
 3.5 O assistente de LLMs usa o catálogo público do OpenRouter com fallback para
 uma tabela local; confirme o preço no link antes de aprovar.
 
-3.6 Laya é opcional: o Fred chama um laya-serve externo em /v1/systemone para
-escolhas simples e cai nas regras locais se não houver URL ou resposta.
+3.6 O laya-serve roda no namespace fred em http://laya-serve:8000, com o
+checkpoint multilingual. O Fred usa /v1/systemone para escolhas simples e cai
+nas regras locais se não houver resposta.
 
-3.7 O OpenHands é externo. Se a URL existir, o runtime é selecionado
-automaticamente e o Fred sonda candidatos na inicialização.
+3.7 O OpenHands roda na teintinu-net em
+https://openhands.teintinu.com/canvas, namespace openhands. O Fred seleciona o
+runtime automaticamente, abre a interface na aba OpenHands e cria conversas por
+API com o comando "mande para o OpenHands: ..." ou o formulário da aba.
 
 3.8 A lista completa está em docs/09-backlog-e-riscos.txt.
 

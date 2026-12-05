@@ -1,0 +1,73 @@
+FRED — ANOTAÇÃO RÁPIDA E BRAINSTORM
+
+1. OBJETIVO
+
+1.1 Registrar uma ideia em segundos por voz, sem abrir formulário, e manter a
+sessão de brainstorm disponível para continuar no modo texto ou em outro dia.
+
+1.2 A anotação pertence a um workspace. Sem workspace explícito, usa o ativo.
+
+2. COMANDOS DE VOZ
+
+2.1 Com workspace explícito:
+
+a) "anotar no workspace Fred: comprar café";
+b) "anotar rapidamente no workspace Fred: revisar a tela de aprovação";
+c) "anotar revisar a tela de aprovação no workspace Fred".
+
+2.2 Sem workspace explícito, usa o workspace ativo:
+
+"anotar que a tela de aprovação precisa de um estado vazio".
+
+2.3 Iniciar uma sessão nova:
+
+"iniciar brainstorm no workspace Fred: ideias para o onboarding".
+
+2.4 Abrir o canvas:
+
+"abrir brainstorm".
+
+3. PERSISTÊNCIA
+
+3.1 A primeira anotação cria uma sessão ativa no SQLite. As seguintes entram na
+mesma sessão ativa do workspace.
+
+3.2 A sessão guarda título, workspace, status, criação e atualização. As notas
+guardam conteúdo e horário.
+
+3.3 A sessão permanece ativa até o PO tocar em Concluir no canvas.
+
+3.4 Depois de concluída, uma nova anotação cria outra sessão.
+
+4. CANVAS BRAINSTORM
+
+4.1 O botão Brainstorm fica no rodapé da barra lateral do modo texto.
+
+4.2 O canvas lista as sessões, mostra as notas em ordem, permite anotar, criar
+uma sessão nova e concluir.
+
+4.3 O estado vazio explica o comando de voz para começar.
+
+5. CONTINUIDADE ENTRE MODOS
+
+5.1 A conversa de voz e a de texto usam o mesmo histórico persistido no
+servidor.
+
+5.2 Ao alternar para o modo texto, as falas de voz aparecem com o rótulo "voz".
+
+5.3 A anotação de brainstorm aparece no canvas e a resposta do Fred no
+histórico, permitindo continuar a discussão por texto.
+
+6. CONSOLIDAÇÃO DE CORREÇÃO
+
+6.1 Quando o PO se corrige, o Fred guarda a decisão final como uma mensagem
+consolidada.
+
+6.2 Exemplo: "quero isso ou melhor quero aquilo" resulta em
+"Decisão consolidada: quero aquilo".
+
+6.3 Marcadores reconhecidos: ou melhor, melhor ainda, na verdade, corrigindo,
+em vez disso, quero dizer, não quero.
+
+6.4 A fala original continua no histórico; a decisão consolidada é uma linha
+separada, com o rótulo consolidado.

@@ -64,6 +64,7 @@ export class LayaService {
       chart: "gráfico, métrica, indicador, cobertura",
       prototype: "protótipo, prototipação, maquete, gerar tela",
       workspace: "workspace, repositório raiz, submódulo, trocar projeto",
+      brainstorm: "anotar ideia, brainstorm, anotação, continuar depois",
       settings: "configuração, ajustes, chaves, tokens, provedores",
       install: "instalar aplicativo, PWA, tela inicial",
       help: "ajuda, o que você sabe fazer, comandos",
