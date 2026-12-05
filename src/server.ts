@@ -576,7 +576,7 @@ async function testIntegration(
 }
 
 export function createApp(ctx: AppContext) {
-  return async function fetch(request: Request, server: { requestIP?: (req: Request) => { address: string } | null }) {
+  return async function handle(request: Request, server: { requestIP?: (req: Request) => { address: string } | null }) {
     const url = new URL(request.url);
     const pathname = decodeURIComponent(url.pathname);
     const method = request.method.toUpperCase();
