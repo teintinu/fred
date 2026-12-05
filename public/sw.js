@@ -1,4 +1,4 @@
-const CACHE = "fred-shell-v6";
+const CACHE = "fred-shell-v8";
 const ASSETS = [
   "/",
   "/app.css",

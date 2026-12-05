@@ -286,6 +286,9 @@ a) "resolver pendências" fala as tarefas abertas por prioridade e permite
    concluir, pular ou revisar.
 b) Review de PR usa a URL da tarefa, mostra uma mudança por vez e fala um resumo
    humano sem números de tarefa nem código literal.
+b.1 O review identifica o artefato como código, especificação, arquitetura ou
+   protótipo e aplica critérios próprios. A explicação e a resposta usam esses
+   critérios, sem misturar exigências de código com documento ou protótipo.
 c) O merge só é permitido quando todas as mudanças carregadas foram aprovadas;
    diff parcial mantém o merge bloqueado.
 d) A revisão persiste aprovações, notas e posição no SQLite.

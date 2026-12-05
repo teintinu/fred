@@ -13,8 +13,18 @@ export interface PrFile {
   patch: string;
 }
 
+export type ArtifactKind = "code" | "spec" | "architecture" | "prototype";
+
+export interface ArtifactCriteria {
+  kind: ArtifactKind;
+  label: string;
+  checklist: string[];
+  systemPrompt: string;
+}
+
 export interface PrInfo {
   title: string;
+  body: string;
   state: string;
   draft: boolean;
   merged: boolean;
@@ -51,7 +61,91 @@ export function parsePrUrl(raw: string): PrRef | null {
   }
 }
 
-export function summarizeFile(file: PrFile): string {
+export function artifactCriteria(kind: ArtifactKind): ArtifactCriteria {
+  switch (kind) {
+    case "spec":
+      return {
+        kind,
+        label: "Especificação",
+        checklist: [
+          "O problema e o objetivo estão claros?",
+          "O escopo e o que fica fora estão explícitos?",
+          "Os critérios de aceite são verificáveis?",
+          "As decisões e suposições estão registradas?",
+        ],
+        systemPrompt:
+          "Revise uma especificação de produto. Verifique problema, objetivo, escopo, não escopo, critérios de aceite, decisões e riscos. Não peça código.",
+      };
+    case "architecture":
+      return {
+        kind,
+        label: "Arquitetura",
+        checklist: [
+          "As fronteiras e dependências apontam para dentro?",
+          "As decisões têm justificativa e alternativa?",
+          "Os riscos e impactos operacionais estão claros?",
+          "O documento permite executar sem conversa extra?",
+        ],
+        systemPrompt:
+          "Revise um documento de arquitetura. Verifique fronteiras, regra de dependência, decisões, alternativas, riscos e executabilidade. Não peça código.",
+      };
+    case "prototype":
+      return {
+        kind,
+        label: "Protótipo",
+        checklist: [
+          "O protótipo testa uma hipótese clara?",
+          "O fluxo principal é compreensível?",
+          "O código é descartável e não vazou para produção?",
+          "O que deve ser validado com o PO está explícito?",
+        ],
+        systemPrompt:
+          "Revise um protótipo descartável. Verifique hipótese, fluxo, clareza visual, isolamento e o que não deve ir para produção.",
+      };
+    default:
+      return {
+        kind: "code",
+        label: "Código",
+        checklist: [
+          "O comportamento contratado foi preservado?",
+          "Há teste para o caminho novo e para a falha?",
+          "A mudança respeita as fronteiras da arquitetura?",
+          "Há risco de segurança, dados ou concorrência?",
+        ],
+        systemPrompt:
+          "Revise código. Verifique comportamento, testes, fronteiras, segurança, dados e concorrência. Explique o risco em linguagem de produto.",
+      };
+  }
+}
+
+export function inferArtifactKind(input: {
+  title: string;
+  body: string;
+  files: PrFile[];
+}): ArtifactKind {
+  const text = `${input.title}\n${input.body}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (/prototip|protótipo|maquete|vibe|disposable/.test(text)) return "prototype";
+  if (/arquitetura|architecture|adr|design doc|decisao tecnica/.test(text)) return "architecture";
+  if (/especifica|spec|requisito|brainstorm|historia de usuario|user story/.test(text)) return "spec";
+  const names = input.files.map((file) => file.filename.toLowerCase());
+  if (names.some((name) => name.includes("prototype") || name.endsWith(".html"))) return "prototype";
+  if (names.some((name) => name.includes("docs/") && /arquitetura|architecture/.test(name))) return "architecture";
+  return "code";
+}
+
+export function summarizeFile(file: PrFile, artifact: ArtifactKind = "code"): string {
+  if (artifact === "spec") {
+    return `Documento de especificação: ${file.additions} linha(s) adicionada(s), ${file.deletions} removida(s). Confira problema, escopo e critérios de aceite.`;
+  }
+  if (artifact === "architecture") {
+    return `Documento de arquitetura: ${file.additions} linha(s) adicionada(s), ${file.deletions} removida(s). Confira fronteiras, decisões e riscos.`;
+  }
+  if (artifact === "prototype") {
+    return `Protótipo descartável: ${file.additions} linha(s) adicionada(s), ${file.deletions} removida(s). Confira hipótese, fluxo e isolamento.`;
+  }
   const area = (() => {
     const name = file.filename.toLowerCase();
     if (name.includes(".env") || name.includes("docker") || name.includes("deploy")) return "configuração de ambiente";
@@ -103,6 +197,7 @@ export class GitHubReview {
     }
     const data = (await response.json()) as {
       title?: string;
+      body?: string | null;
       state?: string;
       draft?: boolean;
       merged?: boolean;
@@ -111,6 +206,7 @@ export class GitHubReview {
     };
     return {
       title: data.title ?? `PR ${ref.number}`,
+      body: data.body ?? "",
       state: data.state ?? "unknown",
       draft: Boolean(data.draft),
       merged: Boolean(data.merged),

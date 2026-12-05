@@ -17,7 +17,15 @@ import { AttachmentService } from "./attachments";
 import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
 import type { TaskStatus } from "./store";
-import { GitHubReview, parsePrUrl, summarizeFile, ReviewError } from "./review";
+import {
+  artifactCriteria,
+  GitHubReview,
+  inferArtifactKind,
+  parsePrUrl,
+  summarizeFile,
+  ReviewError,
+  type ArtifactKind,
+} from "./review";
 import { LLM_PRICES, parseSchedule, researchPrices, resolveSchedule, suggestSchedule } from "./llm-schedule";
 import { cascadeCatalog, synthesize, transcribe, voiceRuntimeConfig, VoiceProviderError } from "./voice";
 import { trimWavSilence } from "./audio";
@@ -580,8 +588,14 @@ function reviewPayload(ctx: AppContext, sessionId: number) {
   const current = files[currentIndex]!;
   const approved = files.filter((file) => Boolean(file.approvedAt)).length;
   const allApproved = approved === files.length;
+  const artifact = (["code", "spec", "architecture", "prototype"] as const).includes(
+    session.artifact as ArtifactKind,
+  )
+    ? (session.artifact as ArtifactKind)
+    : "code";
   return {
     session,
+    criteria: artifactCriteria(artifact),
     files: files.map((file) => ({
       id: file.id,
       filename: file.filename,
@@ -612,7 +626,7 @@ function reviewClient(ctx: AppContext): GitHubReview {
   return new GitHubReview(ctx.config.scm.github.token, ctx.config.scm.github.apiUrl);
 }
 
-async function openReview(ctx: AppContext, taskId: number, prUrlInput = "") {
+async function openReview(ctx: AppContext, taskId: number, prUrlInput = "", artifactInput = "") {
   const workspace = ctx.workspaces.active();
   if (!workspace) throw new ReviewError("Nenhum workspace ativo.", "NO_WORKSPACE", 409);
   if (!ctx.config.scm.github.token) throw new ReviewError("GitHub sem token para revisar o PR.", "NO_TOKEN", 409);
@@ -632,6 +646,12 @@ async function openReview(ctx: AppContext, taskId: number, prUrlInput = "") {
   if (info.merged) throw new ReviewError("Este PR já foi mergeado.", "ALREADY_MERGED", 409);
   const files = await client.listFiles(ref);
   if (files.length === 0) throw new ReviewError("O PR não tem arquivos revisáveis.", "NO_FILES", 409);
+  const requestedArtifact = (["code", "spec", "architecture", "prototype"] as const).find(
+    (kind) => kind === artifactInput,
+  );
+  const artifact: ArtifactKind =
+    requestedArtifact ??
+    inferArtifactKind({ title: info.title, body: info.body, files });
   if (info.changedFiles && files.length < info.changedFiles) {
     throw new ReviewError(
       `O PR informa ${info.changedFiles} mudanças, mas só ${files.length} puderam ser carregadas. O merge fica bloqueado.`,
@@ -647,6 +667,7 @@ async function openReview(ctx: AppContext, taskId: number, prUrlInput = "") {
     repo: ref.repo,
     number: ref.number,
     title: info.title,
+    artifact,
   });
   for (const file of files) {
     ctx.store.addReviewFile({
@@ -656,7 +677,7 @@ async function openReview(ctx: AppContext, taskId: number, prUrlInput = "") {
       additions: file.additions,
       deletions: file.deletions,
       patch: file.patch,
-      summary: summarizeFile(file),
+      summary: summarizeFile(file, artifact),
     });
   }
   return { session: created, reused: false };
@@ -1274,8 +1295,9 @@ export function createApp(ctx: AppContext) {
       }
       const taskId = typeof body.taskId === "number" ? body.taskId : 0;
       const prUrl = typeof body.prUrl === "string" ? body.prUrl : "";
+      const artifact = typeof body.artifact === "string" ? body.artifact : "";
       try {
-        const opened = await openReview(ctx, taskId, prUrl);
+        const opened = await openReview(ctx, taskId, prUrl, artifact);
         const payload = reviewPayload(ctx, opened.session.id);
         const reviewTask = taskId ? ctx.store.getTask(taskId) : null;
         if (reviewTask?.conversationId) {
@@ -1348,9 +1370,10 @@ export function createApp(ctx: AppContext) {
         const active = activeProviders(ctx);
         const llm = findProvider(ctx.catalog.llm, active.llm);
         if (llm?.descriptor.available) {
+          const criteria = artifactCriteria((payload.session.artifact as ArtifactKind) || "code");
           explanation = await llm.complete({
             system:
-              "Explique em português do Brasil, em no máximo 5 frases, o que esta mudança faz e o risco principal. Não leia caminhos, números ou código literal. Seja concreto e humano.",
+              `${criteria.systemPrompt} Explique em português do Brasil, em no máximo 5 frases, o que esta mudança faz, se atende aos critérios e o risco principal. Não leia caminhos, números ou código literal.`,
             messages: [
               {
                 role: "user",
@@ -1395,9 +1418,10 @@ export function createApp(ctx: AppContext) {
         const active = activeProviders(ctx);
         const llm = findProvider(ctx.catalog.llm, active.llm);
         if (llm?.descriptor.available) {
+          const criteria = artifactCriteria((payload.session.artifact as ArtifactKind) || "code");
           answer = await llm.complete({
             system:
-              "Você está revisando um PR no Fred. Responda em português do Brasil, em no máximo 4 frases, sobre a mudança atual. Não leia caminhos nem números de linha. Se não souber, diga o limite.",
+              `${criteria.systemPrompt} Responda em português do Brasil, em no máximo 4 frases, sobre a mudança atual. Não leia caminhos nem números de linha. Se não souber, diga o limite.`,
             messages: [
               {
                 role: "user",

@@ -91,6 +91,7 @@ export interface ReviewSessionRecord {
   repo: string;
   number: number;
   title: string;
+  artifact: string;
   status: ReviewSessionStatus;
   currentIndex: number;
   createdAt: string;
@@ -316,6 +317,7 @@ export class Store {
         repo TEXT NOT NULL,
         number INTEGER NOT NULL,
         title TEXT NOT NULL,
+        artifact TEXT NOT NULL DEFAULT 'code',
         status TEXT NOT NULL DEFAULT 'active',
         current_index INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
@@ -471,6 +473,13 @@ export class Store {
     }
     if (!conversationColumns.includes("openhands_updated_at")) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN openhands_updated_at TEXT NOT NULL DEFAULT '';");
+    }
+    const reviewColumns = this.db
+      .query<{ name: string }, []>("PRAGMA table_info(review_sessions)")
+      .all()
+      .map((column) => column.name);
+    if (!reviewColumns.includes("artifact")) {
+      this.db.exec("ALTER TABLE review_sessions ADD COLUMN artifact TEXT NOT NULL DEFAULT 'code';");
     }
     const agentJobColumns = this.db
       .query<{ name: string }, []>("PRAGMA table_info(agent_jobs)")
@@ -820,13 +829,14 @@ export class Store {
     repo: string;
     number: number;
     title: string;
+    artifact?: string;
   }): ReviewSessionRecord {
     const now = new Date().toISOString();
     const result = this.db
       .query(
         `INSERT INTO review_sessions
-          (workspace_id, task_id, pr_url, owner, repo, number, title, status, current_index, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 0, ?, ?)`,
+          (workspace_id, task_id, pr_url, owner, repo, number, title, artifact, status, current_index, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, ?, ?)`,
       )
       .run(
         input.workspaceId,
@@ -836,6 +846,7 @@ export class Store {
         input.repo,
         input.number,
         input.title,
+        input.artifact ?? "code",
         now,
         now,
       );
@@ -847,7 +858,7 @@ export class Store {
       this.db
         .query<ReviewSessionRecord, [number]>(
           `SELECT id, workspace_id AS workspaceId, task_id AS taskId, pr_url AS prUrl,
-                  owner, repo, number, title, status, current_index AS currentIndex,
+                  owner, repo, number, title, artifact, status, current_index AS currentIndex,
                   created_at AS createdAt, updated_at AS updatedAt
            FROM review_sessions WHERE id = ?`,
         )
@@ -860,7 +871,7 @@ export class Store {
       this.db
         .query<ReviewSessionRecord, [number]>(
           `SELECT id, workspace_id AS workspaceId, task_id AS taskId, pr_url AS prUrl,
-                  owner, repo, number, title, status, current_index AS currentIndex,
+                  owner, repo, number, title, artifact, status, current_index AS currentIndex,
                   created_at AS createdAt, updated_at AS updatedAt
            FROM review_sessions WHERE task_id = ? AND status IN ('active','ready')
            ORDER BY id DESC LIMIT 1`,

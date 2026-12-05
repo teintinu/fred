@@ -1959,8 +1959,10 @@ function renderReviewCanvas() {
   }
   const current = review.current;
   const currentIndex = review.files.findIndex((file) => file.current);
+  const criteria = review.criteria ?? { label: "Código", checklist: [] };
   canvasBody.innerHTML = `
-    <p class="source-tag">${escapeHtml(review.session.title)} · ${review.approved}/${review.files.length} aprovada(s)</p>
+    <p class="source-tag">${escapeHtml(review.session.title)} · ${escapeHtml(criteria.label)} · ${review.approved}/${review.files.length} aprovada(s)</p>
+    ${criteria.checklist?.length ? `<div class="review-criteria"><strong>Critérios de ${escapeHtml(criteria.label)}</strong><ul>${criteria.checklist.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></div>` : ""}
     <div class="review-progress"><span>Mudança ${currentIndex + 1} de ${review.files.length}${current.approved ? " · aprovada" : ""}</span><span>${escapeHtml(current.filename)}</span></div>
     <p>${escapeHtml(current.summary)}</p>
     ${review.explanation ? `<div class="review-answer">${escapeHtml(review.explanation)}</div>` : ""}

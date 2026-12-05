@@ -756,3 +756,15 @@ preservado e o motivo volta para a conversa.
 
 52.4 O PR pode ser de código, especificação, arquitetura ou protótipo. A conversa
 recebe a URL e oferece revisão no Fred, arquivo por arquivo.
+
+
+53. 2026-12-05 22:35, REVIEW POR TIPO DE ARTEFATO
+
+53.1 O review identifica o PR como código, especificação, arquitetura ou
+protótipo.
+
+53.2 Cada tipo tem critérios próprios, exibidos antes do diff e usados na
+explicação e na pergunta ao modelo.
+
+53.3 A aprovação e o merge continuam exclusivos do PO ou do fluxo do Fred; o
+agente que produziu o artefato não aprova.
