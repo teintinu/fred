@@ -139,10 +139,8 @@ exemplo.
 
 5.2 A coluna esquerda lista projetos, quantidade de features e a fila ordenada.
 
-5.3 A coluna central tem duas abas:
-
-a) Conversa: mensagens do Fred e do PO, com origem da resposta;
-b) OpenHands: iframe da interface oficial ou instrução de conexão.
+5.3 A coluna central exibe a conversa do Fred e do PO, com origem da resposta.
+A execução do OpenHands é interna e não tem aba própria.
 
 5.4 A coluna direita mostra os últimos eventos com tipo, título, detalhe e tempo
 relativo.

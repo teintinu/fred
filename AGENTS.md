@@ -62,7 +62,7 @@ b) Modo texto: interface completa com conversa, árvore de projetos, atividade
 2.3 O que o Fred não é:
 
 a) Não é um editor de código.
-b) Não substitui o OpenHands; embute a interface oficial quando
+b) Não substitui o OpenHands; usa o OpenHands como executor interno quando
    FRED_OPENHANDS_URL está configurada.
 c) Não faz deploy automático de beta ou produção.
 d) Não guarda segredo de fornecedor no navegador.
