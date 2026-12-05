@@ -133,6 +133,27 @@ export interface ConversationRecord {
   updatedAt: string;
 }
 
+export type AgentJobStatus = "queued" | "running" | "done" | "error";
+
+export interface AgentJobRecord {
+  id: number;
+  conversationId: number;
+  workspaceId: number;
+  title: string;
+  brief: string;
+  role: string;
+  deliverable: string;
+  status: AgentJobStatus;
+  branch: string;
+  worktreePath: string;
+  openhandsConversationId: string;
+  openhandsUrl: string;
+  result: string;
+  error: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ConversationMessageRecord {
   id: number;
   conversationId: number;
@@ -331,6 +352,25 @@ export class Store {
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS agent_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id INTEGER NOT NULL,
+        workspace_id INTEGER NOT NULL DEFAULT 0,
+        title TEXT NOT NULL,
+        brief TEXT NOT NULL DEFAULT '',
+        role TEXT NOT NULL DEFAULT 'pm',
+        deliverable TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'queued',
+        branch TEXT NOT NULL DEFAULT '',
+        worktree_path TEXT NOT NULL DEFAULT '',
+        openhands_conversation_id TEXT NOT NULL DEFAULT '',
+        openhands_url TEXT NOT NULL DEFAULT '',
+        result TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_agent_jobs_conversation ON agent_jobs(conversation_id);
       CREATE TABLE IF NOT EXISTS conversation_messages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         conversation_id INTEGER NOT NULL DEFAULT 0,
@@ -1006,6 +1046,99 @@ export class Store {
     this.db.query("DELETE FROM conversation_messages WHERE conversation_id = ?").run(id);
     const result = this.db.query("DELETE FROM conversations WHERE id = ?").run(id);
     return result.changes > 0;
+  }
+
+  createAgentJob(input: {
+    conversationId: number;
+    workspaceId?: number;
+    title: string;
+    brief: string;
+    role?: string;
+    deliverable?: string;
+  }): AgentJobRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query(
+        `INSERT INTO agent_jobs (conversation_id, workspace_id, title, brief, role, deliverable, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.conversationId,
+        input.workspaceId ?? 0,
+        input.title.slice(0, 120),
+        input.brief,
+        input.role ?? "pm",
+        input.deliverable ?? "",
+        now,
+        now,
+      );
+    return this.getAgentJob(Number(result.lastInsertRowid))!;
+  }
+
+  getAgentJob(id: number): AgentJobRecord | null {
+    return (
+      this.db
+        .query<AgentJobRecord, [number]>(
+          `SELECT id, conversation_id AS conversationId, workspace_id AS workspaceId, title, brief,
+                  role, deliverable, status, branch, worktree_path AS worktreePath,
+                  openhands_conversation_id AS openhandsConversationId,
+                  openhands_url AS openhandsUrl, result, error,
+                  created_at AS createdAt, updated_at AS updatedAt
+           FROM agent_jobs WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  listAgentJobs(conversationId?: number): AgentJobRecord[] {
+    if (conversationId) {
+      return this.db
+        .query<AgentJobRecord, [number]>(
+          `SELECT id, conversation_id AS conversationId, workspace_id AS workspaceId, title, brief,
+                  role, deliverable, status, branch, worktree_path AS worktreePath,
+                  openhands_conversation_id AS openhandsConversationId,
+                  openhands_url AS openhandsUrl, result, error,
+                  created_at AS createdAt, updated_at AS updatedAt
+           FROM agent_jobs WHERE conversation_id = ? ORDER BY id ASC`,
+        )
+        .all(conversationId);
+    }
+    return this.db
+      .query<AgentJobRecord, []>(
+        `SELECT id, conversation_id AS conversationId, workspace_id AS workspaceId, title, brief,
+                role, deliverable, status, branch, worktree_path AS worktreePath,
+                openhands_conversation_id AS openhandsConversationId,
+                openhands_url AS openhandsUrl, result, error,
+                created_at AS createdAt, updated_at AS updatedAt
+         FROM agent_jobs ORDER BY id ASC`,
+      )
+      .all();
+  }
+
+  updateAgentJob(
+    id: number,
+    input: Partial<Pick<AgentJobRecord, "status" | "branch" | "worktreePath" | "openhandsConversationId" | "openhandsUrl" | "result" | "error">>,
+  ): AgentJobRecord | null {
+    const job = this.getAgentJob(id);
+    if (!job) return null;
+    this.db
+      .query(
+        `UPDATE agent_jobs SET status = ?, branch = ?, worktree_path = ?,
+                openhands_conversation_id = ?, openhands_url = ?, result = ?, error = ?,
+                updated_at = ? WHERE id = ?`,
+      )
+      .run(
+        input.status ?? job.status,
+        input.branch ?? job.branch,
+        input.worktreePath ?? job.worktreePath,
+        input.openhandsConversationId ?? job.openhandsConversationId,
+        input.openhandsUrl ?? job.openhandsUrl,
+        input.result ?? job.result,
+        input.error ?? job.error,
+        new Date().toISOString(),
+        id,
+      );
+    return this.getAgentJob(id);
   }
 
   addConversationMessage(input: {

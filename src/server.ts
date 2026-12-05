@@ -30,6 +30,7 @@ import { AGENT_ROLES, detectAgentRole } from "./roles";
 import { detectConversationKind, isCommandLike } from "./conversation-kind";
 import { buildWorkspaceContext, needsWorkspaceContext } from "./workspace-context";
 import { OpenHandsBridge } from "./openhands-bridge";
+import { AgentJobRunner, planAgentJobs } from "./agent-jobs";
 import { shouldDelegateToOpenHands, shouldMirrorToOpenHands } from "./openhands-delegation";
 import { listMetrics, loadDiff } from "./workspace";
 import {
@@ -72,6 +73,7 @@ export interface AppContext {
   laya: LayaService;
   openhands: OpenHandsService;
   openhandsBridge: OpenHandsBridge;
+  agentJobs: AgentJobRunner;
   throttle: LoginThrottle;
 }
 
@@ -1846,6 +1848,7 @@ export function createApp(ctx: AppContext) {
         {
           conversation,
           messages: ctx.store.listConversationMessages(80, conversation.id),
+          jobs: ctx.agentJobs?.list(conversation.id) ?? [],
         },
         200,
         headers,
@@ -2015,7 +2018,11 @@ export function createApp(ctx: AppContext) {
             )
             .catch(() => undefined);
         }
-      } else if (!conversation.openhandsConversationId && intent !== "openhands.delegated") {
+      } else if (
+        !conversation.openhandsConversationId &&
+        intent !== "openhands.delegated" &&
+        ctx.store.listAgentJobs(conversation.id).length === 0
+      ) {
         const active = ctx.workspaces.active();
         if (active && ctx.openhands.enabled) {
           const workspacePath = ctx.workspaces.activeRoot();
@@ -2690,42 +2697,42 @@ export function createApp(ctx: AppContext) {
         })
       ) {
         const workspacePath = ctx.workspaces.activeRoot();
-        const projectHistory = ctx.store
-          .listConversationMessages(20, conversation.id)
-          .filter((message) => shouldMirrorToOpenHands(message))
-          .slice(-10)
-          .map((message) => `${message.role === "user" ? "PO" : "FRED"}: ${message.content.slice(0, 1_200)}`)
-          .join("\n");
-        const brief = [
-          "Você é o agente de execução do Fred. O PM Fred já analisou o pedido; sua função é executar no workspace.",
-          `Workspace ativo: ${workspacePath} · branch ${activeWorkspace.branch || "padrão"}.`,
-          projectHistory ? `Histórico da conversa (sem assuntos internos do Fred):\n${projectHistory}` : "",
-          `Pedido do PO: ${text}`,
-          `Decisão/plano do PM Fred:\n${outcome.reply}`,
-          "Você pode criar branch, commits e abrir PR; nunca faça merge, aprove PR, crie tag ou faça deploy. O entregável pode ser código, especificação, documento de arquitetura ou protótipo; escolha o formato adequado.",
-          "Se não houver credencial Git no ambiente, deixe as mudanças commitadas no workspace e informe o caminho; o Fred fará o PR.",
-          "Preserve comportamento, rode os testes e o build aplicáveis. Ao terminar, responda com o que mudou, evidências de teste e pendências.",
-        ].filter(Boolean).join("\n\n");
+        const broad = /\b(refator|refactor|todo o fred|arquitetura|frontend|backend|divid|areas|módulos|modulos|implemente|prototip|documenta|spec|especifica)/.test(
+          text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
+        );
+        const planned = await planAgentJobs({
+          llm: llm?.descriptor.available ? llm : null,
+          request: text,
+          pmReply: outcome.reply,
+          workspaceContext: workspaceContext ?? "",
+          split: broad,
+        });
         try {
-          const delegated = await ctx.openhandsBridge.delegate(
-            conversation.id,
-            brief,
+          const started = await ctx.agentJobs.start({
+            conversationId: conversation.id,
+            workspaceId: activeWorkspace.id,
             workspacePath,
-          );
+            workspaceContext: workspaceContext ?? "",
+            pmReply: outcome.reply,
+            jobs: planned,
+          });
+          if (started.length === 0) {
+            throw new Error("Nenhum worktree pôde ser criado.");
+          }
+          const names = started.map((job) => job.title).join("; ");
           outcome = {
             ...outcome,
             intent: "openhands.delegated",
             source: "openhands",
             delegated: true,
-            openhandsUrl: delegated.url,
-            reply: `${outcome.reply}\n\nEnviei a execução ao OpenHands: ${delegated.url}. O resultado aparecerá nesta conversa.`,
-            speech: `${outcome.speech} Enviei a execução ao OpenHands.`,
+            reply: `${outcome.reply}\n\nAbri ${started.length} execução(ões) em paralelo: ${names}. Cada uma trabalha em um worktree isolado e o resultado volta nesta conversa.`,
+            speech: `${outcome.speech} Abri ${started.length} execução(ões) em paralelo.`,
           };
         } catch (error) {
           outcome = {
             ...outcome,
             delegationError: (error as Error).message,
-            reply: `${outcome.reply}\n\nNão consegui enviar ao OpenHands: ${(error as Error).message}`,
+            reply: `${outcome.reply}\n\nNao consegui iniciar as execucoes: ${(error as Error).message}`,
           };
         }
       }
@@ -2889,6 +2896,10 @@ export function startServer(baseConfig: AppConfig): {
     broadcast: (areas, payload) => broadcastLive(areas, payload),
     addEvent: (kind, title, detail) => store.addEvent(kind, title, detail),
   });
+  const agentJobs = new AgentJobRunner(store, openhands, {
+    broadcast: (areas, payload) => broadcastLive(areas, payload),
+    addEvent: (kind, title, detail) => store.addEvent(kind, title, detail),
+  });
   const ctx: AppContext = {
     config,
     baseConfig,
@@ -2901,6 +2912,7 @@ export function startServer(baseConfig: AppConfig): {
     laya,
     openhands,
     openhandsBridge,
+    agentJobs,
     throttle: new LoginThrottle(),
   };
   const handler = createApp(ctx);

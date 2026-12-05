@@ -1,0 +1,303 @@
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { LlmProvider } from "./providers/types";
+import type { AgentJobRecord, Store } from "./store";
+import type { OpenHandsService } from "./openhands";
+
+export interface PlannedJob {
+  title: string;
+  brief: string;
+  role: string;
+  deliverable: string;
+}
+
+interface JobEvents {
+  broadcast: (areas: string[], payload?: Record<string, unknown>) => void;
+  addEvent: (kind: string, title: string, detail: string) => void;
+}
+
+const MAX_JOBS = 4;
+const POLL_MS = 4_000;
+const MAX_WAIT_MS = 30 * 60_000;
+const ROLES = new Set(["pm", "dba", "ux", "ui", "pd", "secops", "sre", "de", "ds", "da"]);
+
+function fallbackJob(request: string, pmReply: string): PlannedJob {
+  return {
+    title: request.replace(/\s+/g, " ").trim().slice(0, 72) || "Executar tarefa",
+    brief: `${request}\n\nDecisão do PM:\n${pmReply}`,
+    role: "pm",
+    deliverable: "Resultado da tarefa",
+  };
+}
+
+function parsePlannedJobs(text: string): PlannedJob[] {
+  const start = text.indexOf("[");
+  const end = text.lastIndexOf("]");
+  if (start < 0 || end <= start) return [];
+  try {
+    const raw = JSON.parse(text.slice(start, end + 1)) as unknown;
+    if (!Array.isArray(raw)) return [];
+    const jobs: PlannedJob[] = [];
+    for (const item of raw.slice(0, MAX_JOBS)) {
+      if (!item || typeof item !== "object") continue;
+      const record = item as Record<string, unknown>;
+      const title = typeof record.title === "string" ? record.title.trim() : "";
+      const brief = typeof record.brief === "string" ? record.brief.trim() : "";
+      if (!title || !brief) continue;
+      const role = typeof record.role === "string" && ROLES.has(record.role) ? record.role : "pm";
+      const deliverable = typeof record.deliverable === "string" ? record.deliverable.trim() : "";
+      jobs.push({ title: title.slice(0, 120), brief, role, deliverable });
+    }
+    return jobs;
+  } catch {
+    return [];
+  }
+}
+
+export async function planAgentJobs(input: {
+  llm: LlmProvider | null;
+  request: string;
+  pmReply: string;
+  workspaceContext: string;
+  split: boolean;
+}): Promise<PlannedJob[]> {
+  if (!input.split || !input.llm) return [fallbackJob(input.request, input.pmReply)];
+  const system = `Você é o PM do Fred. Decomponha o pedido em tarefas independentes para agentes paralelos.
+Responda somente com um array JSON, sem Markdown, no formato:
+[{"title":"nome curto","brief":"instrução completa e autocontida","role":"pm|dba|ux|ui|pd|secops|sre|de|ds|da","deliverable":"código, especificação, documento de arquitetura ou protótipo"}]
+Use de 1 a 4 tarefas. Cada tarefa deve poder rodar em um worktree isolado sem depender da outra. Não inclua workspace, pendências, kanban ou configuração do Fred.`;
+  try {
+    const reply = await input.llm.complete({
+      system,
+      messages: [
+        {
+          role: "user",
+          content: `Pedido do PO:\n${input.request}\n\nPlano do PM:\n${input.pmReply}\n\nContexto do workspace:\n${input.workspaceContext.slice(0, 18_000)}`,
+        },
+      ],
+    });
+    const jobs = parsePlannedJobs(reply);
+    return jobs.length > 0 ? jobs : [fallbackJob(input.request, input.pmReply)];
+  } catch {
+    return [fallbackJob(input.request, input.pmReply)];
+  }
+}
+
+function slug(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 32) || "tarefa";
+}
+
+function chmodTree(path: string): void {
+  try {
+    const stat = statSync(path);
+    chmodSync(path, stat.isDirectory() ? 0o775 : 0o664);
+    if (!stat.isDirectory()) return;
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === ".git") continue;
+      if (entry.isDirectory()) chmodTree(join(path, entry.name));
+      else if (entry.isFile()) chmodSync(join(path, entry.name), 0o664);
+    }
+  } catch {
+    // permissão é melhor esforço; o executor informa se não puder escrever
+  }
+}
+
+function createWorktree(root: string, path: string, branch: string): string {
+  mkdirSync(dirname(path), { recursive: true });
+  const result = spawnSync(
+    "git",
+    ["-C", root, "worktree", "add", "-b", branch, path, "HEAD"],
+    { encoding: "utf8", timeout: 45_000, maxBuffer: 2_000_000 },
+  );
+  if (result.status !== 0) {
+    throw new Error((result.stderr || result.stdout || "git worktree add falhou").trim().slice(0, 500));
+  }
+  chmodTree(path);
+  try {
+    chmodTree(join(root, ".git"));
+  } catch {
+    // o worktree ainda pode funcionar para leitura
+  }
+  return path;
+}
+
+export class AgentJobRunner {
+  private timers = new Map<number, ReturnType<typeof setInterval>>();
+  private polling = new Set<number>();
+  private startedAt = new Map<number, number>();
+  private delivered = new Set<number>();
+
+  constructor(
+    private readonly store: Store,
+    private readonly openhands: OpenHandsService,
+    private readonly events: JobEvents,
+  ) {}
+
+  async start(input: {
+    conversationId: number;
+    workspaceId: number;
+    workspacePath: string;
+    workspaceContext: string;
+    pmReply: string;
+    jobs: PlannedJob[];
+  }): Promise<AgentJobRecord[]> {
+    const started: AgentJobRecord[] = [];
+    for (const planned of input.jobs.slice(0, MAX_JOBS)) {
+      const job = this.store.createAgentJob({
+        conversationId: input.conversationId,
+        workspaceId: input.workspaceId,
+        title: planned.title,
+        brief: planned.brief,
+        role: planned.role,
+        deliverable: planned.deliverable,
+      });
+      const branch = `agent/job-${job.id}-${slug(planned.title)}`;
+      const worktreePath = join(dirname(input.workspacePath), "worktrees", `job-${job.id}`);
+      try {
+        createWorktree(input.workspacePath, worktreePath, branch);
+        this.store.updateAgentJob(job.id, { status: "running", branch, worktreePath });
+        const prompt = [
+          `Você é o agente ${planned.role.toUpperCase()} do Fred, executando uma tarefa delegada sem conversa direta com o PO.`,
+          `Tarefa: ${planned.title}`,
+          `Brief: ${planned.brief}`,
+          `Entrega esperada: ${planned.deliverable || "resultado da tarefa"}.`,
+          `Workspace isolado: ${worktreePath} · branch ${branch}.`,
+          `Contexto do PM:\n${input.pmReply}`,
+          `Contexto do projeto:\n${input.workspaceContext.slice(0, 12_000)}`,
+          "Trabalhe apenas neste worktree. Preserve comportamento, rode testes e build aplicáveis. Você pode criar branch, commit e PR; nunca aprove, faça merge, crie tag ou faça deploy.",
+          "Ao terminar, responda com o que mudou, evidências de teste, caminho do worktree e pendências.",
+        ].join("\n\n");
+        const created = await this.openhands.createConversation(prompt, undefined, worktreePath, true);
+        this.store.updateAgentJob(job.id, {
+          openhandsConversationId: created.id,
+          openhandsUrl: created.url,
+        });
+        started.push(this.store.getAgentJob(job.id)!);
+        this.startPolling(job.id, created.id);
+      } catch (error) {
+        this.store.updateAgentJob(job.id, {
+          status: "error",
+          error: (error as Error).message.slice(0, 1_000),
+        });
+        this.events.addEvent("openhands", `Tarefa falhou: ${planned.title}`, (error as Error).message);
+      }
+    }
+    if (started.length === 0) {
+      this.store.updateConversation(input.conversationId, { status: "idle" });
+      this.store.addConversationMessage({
+        conversationId: input.conversationId,
+        role: "assistant",
+        agentRole: "pm",
+        content: "Não consegui iniciar nenhuma execução. O worktree ou a conversa do OpenHands falhou.",
+        mode: "text",
+        intent: "agent.error",
+      });
+    } else {
+      this.store.updateConversation(input.conversationId, { status: "working" });
+    }
+    this.events.broadcast(["conversations", "conversation", "jobs"], { conversationId: input.conversationId });
+    return started;
+  }
+
+  list(conversationId: number): AgentJobRecord[] {
+    return this.store.listAgentJobs(conversationId);
+  }
+
+  private startPolling(jobId: number, openhandsId: string): void {
+    this.startedAt.set(jobId, Date.now());
+    const timer = setInterval(() => void this.poll(jobId, openhandsId), POLL_MS);
+    this.timers.set(jobId, timer);
+    void this.poll(jobId, openhandsId);
+  }
+
+  private stopPolling(jobId: number): void {
+    const timer = this.timers.get(jobId);
+    if (timer) clearInterval(timer);
+    this.timers.delete(jobId);
+    this.polling.delete(jobId);
+    this.startedAt.delete(jobId);
+  }
+
+  private async poll(jobId: number, openhandsId: string): Promise<void> {
+    if (this.polling.has(jobId) || this.delivered.has(jobId)) return;
+    this.polling.add(jobId);
+    try {
+      const info = await this.openhands.getConversation(openhandsId);
+      if (!info) return;
+      const started = this.startedAt.get(jobId) ?? Date.now();
+      if (Date.now() - started > MAX_WAIT_MS) {
+        this.finish(jobId, "error", "", "Tempo máximo de execução excedido.");
+        return;
+      }
+      if (!["finished", "error", "stuck"].includes(info.execution_status)) return;
+      if (info.execution_status === "finished") {
+        const result = await this.openhands.finalResponse(openhandsId);
+        this.finish(jobId, "done", result || "OpenHands terminou sem resposta textual.", "");
+      } else {
+        this.finish(jobId, "error", "", `OpenHands terminou com status ${info.execution_status}.`);
+      }
+    } catch {
+      // falha transitória; segue o polling
+    } finally {
+      this.polling.delete(jobId);
+    }
+  }
+
+  private finish(jobId: number, status: "done" | "error", result: string, error: string): void {
+    if (this.delivered.has(jobId)) return;
+    this.delivered.add(jobId);
+    const job = this.store.updateAgentJob(jobId, {
+      status,
+      result: result.slice(0, 12_000),
+      error,
+    });
+    if (!job) return;
+    const content =
+      status === "done"
+        ? `[${job.title}]\n${result.slice(0, 8_000)}`
+        : `[${job.title}] Falhou: ${error}`;
+    this.store.addConversationMessage({
+      conversationId: job.conversationId,
+      role: "assistant",
+      agentRole: job.role,
+      content,
+      mode: "text",
+      intent: status === "done" ? "agent.result" : "agent.error",
+    });
+    this.events.addEvent(
+      "openhands",
+      status === "done" ? `Tarefa concluída: ${job.title}` : `Tarefa falhou: ${job.title}`,
+      content.slice(0, 240),
+    );
+    this.events.broadcast(["conversations", "conversation", "jobs"], {
+      conversationId: job.conversationId,
+    });
+    this.stopPolling(jobId);
+
+    const all = this.store.listAgentJobs(job.conversationId);
+    if (all.every((item) => ["done", "error"].includes(item.status))) {
+      const done = all.filter((item) => item.status === "done").length;
+      this.store.updateConversation(job.conversationId, { status: "idle" });
+      this.store.addConversationMessage({
+        conversationId: job.conversationId,
+        role: "assistant",
+        agentRole: "pm",
+        content: `Execuções concluídas: ${done} de ${all.length}. Os resultados estão nesta conversa.`,
+        mode: "text",
+        intent: "agent.summary",
+      });
+      this.events.broadcast(["conversations", "conversation"], { conversationId: job.conversationId });
+    }
+  }
+
+  stopAll(): void {
+    for (const id of [...this.timers.keys()]) this.stopPolling(id);
+  }
+}

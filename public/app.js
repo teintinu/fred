@@ -74,6 +74,7 @@ const state = {
   review: null,
   conversations: [],
   currentConversationId: null,
+  currentJobs: [],
   roles: [],
   rolesById: {},
   conversationPopoverOpen: false,
@@ -3908,6 +3909,7 @@ async function selectConversation(id, silent = false) {
   try {
     const payload = await api(`/api/conversations/${id}`);
     state.currentConversationId = payload.conversation.id;
+    state.currentJobs = Array.isArray(payload.jobs) ? payload.jobs : [];
     state.messages = conversationToMessages(payload.messages);
     if (state.activeWorkspace) {
       safeStorageSet(`fred.conversation.${state.activeWorkspace.id}`, String(id));
@@ -4097,6 +4099,16 @@ function renderConversationPopover(conversation) {
     : "Consultando...";
   const workspace = state.activeWorkspace?.name ?? "sem workspace";
   const kind = (conversation.kind || "brainstorm") === "brainstorm" ? "Brainstorm" : "Trabalho";
+  const jobs = Array.isArray(state.currentJobs) ? state.currentJobs : [];
+  const jobsRunning = jobs.filter((job) => job.status === "running" || job.status === "queued").length;
+  const jobsDone = jobs.filter((job) => job.status === "done").length;
+  const execution = jobs.length
+    ? `${jobsDone} de ${jobs.length} concluídas${jobsRunning ? ` · ${jobsRunning} em execução` : ""}`
+    : conversation.status === "working" && conversation.openhandsConversationId
+      ? "Agente interno executando"
+      : conversation.openhandsConversationId
+        ? "Agente interno vinculado; resultado volta nesta conversa"
+        : "Ainda não iniciada";
   popover.innerHTML = `
     <header class="conversation-popover-head">
       <div><strong>${escapeHtml(kind)}</strong><small>${escapeHtml(conversation.title)}</small></div>
@@ -4111,13 +4123,7 @@ function renderConversationPopover(conversation) {
       <div><dt>Workspace</dt><dd>${escapeHtml(workspace)}</dd></div>
       <div><dt>GitHub</dt><dd>${escapeHtml(github)}</dd></div>
       <div><dt>OpenHands</dt><dd>${escapeHtml(openhands)}</dd></div>
-      <div><dt>Execução</dt><dd>${
-        conversation.status === "working" && conversation.openhandsConversationId
-          ? "Agente interno executando"
-          : conversation.openhandsConversationId
-            ? "Agente interno vinculado; resultado volta nesta conversa"
-            : "Ainda não iniciada"
-      }</dd></div>
+      <div><dt>Execução</dt><dd>${escapeHtml(execution)}</dd></div>
       ${conversation.ticketId ? `<div><dt>Ticket</dt><dd>#${conversation.ticketId} · ${escapeHtml(conversation.ticketTitle || "")}</dd></div>` : ""}
       ${conversation.prUrl ? `<div><dt>PR</dt><dd><a href="${escapeHtml(conversation.prUrl)}" target="_blank" rel="noreferrer noopener">${escapeHtml(conversation.prUrl)}</a></dd></div>` : ""}
     </dl>
