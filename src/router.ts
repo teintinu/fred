@@ -3,6 +3,7 @@ import type { ChatMessage, LlmProvider } from "./providers/types";
 import { findMetric, listMetrics } from "./workspace";
 import { planTopics } from "./topics";
 import type { AttachmentContext } from "./attachments";
+import { isCommandLike } from "./conversation-kind";
 import type { ConversationContextMessage } from "./workspace-context";
 
 export type CommandActionType =
@@ -284,7 +285,7 @@ export async function handleCommand(input: string, deps: CommandDeps): Promise<C
     ]);
   }
 
-  if (/\b(anexo|anexos|briefing|documentos|arquivos)\b/.test(normalized)) {
+  if (/\b(anexo|anexos|briefing|documentos|arquivos)\b/.test(normalized) && isCommandLike(input)) {
     return result(
       "canvas.attachments",
       "Abrindo os anexos. Envie documentos, imagens ou vídeos e marque o que entra no próximo comando.",
