@@ -358,3 +358,29 @@ automaticamente.
 
 18.6 O Fred pode aparecer como workspace de si mesmo durante o desenvolvimento,
 sem submódulos. É um registro temporário.
+
+
+19. PROGRAMAÇÃO DE LLMS
+
+19.1 O comando replanejar uso de llms abre o canvas Uso de LLMs por horário.
+
+19.2 O canvas mostra a faixa atual, o provedor ativo, as chaves disponíveis, a
+tabela de preços de referência com links e o JSON da sugestão.
+
+19.3 O PO pode gerar outra sugestão, editar o JSON, aprovar e salvar ou
+desativar a programação.
+
+19.4 O assistente não envia tokens ao LLM. O aviso aparece no topo do canvas.
+
+20. NOTIFICAÇÕES DE TAREFA
+
+20.1 O configurador, seção Aplicativo, tem Ativar notificações.
+
+20.2 Quando o PO autoriza, o Fred abre um SSE autenticado e mostra a notificação
+do sistema para tarefa concluída ou bloqueada.
+
+20.3 No celular, a notificação usa a central do PWA instalado enquanto o Fred
+estiver em segundo plano.
+
+20.4 Os cartões de tarefa têm Concluir e Bloquear no kanban. A ação atualiza o
+status e dispara a notificação.

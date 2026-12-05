@@ -58,6 +58,11 @@ export const SETTINGS_SECTIONS: SettingSection[] = [
     summary: "Tokens usados pelos adapters de GitHub, GitLab, Linear e Jira.",
   },
   {
+    id: "llm",
+    title: "Uso de LLMs por horário",
+    summary: "Programação por faixa de horário, preços de referência e JSON de provedores. Nenhum token é enviado ao LLM.",
+  },
+  {
     id: "teintinu",
     title: "teintinu-net",
     summary:
@@ -66,7 +71,7 @@ export const SETTINGS_SECTIONS: SettingSection[] = [
   {
     id: "workspace",
     title: "Workspace",
-    summary: "Caminho de um repositório Git real para o diff. Sem isso, o painel fica vazio.",
+    summary: "Caminho avançado de repositório para diff. Prefira criar Workspaces.",
   },
 ];
 
@@ -143,6 +148,23 @@ export const SETTINGS_FIELDS: SettingField[] = [
   { key: "XAI_API_KEY", label: "Chave xAI (Grok)", section: "outros-modelos", type: "password", secret: true, tokenUrl: "https://console.x.ai", tokenHint: "Crie uma API key no console da xAI. Ela também habilita o Grok Voice." },
   { key: "XAI_BASE_URL", label: "Base URL xAI", section: "outros-modelos", type: "url" },
   { key: "XAI_MODEL", label: "Modelo Grok", section: "outros-modelos", type: "text" },
+  {
+    key: "LLM_SCHEDULE_JSON",
+    label: "Programação de LLMs (JSON)",
+    section: "llm",
+    type: "json",
+    placeholder: '{"version":1,"timezone":"America/Sao_Paulo","defaultProvider":"deepseek","rules":[...]}',
+    help: "Faixas horárias que escolhem o provedor automaticamente. Use o assistente replanejar uso de llms para gerar e aprovar.",
+  },
+  {
+    key: "LLM_PROVIDER_KEYS_JSON",
+    label: "Provedores em JSON (tokens)",
+    section: "llm",
+    type: "json",
+    secret: true,
+    placeholder: '{"deepseek":{"apiKey":"...","baseUrl":"...","model":"..."}}',
+    help: "Opcional. Substitui os campos por fornecedor. O conteúdo é cifrado e nunca vai para o LLM.",
+  },
   { key: "OPENAI_STT_MODEL", label: "Modelo STT OpenAI", section: "voz-provedores", type: "text" },
   { key: "OPENAI_TTS_MODEL", label: "Modelo TTS OpenAI", section: "voz-provedores", type: "text" },
   { key: "OPENAI_TTS_VOICE", label: "Voz TTS OpenAI", section: "voz-provedores", type: "text" },
@@ -256,6 +278,8 @@ export function applySettings(base: AppConfig, values: Record<string, string>): 
   setLlm(config.llm.openai, values, "OPENAI");
   setLlm(config.llm.gemini, values, "GEMINI");
   setLlm(config.llm.grok, values, "XAI");
+  config.llmScheduleJson = pick(values, "LLM_SCHEDULE_JSON", config.llmScheduleJson);
+  applyProviderKeysJson(config, values.LLM_PROVIDER_KEYS_JSON);
 
   config.scm.github.token =
     values.GITHUB_TOKEN === "__clear__" ? "" : pick(values, "GITHUB_TOKEN", config.scm.github.token);
@@ -287,6 +311,26 @@ export function applySettings(base: AppConfig, values: Record<string, string>): 
   config.voice.grokRealtimeUrl = pick(values, "XAI_REALTIME_URL", config.voice.grokRealtimeUrl);
 
   return config;
+}
+
+function applyProviderKeysJson(config: AppConfig, raw: string | undefined): void {
+  if (!raw || raw === "__clear__") return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+  const providers = config.llm as unknown as Record<string, { apiKey: string; baseUrl: string; model: string }>;
+  for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+    const provider = providers[id];
+    if (!provider || !value || typeof value !== "object" || Array.isArray(value)) continue;
+    const entry = value as Record<string, unknown>;
+    if (typeof entry.apiKey === "string") provider.apiKey = entry.apiKey;
+    if (typeof entry.baseUrl === "string") provider.baseUrl = entry.baseUrl;
+    if (typeof entry.model === "string") provider.model = entry.model;
+  }
 }
 
 export class SettingsService {
@@ -358,6 +402,8 @@ export class SettingsService {
         return config.teintinu.url;
       case "FRED_WORKSPACE_ROOT":
         return config.workspaceRoot;
+      case "LLM_SCHEDULE_JSON":
+        return config.llmScheduleJson;
       case "DEEPSEEK_BASE_URL":
         return config.llm.deepseek.baseUrl;
       case "DEEPSEEK_MODEL":
@@ -430,6 +476,11 @@ export class SettingsService {
         return config.issues.jira.token;
       case "FRED_TEINTINU_TOKEN":
         return config.teintinu.token;
+      case "LLM_PROVIDER_KEYS_JSON":
+        return this.values.LLM_PROVIDER_KEYS_JSON &&
+          this.values.LLM_PROVIDER_KEYS_JSON !== "__clear__"
+          ? "configurado"
+          : "";
       default:
         return "";
     }
@@ -443,6 +494,13 @@ export class SettingsService {
       if (!field) continue;
       if (typeof raw !== "string") continue;
       const value = raw.trim();
+      if (field.type === "json" && value && value !== "__clear__") {
+        try {
+          JSON.parse(value);
+        } catch {
+          throw new Error(`${field.label} não é um JSON válido.`);
+        }
+      }
       if (value === "") {
         if (field.secret) continue;
         if (next[key] !== undefined) {

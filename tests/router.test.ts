@@ -111,6 +111,12 @@ describe("roteador de comandos", () => {
     expect(result.actions[0]).toEqual({ type: "close_canvas" });
   });
 
+  test("abre o assistente de LLMs por horário", async () => {
+    const result = await handleCommand("replanejar uso de llms", deps());
+    expect(result.intent).toBe("canvas.llm-schedule");
+    expect(result.actions[0]).toEqual({ type: "open_canvas", value: "llm-schedule" });
+  });
+
   test("abre o canvas de workspaces", async () => {
     const result = await handleCommand("criar workspace com o repositório raiz", deps());
     expect(result.intent).toBe("canvas.workspaces");

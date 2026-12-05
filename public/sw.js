@@ -1,4 +1,4 @@
-const CACHE = "fred-shell-v3";
+const CACHE = "fred-shell-v4";
 const ASSETS = [
   "/",
   "/app.css",
@@ -117,5 +117,21 @@ self.addEventListener("fetch", (event) => {
         });
       }
     })(),
+  );
+});
+
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const existing = list.find((client) => client.url.startsWith(self.location.origin));
+      if (existing) {
+        existing.navigate(target);
+        return existing.focus();
+      }
+      return clients.openWindow(target);
+    }),
   );
 });

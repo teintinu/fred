@@ -377,3 +377,23 @@ diff, Atualizar e Remover.
 provedor onde a chave é criada.
 
 21.3 O tooltip fecha ao clicar fora, ao trocar de aba ou com Esc.
+
+
+22. PROGRAMAÇÃO DE LLMS
+
+22.1 O canvas mostra a faixa atual em destaque, a tabela de preços com links e o
+editor JSON da sugestão.
+
+22.2 Aprovar e salvar é uma ação explícita. Gerar sugestão não grava nada.
+
+22.3 O texto deixa claro que o assistente compara uma tabela local e não envia
+tokens ao LLM.
+
+23. NOTIFICAÇÕES
+
+23.1 A permissão é pedida apenas no configurador, por gesto do PO.
+
+23.2 A notificação do sistema mostra Tarefa concluída ou Tarefa bloqueada, o
+título e um toque que abre o kanban.
+
+23.3 Sem permissão, o Fred explica o caminho e mantém o registro na atividade.

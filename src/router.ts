@@ -91,6 +91,7 @@ const HELP_LINES = [
   "promover versão v0.4.0-beta.1 para beta ou produção",
   "instalar o aplicativo",
   "criar workspace",
+  "replanejar uso de llms",
   "ajustes ou configurações",
 ];
 
@@ -283,6 +284,14 @@ export async function handleCommand(input: string, deps: CommandDeps): Promise<C
     return result("canvas.close", "Fechando o palco visual. O orbe volta ao centro.", [
       { type: "close_canvas" },
     ]);
+  }
+
+  if (/\b(replanejar|programacao de llms|uso de llms|faixa de horario|horario dos llms)\b/.test(normalized)) {
+    return result(
+      "canvas.llm-schedule",
+      "Abrindo o assistente de LLMs por horário. Ele compara a tabela de referência, sugere faixas e não envia tokens ao LLM.",
+      [{ type: "open_canvas", value: "llm-schedule" }],
+    );
   }
 
   if (/\b(workspace|workspaces|repositorio raiz|submodulo|submodulos)\b/.test(normalized)) {

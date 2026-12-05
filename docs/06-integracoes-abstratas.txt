@@ -442,3 +442,27 @@ comando nem no banco do workspace.
 
 20.5 O token do GitHub também serve para issues e PRs; o do GitLab para API e
 repositório. Nenhum token é devolvido ao navegador.
+
+
+21. PROGRAMAÇÃO E TOKENS EM JSON
+
+21.1 LLM_SCHEDULE_JSON escolhe o provedor por faixa horária. O formato é:
+
+{
+  "version": 1,
+  "timezone": "America/Sao_Paulo",
+  "defaultProvider": "deepseek",
+  "rules": [
+    { "id": "faixa-1", "from": "00:00", "to": "23:59",
+      "provider": "deepseek", "reason": "DeepSeek em qualquer horário" }
+  ]
+}
+
+21.2 LLM_PROVIDER_KEYS_JSON aceita apiKey, baseUrl e model por provedor. O
+conteúdo é cifrado e sobrepõe os campos individuais.
+
+21.3 O assistente usa preços de referência com links oficiais. O servidor não
+faz scraping das páginas e não envia token ao provedor.
+
+21.4 A resolução por faixa só escolhe provedor disponível. Sem chave, o ativo
+continua valendo.

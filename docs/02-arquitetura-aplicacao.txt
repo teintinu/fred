@@ -380,6 +380,13 @@ estado vazio; nenhum número é inventado.
 | /api/workspaces/:id/repos    | POST   | Adicionar submódulo           |
 | /api/workspaces/:id/repos/:repoId | DELETE | Remover submódulo        |
 | /api/workspaces/:id          | DELETE | Remover workspace e clone     |
+| /api/llm-schedule            | GET    | Estado da programação de LLMs |
+| /api/llm-schedule            | PUT    | Aprovar e salvar programação  |
+| /api/llm-schedule            | DELETE | Desativar programação         |
+| /api/llm-schedule/suggest    | POST   | Gerar sugestão local          |
+| /api/notifications           | GET    | SSE de tarefas                |
+| /api/tasks                   | POST   | Criar tarefa                  |
+| /api/tasks/:id/status        | POST   | Mudar status e notificar      |
 | /api/diff                    | GET    | Diff do workspace ativo       |
 | /api/metrics                 | GET    | Métricas                      |
 | /api/command                 | POST   | Interpretar comando           |
@@ -589,3 +596,42 @@ usa oauth2. O token não é gravado no workspace, no comando nem na URL.
 
 22.7 O Fred pode ser cadastrado como workspace de si mesmo durante o
 desenvolvimento, sem submódulos. Esse registro é temporário.
+
+
+23. PROGRAMAÇÃO DE LLMS POR HORÁRIO
+
+23.1 O configurador guarda LLM_SCHEDULE_JSON, um JSON versionado com timezone,
+defaultProvider e rules. Cada regra tem id, from, to, provider e reason.
+
+23.2 Antes de escolher o LLM, o servidor resolve a faixa pela hora local do
+timezone. Se o provedor da faixa não tem chave, mantém o provedor ativo e usa o
+fallback.
+
+23.3 O assistente replanejar uso de llms abre um canvas, mostra a tabela de
+preços de referência, as chaves disponíveis e uma sugestão de faixas. A gravação
+só acontece no botão Aprovar e salvar.
+
+23.4 O assistente é local e determinístico. Ele não envia token, chave ou
+configuração secreta ao LLM ativo.
+
+23.5 LLM_PROVIDER_KEYS_JSON permite informar apiKey, baseUrl e model por
+provedor em um único JSON cifrado. Ele sobrepõe os campos individuais.
+
+23.6 O estado inclui a faixa atual, o provedor escolhido e o motivo.
+
+24. NOTIFICAÇÕES DE TAREFA
+
+24.1 POST /api/tasks/:id/status aceita blocked, todo, progress, review, testing
+e done.
+
+24.2 Quando o status vira done ou blocked, o servidor publica um evento no SSE
+/api/notifications.
+
+24.3 O cliente autorizado mostra a notificação do sistema via service worker.
+No celular, ela aparece na central do PWA enquanto o Fred estiver em segundo
+plano.
+
+24.4 Sem permissão ou com o Fred fechado, a notificação do sistema não aparece;
+a atividade e o kanban continuam registrando.
+
+24.5 O botão Ativar notificações fica no configurador, seção Aplicativo.

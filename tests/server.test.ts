@@ -194,6 +194,35 @@ describe("servidor HTTP", () => {
     expect(error.code).toBe("INVALID_URL");
   });
 
+  test("programação de LLM inválida é recusada", async () => {
+    const response = await fetch(`${base}/api/llm-schedule`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ schedule: { version: 2 } }),
+    });
+    expect(response.status).toBe(400);
+    const payload = (await response.json()) as { code: string };
+    expect(payload.code).toBe("INVALID_SCHEDULE");
+  });
+
+  test("tarefa concluída atualiza o kanban", async () => {
+    const created = await fetch(`${base}/api/tasks`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ title: "Tarefa de teste", repo: "fred" }),
+    });
+    expect(created.status).toBe(201);
+    const task = ((await created.json()) as { task: { id: number } }).task;
+    const updated = await fetch(`${base}/api/tasks/${task.id}/status`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ status: "done" }),
+    });
+    expect(updated.status).toBe(200);
+    const payload = (await updated.json()) as { task: { status: string } };
+    expect(payload.task.status).toBe("done");
+  });
+
   test("protótipo é gerado localmente, servido com sandbox e removido", async () => {
     const generate = await fetch(`${base}/api/prototypes/generate`, {
       method: "POST",

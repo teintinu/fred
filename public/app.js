@@ -25,6 +25,7 @@ const COMMANDS = [
   ["prototype", "abrir protótipos"],
   ["prioritize", "coloque a feature voz em tempo real no topo"],
   ["workspace", "criar workspace"],
+  ["llm-schedule", "replanejar uso de llms"],
   ["install", "instalar o aplicativo"],
   ["settings", "abrir ajustes"],
 ];
@@ -908,6 +909,7 @@ async function refreshState() {
   state.attachments = data.attachments ?? [];
   state.workspaces = data.workspaces ?? [];
   state.activeWorkspace = data.activeWorkspace ?? null;
+  state.llmSchedule = data.llmSchedule ?? null;
   state.chartId = data.metrics.some((metric) => metric.id === state.chartId) ? state.chartId : data.metrics[0]?.id ?? "coverage";
   renderSidebar();
   renderEvents();
@@ -1074,6 +1076,7 @@ const CANVAS_TITLES = {
   prototype: "Protótipo",
   settings: "Configurador",
   workspaces: "Workspaces e submódulos",
+  "llm-schedule": "Uso de LLMs por horário",
   attachments: "Anexos e briefing",
   topics: "Tópicos da conversa",
   install: "Instalar aplicativo",
@@ -1150,6 +1153,7 @@ function renderCanvas() {
   if (type === "prototype") return renderPrototypeCanvas();
   if (type === "settings") return renderSettingsCanvas();
   if (type === "workspaces") return renderWorkspacesCanvas();
+  if (type === "llm-schedule") return renderLlmScheduleCanvas();
   if (type === "attachments") return renderAttachmentsCanvas();
   if (type === "topics") return renderTopicsCanvas();
   if (type === "install") return renderInstallCanvas();
@@ -1352,6 +1356,10 @@ function renderKanbanCanvas() {
                       <strong>${escapeHtml(task.title)}</strong>
                       <small>${escapeHtml(task.role)} · ${escapeHtml(task.repo)}</small>
                       ${task.prUrl ? `<a href="${escapeHtml(task.prUrl)}" target="_blank" rel="noreferrer noopener">abrir PR</a>` : ""}
+                      <div class="task-actions">
+                        ${task.status !== "done" ? `<button class="btn ghost" type="button" data-task-status="${task.id}:done">Concluir</button>` : ""}
+                        ${task.status !== "blocked" ? `<button class="btn ghost" type="button" data-task-status="${task.id}:blocked">Bloquear</button>` : ""}
+                      </div>
                     </article>
                   `,
                 )
@@ -1362,6 +1370,22 @@ function renderKanbanCanvas() {
       </div>
     `;
   }
+
+  $$("[data-task-status]", canvasBody).forEach((button) => {
+    button.addEventListener("click", async () => {
+      const [taskId, status] = button.getAttribute("data-task-status").split(":");
+      try {
+        await api(`/api/tasks/${taskId}/status`, {
+          method: "POST",
+          body: JSON.stringify({ status }),
+        });
+        await refreshState();
+        renderKanbanCanvas();
+      } catch (error) {
+        toast(`Falha ao atualizar tarefa: ${error.message}`);
+      }
+    });
+  });
 
   $$("[data-level]", canvasBody).forEach((button) => {
     button.addEventListener("click", () => {
@@ -1715,6 +1739,8 @@ function configFieldHtml(field, view) {
           `<option value="${escapeHtml(option.value)}" ${option.value === value ? "selected" : ""}>${escapeHtml(option.label)}</option>`,
       )
       .join("")}</select>`;
+  } else if (field.type === "json") {
+    control = `<textarea id="${id}" data-setting="${field.key}" rows="4" placeholder="${escapeHtml(placeholder)}" autocomplete="off" spellcheck="false">${escapeHtml(value)}</textarea>`;
   } else {
     const type = field.secret ? "password" : field.type === "url" ? "url" : "text";
     control = `<input id="${id}" data-setting="${field.key}" type="${type}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" autocomplete="off" spellcheck="false" />`;
@@ -1734,6 +1760,114 @@ function configFieldHtml(field, view) {
       ${field.help ? `<span class="hint">${escapeHtml(field.help)}</span>` : ""}
     </div>
   `;
+}
+
+async function renderLlmScheduleCanvas() {
+  let data;
+  try {
+    data = await api("/api/llm-schedule");
+  } catch (error) {
+    canvasBody.innerHTML = `<p class="source-tag">falha ao carregar: ${escapeHtml(error.message)}</p>`;
+    return;
+  }
+  state.llmSchedule = data;
+  const current = data.current;
+  const saved = data.schedule;
+  const initial = saved ?? data.suggestion;
+  const available = new Set(data.available ?? []);
+  const rows = (data.prices ?? [])
+    .map(
+      (price) => `
+        <tr>
+          <td><strong>${escapeHtml(price.label)}</strong><small>${available.has(price.id) ? "chave configurada" : "sem chave"}</small></td>
+          <td>${price.input.toFixed(2)}</td>
+          <td>${price.output.toFixed(2)}</td>
+          <td><a href="${escapeHtml(price.sourceUrl)}" target="_blank" rel="noreferrer noopener">conferir</a><small>${escapeHtml(price.offPeak ? price.offPeak.note : price.note)}</small></td>
+        </tr>
+      `,
+    )
+    .join("");
+  canvasBody.innerHTML = `
+    <p class="source-tag">assistente local · sem tokens no prompt</p>
+    <div class="schedule-current">
+      <strong>${data.enabled ? (current ? `${escapeHtml(current.provider)} agora, até ${escapeHtml(current.to)}` : "programação sem faixa correspondente") : "sem programação ativa"}</strong>
+      <p>${current ? escapeHtml(current.reason) : "O provedor ativo é usado em qualquer horário até você aprovar uma programação."}</p>
+      <p>Ativo agora: ${escapeHtml(data.active)}. Chaves disponíveis: ${[...available].join(", ") || "nenhuma"}.</p>
+    </div>
+    <section class="settings-section">
+      <h3>Preços de referência</h3>
+      <p>USD por 1M tokens. O assistente compara esta tabela local com as chaves disponíveis; não envia token nem configuração ao LLM. Confirme o preço no link antes de aprovar.</p>
+      <table class="schedule-table">
+        <thead><tr><th>Provedor</th><th>Entrada</th><th>Saída</th><th>Referência</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <p class="hint">DeepSeek tem janela off-peak de referência entre 13:30 e 21:30 em America/Sao_Paulo; o desconto de 50% é aplicado na sugestão.</p>
+    </section>
+    <section class="settings-section">
+      <h3>Programação sugerida</h3>
+      <p>Edite o JSON se quiser. Aprovar grava a programação no configurador cifrado e o servidor escolhe o LLM pela hora local.</p>
+      <textarea id="schedule-json" class="schedule-json" spellcheck="false">${escapeHtml(JSON.stringify(initial, null, 2))}</textarea>
+      <div class="field-row">
+        <button class="btn ghost" type="button" id="schedule-suggest">Gerar nova sugestão</button>
+        <button class="btn accent" type="button" id="schedule-save">Aprovar e salvar</button>
+        <button class="btn ghost" type="button" id="schedule-clear">Desativar programação</button>
+      </div>
+      <div id="schedule-status" class="test-result"></div>
+    </section>
+  `;
+
+  $("#schedule-suggest")?.addEventListener("click", async () => {
+    const status = $("#schedule-status");
+    status.textContent = "Comparando preços de referência...";
+    status.className = "test-result";
+    try {
+      const result = await api("/api/llm-schedule/suggest", { method: "POST" });
+      $("#schedule-json").value = JSON.stringify(result.suggestion, null, 2);
+      status.textContent = "Sugestão atualizada. Revise e aprove.";
+      status.className = "test-result ok";
+    } catch (error) {
+      status.textContent = `Falha: ${error.message}`;
+      status.className = "test-result fail";
+    }
+  });
+
+  $("#schedule-save")?.addEventListener("click", async () => {
+    const status = $("#schedule-status");
+    let parsed;
+    try {
+      parsed = JSON.parse($("#schedule-json").value);
+    } catch {
+      status.textContent = "O texto não é um JSON válido.";
+      status.className = "test-result fail";
+      return;
+    }
+    try {
+      const result = await api("/api/llm-schedule", {
+        method: "PUT",
+        body: JSON.stringify({ schedule: parsed }),
+      });
+      state.llmSchedule = result;
+      toast("Programação de LLMs aprovada e salva.");
+      await refreshState();
+      renderLlmScheduleCanvas();
+    } catch (error) {
+      status.textContent = `Falha: ${error.message}`;
+      status.className = "test-result fail";
+    }
+  });
+
+  $("#schedule-clear")?.addEventListener("click", async () => {
+    if (!window.confirm("Desativar a programação por horário e usar o LLM ativo em qualquer hora?")) return;
+    try {
+      const result = await api("/api/llm-schedule", { method: "DELETE" });
+      state.llmSchedule = result;
+      toast("Programação desativada.");
+      await refreshState();
+      renderLlmScheduleCanvas();
+    } catch (error) {
+      toast(`Falha: ${error.message}`);
+    }
+  });
 }
 
 function workspaceStatusLabel(workspace) {
@@ -1986,12 +2120,18 @@ async function renderSettingsCanvas() {
       ${tabs}
       <div class="install-card">
         <h3>${isStandalone() ? "Fred já está instalado" : "Instalar o Fred"}</h3>
-        <p>Janela própria, ícone na tela inicial e shell offline. O botão também aparece na barra superior.</p>
+        <p>Janela própria, ícone na tela inicial e shell offline. A instalação fica apenas aqui.</p>
         <button class="btn accent" type="button" id="settings-install">${isStandalone() ? "Já instalado" : "Instalar aplicativo"}</button>
       </div>
       <section class="settings-section">
         <h3>${instructions.title}</h3>
         <ol class="install-steps">${instructions.steps.map((step) => `<li>${step}</li>`).join("")}</ol>
+      </section>
+      <section class="settings-section">
+        <h3>Notificações de tarefas</h3>
+        <p>Quando uma tarefa for concluída ou bloqueada, o Fred mostra uma notificação do sistema. No celular, ela aparece na central de notificações do PWA instalado enquanto o Fred estiver aberto em segundo plano.</p>
+        <div class="kv"><span>Permissão</span><span>${"Notification" in window ? Notification.permission : "sem suporte"}</span></div>
+        <button class="btn ghost" type="button" id="notify-toggle">${notificationsEnabled() ? "Desativar notificações" : "Ativar notificações"}</button>
       </section>
       <section class="settings-section">
         <h3>Versão</h3>
@@ -2002,6 +2142,7 @@ async function renderSettingsCanvas() {
       </section>
     `;
     $("#settings-install")?.addEventListener("click", installApp);
+    $("#notify-toggle")?.addEventListener("click", toggleNotifications);
     $$("[data-config-tab]", canvasBody).forEach((button) => button.addEventListener("click", () => {
       state.configTab = button.getAttribute("data-config-tab");
       renderSettingsCanvas();
@@ -2657,6 +2798,7 @@ async function boot() {
   setupOrb();
   setupEventListeners();
   setupInstallDetection();
+  connectNotifications();
   restoreMessages();
   setMode(safeStorageGet("fred.mode") === "text" ? "text" : "voice", false);
   setVoiceState("idle");

@@ -301,6 +301,49 @@ export class Store {
     return this.getFeature(id);
   }
 
+  createTask(input: {
+    title: string;
+    featureId?: number;
+    role?: string;
+    repo?: string;
+    status?: TaskStatus;
+  }): Task {
+    const status = input.status ?? "todo";
+    const result = this.db
+      .query(
+        `INSERT INTO tasks (feature_id, title, role, repo, status, pr_url, worktree, updated_at)
+         VALUES (?, ?, ?, ?, ?, '', '', ?)`,
+      )
+      .run(
+        input.featureId ?? 0,
+        input.title,
+        input.role ?? "agent",
+        input.repo ?? "",
+        status,
+        new Date().toISOString(),
+      );
+    return this.getTask(Number(result.lastInsertRowid))!;
+  }
+
+  getTask(id: number): Task | null {
+    return (
+      this.db
+        .query<Task, [number]>(
+          `SELECT id, feature_id AS featureId, title, role, repo, status,
+                  pr_url AS prUrl, worktree, updated_at AS updatedAt
+           FROM tasks WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  updateTaskStatus(id: number, status: TaskStatus): Task | null {
+    this.db
+      .query("UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?")
+      .run(status, new Date().toISOString(), id);
+    return this.getTask(id);
+  }
+
   listTasks(): Task[] {
     return this.db
       .query<Task, []>(

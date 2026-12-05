@@ -157,6 +157,25 @@ c) O workspace ativo alimenta o diff. Sem workspace, o diff fica vazio; nenhum
 d) O Fred pode ser workspace de si mesmo enquanto o projeto Fred estiver em
    desenvolvimento. Esse workspace é temporário e o PO o remove ao concluir.
 
+3.12 Uso de LLMs por horário.
+
+a) A programação é um JSON versionado com timezone, defaultProvider e rules de
+   faixa horária, provedor e motivo.
+b) O servidor resolve a faixa pela hora local antes de escolher o LLM. Se o
+   provedor não tiver chave, mantém o ativo com fallback.
+c) O assistente replanejar uso de llms compara a tabela local de preços de
+   referência, gera uma sugestão e só grava depois da aprovação do PO.
+d) O assistente não envia token, chave ou configuração secreta ao LLM.
+
+3.13 Notificações de tarefa.
+
+a) Tarefa concluída ou bloqueada gera evento no SSE /api/notifications.
+b) O PWA usa a notificação do sistema quando o PO autoriza. No celular, a
+   notificação aparece na central do PWA instalado enquanto o Fred estiver em
+   segundo plano.
+c) Sem permissão ou com o Fred fechado, o evento não vira notificação do
+   sistema; o painel de atividade continua registrando.
+
 4. ARQUITETURA E FRONTEIRAS
 
 4.1 O projeto segue Clean Architecture com quatro camadas conceituais:
@@ -254,7 +273,9 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 /api/workspaces/:id (DELETE), /api/voice/config,
 /api/voice/stt, /api/voice/tts, /api/voice/session, /api/diff, /api/metrics,
 /api/command, /api/features/:id/priority, /api/versions, /api/deploy/promote,
-/api/events, /api/openhands/status.
+/api/events, /api/openhands/status, /api/llm-schedule,
+/api/llm-schedule/suggest, /api/notifications, /api/tasks,
+/api/tasks/:id/status.
 
 6.4 Toda resposta de erro usa JSON com code, error e, quando aplicável,
 recovery. Nunca devolva pilha de erro ao cliente.
@@ -308,7 +329,8 @@ a) bun test passa.
 b) bun run build passa.
 c) A rota /health responde 200.
 d) Login, modo voz em cascata, parar, anexos, tópicos, configurador, modo
-   texto, workspaces, canvas, instalação e offline foram verificados.
+   texto, workspaces, programação de LLMs, notificações, canvas, instalação e
+   offline foram verificados.
 e) Documentação afetada foi atualizada em docs/.
 f) Evento de histórico registrado com data e hora reais.
 g) Pull Request em draft existe e foi atualizado com o checkpoint.
@@ -406,7 +428,8 @@ d) Adicionei teste para o comportamento novo.
 e) Rodei bun test e bun run build.
 f) Atualizei docs/ e HISTORICO-DECISOES.txt no idioma da conversa.
 g) Verifiquei o PWA instalável e o fallback offline.
-h) Verifiquei voz em cascata, botão Parar, anexos, workspaces e configurador.
+h) Verifiquei voz em cascata, botão Parar, anexos, workspaces, programação de
+   LLMs, notificações e configurador.
 i) Não commitei segredo.
 j) Atualizei o PR em draft com o checkpoint.
 k) Informei ao PO o que está pronto, o que é demonstrativo e o que falta.

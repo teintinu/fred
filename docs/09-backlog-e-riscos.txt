@@ -165,6 +165,14 @@ e protótipos apenas gerados.
 
 7.10 Tooltips com link de obtenção em cada token do configurador.
 
+7.11 Programação de LLMs por faixa de horário, assistente local de preços e
+JSON cifrado de provedores.
+
+7.12 Notificações do sistema para tarefa concluída ou bloqueada enquanto o PWA
+estiver em segundo plano.
+
+7.13 Fred cadastrado como workspace de si mesmo, sem submódulos.
+
 8. DÍVIDAS CONSCIENTES DOCUMENTADAS
 
 8.1 Métricas de negócio sem coletor; a tela mostra estado vazio.
@@ -181,6 +189,12 @@ e protótipos apenas gerados.
 
 8.7 O git CLI é dependência de runtime para workspaces; a imagem
 fred-runtime:1.3-git o entrega.
+
+8.8 Push notification com o Fred totalmente fechado exige Web Push/VAPID e
+servidor de push; nesta fase o SSE só entrega com o PWA aberto.
+
+8.9 Os preços do assistente são referência local com link oficial; não são
+consultados em tempo real.
 
 8.8 A geração de protótipo a partir de anexo está implementada com LLM e com
 fallback local; a análise de vídeo continua pendente.

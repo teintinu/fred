@@ -163,3 +163,18 @@ experiência pode variar.
 
 10.4 A instalação em navegador antigo pode não estar disponível; o painel de
 ajustes continua explicando o caminho manual.
+
+
+10. NOTIFICAÇÕES
+
+10.1 O PWA autoriza notificações pelo configurador, seção Aplicativo.
+
+10.2 Tarefa concluída ou bloqueada gera uma notificação do sistema via service
+worker, com ícone e clique que abre o kanban.
+
+10.3 No Android e no iPhone com PWA instalado, a notificação aparece na central
+do sistema enquanto o Fred estiver em segundo plano.
+
+10.4 Com o Fred totalmente fechado, o SSE não está conectado e a notificação do
+sistema não é emitida. O evento continua no painel de atividade na próxima
+abertura.

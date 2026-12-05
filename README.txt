@@ -58,6 +58,14 @@ um protótipo a partir deles.
 dele. O workspace ativo alimenta o diff. O Fred também pode ser workspace de si
 mesmo durante o desenvolvimento.
 
+2.9 Replanejar uso de LLMs por faixa de horário. O assistente compara preços de
+referência, sugere um JSON e só grava depois da aprovação. O servidor escolhe o
+provedor pela hora local.
+
+2.10 Ativar notificações de tarefa no configurador, seção Aplicativo. Tarefa
+concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
+estiver em segundo plano.
+
 3. O QUE AINDA É DEMONSTRATIVO
 
 3.1 Nada. O banco nasce vazio, sem seed, features, tarefas, eventos, versões,
@@ -76,7 +84,10 @@ local navegável quando não há.
 3.4 A ligação real com GitHub, Linear e Jira tem adapter e teste de conexão, mas
 ainda não alimenta o kanban sozinha.
 
-3.5 A lista completa está em docs/09-backlog-e-riscos.txt.
+3.5 O assistente de LLMs usa uma tabela de preços de referência com links
+oficiais; confirme o preço antes de aprovar.
+
+3.6 A lista completa está em docs/09-backlog-e-riscos.txt.
 
 4. STACK
 

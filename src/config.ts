@@ -31,6 +31,7 @@ export interface AppConfig {
   voiceMode: VoiceMode;
   sttProvider: string;
   ttsProvider: string;
+  llmScheduleJson: string;
   teintinu: { url: string; token: string };
   voice: {
     geminiLiveModel: string;
@@ -116,6 +117,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     voiceMode: envString("FRED_VOICE_MODE", "cascade") === "live" ? "live" : "cascade",
     sttProvider: envString("FRED_STT_PROVIDER", "browser"),
     ttsProvider: envString("FRED_TTS_PROVIDER", "browser"),
+    llmScheduleJson: envString("LLM_SCHEDULE_JSON"),
     teintinu: {
       url: envString("FRED_TEINTINU_URL", "https://net.teintinu.com"),
       token: envString("FRED_TEINTINU_TOKEN"),

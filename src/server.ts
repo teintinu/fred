@@ -15,6 +15,8 @@ import { SettingsService } from "./settings";
 import { AttachmentService } from "./attachments";
 import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
+import type { TaskStatus } from "./store";
+import { LLM_PRICES, parseSchedule, resolveSchedule, suggestSchedule } from "./llm-schedule";
 import { cascadeCatalog, synthesize, transcribe, voiceRuntimeConfig, VoiceProviderError } from "./voice";
 import { trimWavSilence } from "./audio";
 import { handleCommand } from "./router";
@@ -149,7 +151,33 @@ function storedActive(store: Store): Partial<ActiveProviders> {
 }
 
 function activeProviders(ctx: AppContext): ActiveProviders {
-  return resolveActive(ctx.catalog, storedActive(ctx.store));
+  const active = resolveActive(ctx.catalog, storedActive(ctx.store));
+  const schedule = parseSchedule(ctx.config.llmScheduleJson);
+  if (schedule) {
+    const available = ctx.catalog.llm
+      .filter((provider) => provider.descriptor.available)
+      .map((provider) => provider.descriptor.id);
+    const current = resolveSchedule(schedule, new Date(), available);
+    if (current) active.llm = current.provider;
+  }
+  return active;
+}
+
+function llmScheduleState(ctx: AppContext): Record<string, unknown> {
+  const schedule = parseSchedule(ctx.config.llmScheduleJson);
+  const available = ctx.catalog.llm
+    .filter((provider) => provider.descriptor.available)
+    .map((provider) => provider.descriptor.id);
+  const current = resolveSchedule(schedule, new Date(), available);
+  return {
+    enabled: Boolean(schedule),
+    schedule,
+    current,
+    available,
+    active: activeProviders(ctx).llm,
+    prices: LLM_PRICES,
+    suggestion: suggestSchedule(available),
+  };
 }
 
 function applyConfiguration(ctx: AppContext): void {
@@ -373,6 +401,7 @@ export function createApp(ctx: AppContext) {
           generatedPrototypes: ctx.prototypes.list(),
           workspaces: ctx.workspaces.list(),
           activeWorkspace: ctx.workspaces.active(),
+          llmSchedule: llmScheduleState(ctx),
           voice: voiceRuntimeConfig(ctx.config, active.llm),
           providers: { active, catalog: catalogForClient(ctx.catalog) },
         },
@@ -485,6 +514,102 @@ export function createApp(ctx: AppContext) {
       }
     }
 
+    if (pathname === "/api/notifications" && method === "GET") {
+      return notificationStream();
+    }
+
+    if (pathname === "/api/tasks" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const title = typeof body.title === "string" ? body.title.trim() : "";
+      if (!title) return json({ code: "INVALID_TASK", error: "Título obrigatório." }, 400, headers);
+      const status = typeof body.status === "string" ? (body.status as TaskStatus) : "todo";
+      const allowed: TaskStatus[] = ["blocked", "todo", "progress", "review", "testing", "done"];
+      if (!allowed.includes(status)) {
+        return json({ code: "INVALID_STATUS", error: "Status inválido." }, 400, headers);
+      }
+      const task = ctx.store.createTask({
+        title: title.slice(0, 300),
+        featureId: typeof body.featureId === "number" ? body.featureId : 0,
+        role: typeof body.role === "string" ? body.role : "agent",
+        repo: typeof body.repo === "string" ? body.repo : "",
+        status,
+      });
+      ctx.store.addEvent("kanban", "Tarefa criada", task.title);
+      return json({ task, tasks: ctx.store.listTasks() }, 201, headers);
+    }
+
+    const taskStatusMatch = pathname.match(/^\/api\/tasks\/(\d+)\/status$/);
+    if (taskStatusMatch && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const allowed: TaskStatus[] = ["blocked", "todo", "progress", "review", "testing", "done"];
+      const status = typeof body.status === "string" ? (body.status as TaskStatus) : "";
+      if (!allowed.includes(status)) {
+        return json({ code: "INVALID_STATUS", error: "Status inválido." }, 400, headers);
+      }
+      const task = ctx.store.updateTaskStatus(Number.parseInt(taskStatusMatch[1]!, 10), status);
+      if (!task) return json({ code: "NOT_FOUND", error: "Tarefa não encontrada." }, 404, headers);
+      ctx.store.addEvent(
+        "kanban",
+        task.status === "done" ? `Tarefa concluída: ${task.title}` : `Tarefa atualizada: ${task.title}`,
+        `Status ${task.status}.`,
+      );
+      broadcastTask(task);
+      return json({ task, tasks: ctx.store.listTasks() }, 200, headers);
+    }
+
+    if (pathname === "/api/llm-schedule" && method === "GET") {
+      return json(llmScheduleState(ctx), 200, headers);
+    }
+
+    if (pathname === "/api/llm-schedule/suggest" && (method === "GET" || method === "POST")) {
+      const state = llmScheduleState(ctx);
+      return json({ ...state, suggestion: suggestSchedule(state.available as string[]) }, 200, headers);
+    }
+
+    if (pathname === "/api/llm-schedule" && method === "PUT") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const raw = typeof body.json === "string" ? body.json : JSON.stringify(body.schedule ?? body);
+      const schedule = parseSchedule(raw);
+      if (!schedule) {
+        return json(
+          { code: "INVALID_SCHEDULE", error: "Programação inválida: use version 1, rules e defaultProvider." },
+          400,
+          headers,
+        );
+      }
+      const toSave = JSON.stringify({ ...schedule, updatedAt: new Date().toISOString() });
+      try {
+        ctx.settings.save({ LLM_SCHEDULE_JSON: toSave });
+      } catch (error) {
+        return json({ code: "INVALID_SCHEDULE", error: (error as Error).message }, 400, headers);
+      }
+      applyConfiguration(ctx);
+      ctx.store.addEvent("config", "Programação de LLMs atualizada", `${schedule.rules.length} faixa(s).`);
+      return json(llmScheduleState(ctx), 200, headers);
+    }
+
+    if (pathname === "/api/llm-schedule" && method === "DELETE") {
+      ctx.settings.save({ LLM_SCHEDULE_JSON: "" });
+      applyConfiguration(ctx);
+      ctx.store.addEvent("config", "Programação de LLMs desativada", "O LLM ativo volta a valer em qualquer horário.");
+      return json(llmScheduleState(ctx), 200, headers);
+    }
+
     if (pathname === "/api/config" && method === "GET") {
       return json(thetaView(ctx), 200, headers);
     }
@@ -500,7 +625,12 @@ export function createApp(ctx: AppContext) {
         body.values && typeof body.values === "object" && !Array.isArray(body.values)
           ? (body.values as Record<string, unknown>)
           : {};
-      const changed = ctx.settings.save(values);
+      let changed: string[];
+      try {
+        changed = ctx.settings.save(values);
+      } catch (error) {
+        return json({ code: "INVALID_CONFIG", error: (error as Error).message }, 400, headers);
+      }
       applyConfiguration(ctx);
       return json(
         {
@@ -972,6 +1102,59 @@ if (import.meta.main) {
   process.on("SIGINT", shutdown);
 }
 
+
+const notificationClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
+
+function broadcastTask(task: { id: number; title: string; status: TaskStatus }): void {
+  if (task.status !== "done" && task.status !== "blocked") return;
+  const payload = `event: task\ndata: ${JSON.stringify({
+    type: "task",
+    id: task.id,
+    title: task.title,
+    status: task.status,
+  })}\n\n`;
+  const bytes = new TextEncoder().encode(payload);
+  for (const controller of [...notificationClients]) {
+    try {
+      controller.enqueue(bytes);
+    } catch {
+      notificationClients.delete(controller);
+    }
+  }
+}
+
+function notificationStream(): Response {
+  const encoder = new TextEncoder();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let controllerRef: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controllerRef = controller;
+      notificationClients.add(controller);
+      controller.enqueue(encoder.encode(": connected\n\n"));
+      timer = setInterval(() => {
+        try {
+          controller.enqueue(encoder.encode(": ping\n\n"));
+        } catch {
+          if (controllerRef) notificationClients.delete(controllerRef);
+          if (timer) clearInterval(timer);
+        }
+      }, 25_000);
+    },
+    cancel() {
+      if (timer) clearInterval(timer);
+      if (controllerRef) notificationClients.delete(controllerRef);
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
+      connection: "keep-alive",
+      "x-accel-buffering": "no",
+    },
+  });
+}
 
 function thetaView(ctx: AppContext): Record<string, unknown> {
   return {
