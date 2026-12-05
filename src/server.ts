@@ -1182,7 +1182,15 @@ export function createApp(ctx: AppContext) {
       if (task) {
         ctx.store.addEvent("kanban", "Tarefa concluída", `${task.workspaceName}: ${task.title}`);
         broadcastTask(task);
-        broadcastLive(["kanban"], { workspaceId: task.workspaceId, taskId: task.id });
+        if (task.conversationId) {
+          ctx.store.deleteConversation(task.conversationId);
+          ctx.store.addEvent(
+            "conversation",
+            "Conversa resolvida automaticamente",
+            `${task.title} foi concluída.`,
+          );
+        }
+        broadcastLive(["kanban", "conversations"], { workspaceId: task.workspaceId, taskId: task.id });
       }
       const next = pendingPayload(ctx);
       broadcastLive(["pending", "kanban"], { workspaceId: next.workspace?.id });
@@ -1224,6 +1232,24 @@ export function createApp(ctx: AppContext) {
       try {
         const opened = await openReview(ctx, taskId, prUrl);
         const payload = reviewPayload(ctx, opened.session.id);
+        const reviewTask = taskId ? ctx.store.getTask(taskId) : null;
+        if (reviewTask?.conversationId) {
+          ctx.store.updateConversation(reviewTask.conversationId, {
+            status: "pr",
+            ticketId: reviewTask.id,
+            ticketTitle: reviewTask.title,
+            prUrl: reviewTask.prUrl || prUrl,
+          });
+          ctx.store.addEvent(
+            "conversation",
+            "Conversa virou PR",
+            `${reviewTask.title}: ${reviewTask.prUrl || prUrl}`,
+          );
+          broadcastLive(["conversations"], {
+            workspaceId: reviewTask.workspaceId,
+            conversationId: reviewTask.conversationId,
+          });
+        }
         broadcastLive(["review"], { sessionId: opened.session.id });
         const changeNumber = payload ? payload.files.findIndex((file) => file.current) + 1 : 1;
         const speech = payload
@@ -1384,10 +1410,20 @@ export function createApp(ctx: AppContext) {
         if (task) {
           ctx.store.updateTaskStatus(task.id, "done");
           broadcastTask({ ...task, status: "done" });
+          if (task.conversationId) {
+            ctx.store.deleteConversation(task.conversationId);
+            ctx.store.addEvent(
+              "conversation",
+              "Conversa resolvida automaticamente",
+              `PR mergeado: ${payload.session.prUrl}`,
+            );
+          }
         }
         ctx.store.updateReviewSession(sessionId, { status: "merged" });
         ctx.store.addEvent("pr", "PR mergeado", payload.session.prUrl);
-        broadcastLive(["kanban", "review"], { workspaceId: payload.session.workspaceId });
+        broadcastLive(["kanban", "review", "conversations"], {
+          workspaceId: payload.session.workspaceId,
+        });
         return json(
           {
             ...reviewPayload(ctx, sessionId),
@@ -1431,6 +1467,12 @@ export function createApp(ctx: AppContext) {
       if (!active) {
         return json({ code: "NO_WORKSPACE", error: "Selecione um workspace antes de criar tarefas." }, 409, headers);
       }
+      const requestedConversation =
+        typeof body.conversationId === "number" ? ctx.store.getConversation(body.conversationId) : null;
+      const conversation =
+        requestedConversation && requestedConversation.workspaceId === active.id
+          ? requestedConversation
+          : null;
       const task = ctx.store.createTask({
         title: title.slice(0, 300),
         featureId: typeof body.featureId === "number" ? body.featureId : 0,
@@ -1439,11 +1481,28 @@ export function createApp(ctx: AppContext) {
         role: typeof body.role === "string" ? body.role : "agent",
         repo: typeof body.repo === "string" ? body.repo : active.name,
         prUrl: typeof body.prUrl === "string" ? body.prUrl.trim().slice(0, 500) : "",
+        conversationId: conversation?.id ?? 0,
         status,
       });
+      if (conversation) {
+        if (status === "done") {
+          ctx.store.deleteConversation(conversation.id);
+        } else {
+          ctx.store.updateConversation(conversation.id, {
+            status: task.prUrl ? "pr" : "ticket",
+            ticketId: task.id,
+            ticketTitle: task.title,
+            prUrl: task.prUrl,
+          });
+        }
+        broadcastLive(["conversations"], {
+          workspaceId: active.id,
+          conversationId: conversation.id,
+        });
+      }
       ctx.store.addEvent("kanban", "Tarefa criada", `${active.name}: ${task.title}`);
       broadcastLive(["kanban"], { workspaceId: active.id, taskId: task.id });
-      return json({ task, tasks: ctx.store.listTasks(active.id) }, 201, headers);
+      return json({ task, tasks: ctx.store.listTasks(active.id), conversation: ctx.store.getConversation(conversation?.id ?? 0) }, 201, headers);
     }
 
     const taskDeleteMatch = pathname.match(/^\/api\/tasks\/(\d+)$/);
@@ -1456,6 +1515,18 @@ export function createApp(ctx: AppContext) {
       }
       const removed = ctx.store.deleteTask(taskId);
       if (!removed) return json({ code: "NOT_FOUND", error: "Tarefa não encontrada." }, 404, headers);
+      if (task.conversationId) {
+        ctx.store.updateConversation(task.conversationId, {
+          status: "idle",
+          ticketId: 0,
+          ticketTitle: "",
+          prUrl: "",
+        });
+        broadcastLive(["conversations"], {
+          workspaceId: task.workspaceId,
+          conversationId: task.conversationId,
+        });
+      }
       ctx.store.addEvent("kanban", "Tarefa removida", `${task.workspaceName}: ${task.title}`);
       broadcastLive(["kanban"], { workspaceId: task.workspaceId, taskId });
       return json({ removed, tasks: ctx.store.listTasks(active?.id) }, 200, headers);
@@ -1482,6 +1553,27 @@ export function createApp(ctx: AppContext) {
       }
       const task = ctx.store.updateTaskStatus(taskId, status);
       if (!task) return json({ code: "NOT_FOUND", error: "Tarefa não encontrada." }, 404, headers);
+      if (task.conversationId) {
+        if (task.status === "done") {
+          ctx.store.deleteConversation(task.conversationId);
+          ctx.store.addEvent(
+            "conversation",
+            "Conversa resolvida automaticamente",
+            `${task.title} foi concluída.`,
+          );
+        } else {
+          ctx.store.updateConversation(task.conversationId, {
+            status: task.prUrl ? "pr" : "ticket",
+            ticketId: task.id,
+            ticketTitle: task.title,
+            prUrl: task.prUrl,
+          });
+        }
+        broadcastLive(["conversations"], {
+          workspaceId: task.workspaceId,
+          conversationId: task.conversationId,
+        });
+      }
       ctx.store.addEvent(
         "kanban",
         task.status === "done" ? `Tarefa concluída: ${task.title}` : `Tarefa atualizada: ${task.title}`,
@@ -1814,6 +1906,25 @@ export function createApp(ctx: AppContext) {
         ctx.store.updateConversation(conversation.id, { title });
       }
       conversation = ctx.store.updateConversation(conversation.id, { agentRole })!;
+      const normalizedUser = user.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      if (/(conversa|assunto|tudo)\s+(resolvid|concluid|finalizad)|pode encerrar (a )?conversa/.test(normalizedUser)) {
+        ctx.store.deleteConversation(conversation.id);
+        ctx.store.addEvent("conversation", "Conversa resolvida automaticamente", conversation.title);
+        broadcastLive(["conversations"], {
+          workspaceId: workspace.id,
+          conversationId: conversation.id,
+        });
+        return json(
+          {
+            resolved: true,
+            conversation: null,
+            messages: [],
+            conversations: ctx.store.listConversations(workspace.id),
+          },
+          200,
+          headers,
+        );
+      }
       broadcastLive(["conversations", "conversation"], {
         workspaceId: workspace.id,
         conversationId: conversation.id,

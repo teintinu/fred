@@ -1719,7 +1719,6 @@ async function mergeReview() {
     await refreshState();
     speak(data.speech);
     renderReviewCanvas();
-    await resolveCurrentConversation();
   } catch (error) {
     const message = error.body?.speech ?? error.body?.error ?? error.message;
     toast(message);
@@ -1971,6 +1970,7 @@ function renderKanbanCanvas() {
           title,
           repo: state.activeWorkspace.name,
           prUrl: prInput?.value.trim() ?? "",
+          conversationId: state.currentConversationId,
         }),
       });
       input.value = "";
@@ -3516,7 +3516,6 @@ function setupEventListeners() {
   $("#open-brainstorm").addEventListener("click", () => openCanvas("brainstorm"));
   $("#open-pending").addEventListener("click", () => openPendingCanvas());
   $("#new-conversation")?.addEventListener("click", newConversation);
-  $("#resolve-conversation")?.addEventListener("click", resolveCurrentConversation);
   $("#refresh-state").addEventListener("click", async () => {
     await refreshState();
     toast("Estado atualizado.");
@@ -3710,6 +3709,11 @@ async function resolveCurrentConversation() {
     }
     toast("Conversa resolvida e removida.");
   } catch (error) {
+    if (error.status === 404) {
+      state.currentConversationId = null;
+      await loadConversations(true);
+      return;
+    }
     toast(`Falha ao resolver conversa: ${error.message}`);
   }
 }
@@ -3773,6 +3777,8 @@ function renderConversationList() {
               <span class="conversation-status ${conversation.status === "working" ? "working" : ""}" aria-label="${conversation.status === "working" ? "trabalhando" : "ociosa"}"></span>
               <span class="conversation-role role-${escapeHtml(conversation.agentRole || "pm")}">${escapeHtml(roleInfo(conversation.agentRole || "pm").prefix)}</span>
               <span class="conversation-title">${escapeHtml(conversation.title)}</span>
+              ${conversation.status === "ticket" ? `<span class="conversation-stage ticket">ticket${conversation.ticketId ? ` #${conversation.ticketId}` : ""}</span>` : ""}
+              ${conversation.status === "pr" ? `<span class="conversation-stage pr">PR${conversation.prUrl ? ` · ${escapeHtml(conversation.prUrl.split("/").pop() || "")}` : ""}</span>` : ""}
             </li>
           `,
         )
@@ -3784,8 +3790,16 @@ function renderConversationList() {
     const role = roleInfo(current?.agentRole || "pm");
     title.textContent = current ? `${role.prefix} · ${current.title}` : "Conversa com o agente";
   }
-  const resolve = $("#resolve-conversation");
-  if (resolve) resolve.disabled = !current;
+  const stage = $("#thread-stage");
+  if (stage) {
+    const label = current?.status === "pr"
+      ? `PR${current.prUrl ? ` · ${current.prUrl}` : ""}`
+      : current?.status === "ticket"
+        ? `Ticket${current.ticketId ? ` #${current.ticketId}` : ""} · ${current.ticketTitle || ""}`
+        : "";
+    stage.textContent = label;
+    stage.className = `thread-stage ${current?.status === "pr" || current?.status === "ticket" ? `visible ${current.status}` : "hidden"}`;
+  }
   $$("[data-conversation]", list).forEach((item) => {
     const open = () => selectConversation(Number(item.getAttribute("data-conversation")));
     item.addEventListener("click", open);
@@ -3805,6 +3819,14 @@ async function recordConversation(user, assistant, intent, mode, agentRole = "pm
       method: "POST",
       body: JSON.stringify({ conversationId, user, assistant, intent, mode, agentRole }),
     });
+    if (result.resolved) {
+      state.currentConversationId = null;
+      state.messages = [];
+      state.conversations = result.conversations ?? [];
+      renderMessages();
+      await loadConversations(true);
+      return result;
+    }
     state.currentConversationId = result.conversation?.id ?? conversationId;
     state.conversations = result.conversations ?? state.conversations;
     if (result.messages) {

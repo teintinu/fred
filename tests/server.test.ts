@@ -295,6 +295,77 @@ describe("servidor HTTP", () => {
     expect(listPayload.conversations.some((item) => item.id === conversation.id)).toBe(false);
   });
 
+  test("conversa vira ticket, vira PR e resolve quando a tarefa termina", async () => {
+    const created = await fetch(`${base}/api/conversations`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    const conversation = ((await created.json()) as { conversation: { id: number } }).conversation;
+    const taskResponse = await fetch(`${base}/api/tasks`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ title: "Ajustar schema", conversationId: conversation.id }),
+    });
+    expect(taskResponse.status).toBe(201);
+    const task = ((await taskResponse.json()) as { task: { id: number; conversationId: number } }).task;
+    expect(task.conversationId).toBe(conversation.id);
+    const afterTicket = await fetch(`${base}/api/conversations/${conversation.id}`, { headers: { cookie } });
+    const ticketPayload = (await afterTicket.json()) as {
+      conversation: { status: string; ticketId: number };
+    };
+    expect(ticketPayload.conversation.status).toBe("ticket");
+    expect(ticketPayload.conversation.ticketId).toBe(task.id);
+
+    const prTask = await fetch(`${base}/api/tasks`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        title: "Ajustar schema com PR",
+        conversationId: conversation.id,
+        prUrl: "https://github.com/teintinu/fred/pull/49",
+      }),
+    });
+    expect(prTask.status).toBe(201);
+    const prTaskId = ((await prTask.json()) as { task: { id: number } }).task.id;
+    const afterPr = await fetch(`${base}/api/conversations/${conversation.id}`, { headers: { cookie } });
+    const prPayload = (await afterPr.json()) as { conversation: { status: string; prUrl: string } };
+    expect(prPayload.conversation.status).toBe("pr");
+    expect(prPayload.conversation.prUrl).toContain("pull/49");
+
+    await fetch(`${base}/api/tasks/${task.id}/status`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ status: "done" }),
+    });
+    const gone = await fetch(`${base}/api/conversations/${conversation.id}`, { headers: { cookie } });
+    expect(gone.status).toBe(404);
+    await fetch(`${base}/api/tasks/${task.id}`, { method: "DELETE", headers: { cookie } });
+    await fetch(`${base}/api/tasks/${prTaskId}`, { method: "DELETE", headers: { cookie } });
+  });
+
+  test("conversa resolve sozinha quando o PO encerra", async () => {
+    const created = await fetch(`${base}/api/conversations`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    const conversation = ((await created.json()) as { conversation: { id: number } }).conversation;
+    const response = await fetch(`${base}/api/conversation`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        conversationId: conversation.id,
+        user: "pode encerrar a conversa",
+        assistant: "Encerrando.",
+        mode: "text",
+      }),
+    });
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { resolved: boolean };
+    expect(payload.resolved).toBe(true);
+    const gone = await fetch(`${base}/api/conversations/${conversation.id}`, { headers: { cookie } });
+    expect(gone.status).toBe(404);
+  });
+
   test("anotação rápida cria e continua um brainstorm", async () => {
     const first = await fetch(`${base}/api/command`, {
       method: "POST",

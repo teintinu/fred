@@ -312,10 +312,20 @@ a) Cada workspace tem suas conversas; a barra lateral mostra a lista do
 b) O título da conversa é criado a partir da primeira mensagem do PO.
 c) O status working aparece como ponto verde pulsando e é compartilhado por
    SSE; ao terminar volta para idle.
-d) Resolver remove a conversa e as mensagens automaticamente. Concluir todas as
-   pendências e fazer merge de review também resolvem a conversa atual.
-e) Cada conversa tem conversation_id próprio; voz e texto usam o mesmo
-   histórico.
+d) Não existe botão Resolver. A conversa vira ticket ao criar tarefa e vira PR
+   ao receber URL de pull request ou abrir review.
+e) A conversa é removida automaticamente quando a tarefa vinculada conclui, o
+   PR é mergeado, todas as pendências terminam ou o PO pede para encerrar.
+f) Cada conversa tem conversation_id próprio; voz e texto usam o mesmo
+   histórico. tasks e review guardam conversation_id.
+
+3.30 Ciclo de vida da conversa.
+
+a) status idle, working, ticket e PR; resolvida é removida.
+b) Criar tarefa com conversationId marca ticket; URL de PR ou review marca PR.
+c) Tarefa concluída, PR mergeado, pendências concluídas ou pedido explícito do
+   PO removem a conversa automaticamente.
+d) A lista mostra ticket e PR; o cabeçalho mostra o estágio atual.
 
 3.29 Papéis dos agentes.
 

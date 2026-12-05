@@ -2636,12 +2636,43 @@ body[data-mode="voice"] #open-settings {
   50% { opacity: 0.35; }
 }
 
-#resolve-conversation {
+.thread-stage {
   margin-left: auto;
-  min-height: 26px;
   font-size: 10px;
-  padding: 0 8px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 2px 6px;
+  max-width: 48%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+.thread-stage.visible {
+  display: inline-block;
+}
+
+.thread-stage.ticket {
+  color: #fde047;
+  border-color: rgba(250, 204, 21, 0.35);
+}
+
+.thread-stage.pr {
+  color: #67e8f9;
+  border-color: rgba(34, 211, 238, 0.35);
+}
+
+.conversation-stage {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.conversation-stage.ticket { color: #fde047; background: rgba(250, 204, 21, 0.08); }
+.conversation-stage.pr { color: #67e8f9; background: rgba(34, 211, 238, 0.08); }
 
 /* chat por papel: agente à esquerda, PO à direita */
 .message {

@@ -575,3 +575,17 @@ papel anterior. O padrão é PM.
 
 39.4 Mensagens do PO ficam à direita e as do agente à esquerda, com balões
 diferentes.
+
+
+40. 2026-12-05 15:40, CICLO DE VIDA DA CONVERSA
+
+40.1 O botão Resolver foi removido.
+
+40.2 A conversa vira ticket ao criar tarefa com conversationId e vira PR ao
+receber URL de PR ou abrir review.
+
+40.3 A conversa é removida automaticamente quando a tarefa vinculada conclui,
+o PR é mergeado, todas as pendências terminam ou o PO pede para encerrar.
+
+40.4 A lista e o cabeçalho mostram ticket e PR; tasks e review guardam
+conversation_id.

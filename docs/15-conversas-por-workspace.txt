@@ -15,7 +15,9 @@ resolver conversas.
 2.2 Cada item mostra o título e um ponto de status:
 
 a) cinza: ociosa;
-b) verde pulsando: trabalhando.
+b) verde pulsando: trabalhando;
+c) ticket: a conversa virou tarefa no kanban;
+d) PR: a conversa virou pull request.
 
 2.3 O título é criado automaticamente a partir da primeira mensagem do PO.
 
@@ -30,22 +32,32 @@ recebem o status pelo SSE e mostram o ponto verde.
 
 3.3 O histórico de voz e texto continua no mesmo conversation_id.
 
-4. RESOLVER
+4. RESOLUÇÃO AUTOMÁTICA
 
-4.1 O botão Resolver encerra a conversa.
+4.1 Não existe botão Resolver. O Fred resolve a conversa por evento.
 
-4.2 Conversas resolvidas são removidas automaticamente da lista e do banco,
-junto com suas mensagens.
+4.2 A conversa vira ticket quando uma tarefa nasce dela e vira PR quando a
+tarefa ou o review recebem uma URL de pull request.
 
-4.3 A conclusão de todas as pendências e o merge de um review também resolvem a
-conversa atual.
+4.3 A conversa é removida automaticamente, com suas mensagens, quando:
+
+a) a tarefa vinculada é concluída;
+b) o PR vinculado é mergeado;
+c) todas as pendências são concluídas;
+d) o PO diz que a conversa está resolvida ou pede para encerrar.
+
+4.4 Tarefa e review guardam conversation_id; o vínculo permite que o Fred saiba
+quando a conversa chegou a ticket, PR e conclusão.
 
 5. DADOS
 
-5.1 conversations guarda workspace, título, status e datas.
+5.1 conversations guarda workspace, título, status, papel, ticket_id,
+ticket_title, pr_url e datas.
 
-5.2 conversation_messages guarda conversation_id, papel, conteúdo, modo e
-intenção.
+5.2 conversation_messages guarda conversation_id, papel, agent_role, conteúdo,
+modo e intenção.
+
+5.3 tasks guarda conversation_id para ligar a tarefa à conversa de origem.
 
 5.3 O estado expõe conversations do workspace ativo; as mensagens são carregadas
 por conversa em GET /api/conversations/:id.
