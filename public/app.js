@@ -3925,6 +3925,10 @@ async function selectConversation(id, silent = false) {
     renderMessages();
     renderConversationList();
     restoreComposerDraft();
+    renderOpenHands();
+    if (!$("#pane-openhands")?.classList.contains("hidden")) {
+      void ensureOpenHandsConversation();
+    }
     if (!silent) closeCanvasIf("settings");
   } catch (error) {
     toast(`Falha ao abrir conversa: ${error.message}`);

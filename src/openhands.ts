@@ -234,7 +234,7 @@ export class OpenHandsService {
     }
   }
 
-  async sendMessage(conversationId: string, text: string): Promise<void> {
+  async sendMessage(conversationId: string, text: string, run = true): Promise<void> {
     if (!this.config.openhandsUrl || !this.config.openhandsApiKey) {
       throw new OpenHandsError("OpenHands sem URL ou chave de sessão.", "NOT_CONFIGURED", 409);
     }
@@ -251,7 +251,7 @@ export class OpenHandsService {
         body: JSON.stringify({
           role: "user",
           content: [{ type: "text", text }],
-          run: true,
+          run,
         }),
         signal: AbortSignal.timeout(15_000),
       },

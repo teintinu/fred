@@ -18,3 +18,24 @@ export function shouldDelegateToOpenHands(input: {
   }
   return /\b(refator|refactor|implement|corrig|conserte|ajuste|resolva|execute|crie|faca|faça|adicione|remova|divida|extraia|reorganiz|arrume)\b/.test(lower);
 }
+
+
+const FRED_ONLY_INTENTS = /^(canvas|workspace|pending|review|laya\.canvas|help|greeting|openhands\.delegated)/;
+const FRED_ONLY_USER = /^(abra|abrir|mostre|mostrar|qual workspace|usar workspace|ativar workspace|escolher workspace|trocar workspace|resolver pendencias|pendencias|configurar|instalar|ajustes|abra o kanban|kanban|diff|grafico|prototipo|prototipos)\b/;
+
+/** Messages that belong to the project conversation, not to Fred-only UI. */
+export function shouldMirrorToOpenHands(message: {
+  role: string;
+  content: string;
+  intent?: string;
+}): boolean {
+  if (!["user", "assistant", "decision"].includes(message.role)) return false;
+  if (message.intent && FRED_ONLY_INTENTS.test(message.intent)) return false;
+  const normalized = String(message.content ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+  if (message.role === "user" && FRED_ONLY_USER.test(normalized)) return false;
+  return true;
+}

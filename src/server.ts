@@ -30,7 +30,7 @@ import { AGENT_ROLES, detectAgentRole } from "./roles";
 import { detectConversationKind, isCommandLike } from "./conversation-kind";
 import { buildWorkspaceContext, needsWorkspaceContext } from "./workspace-context";
 import { OpenHandsBridge } from "./openhands-bridge";
-import { shouldDelegateToOpenHands } from "./openhands-delegation";
+import { shouldDelegateToOpenHands, shouldMirrorToOpenHands } from "./openhands-delegation";
 import { listMetrics, loadDiff } from "./workspace";
 import {
   buildCatalog,
@@ -1799,7 +1799,9 @@ export function createApp(ctx: AppContext) {
       const active = ctx.workspaces.active();
       if (!active) return json({ code: "NO_WORKSPACE", error: "Selecione um workspace." }, 409, headers);
       const workspacePath = ctx.workspaces.activeRoot();
-      const history = ctx.store.listConversationMessages(30, conversation.id);
+      const history = ctx.store
+        .listConversationMessages(30, conversation.id)
+        .filter((message) => shouldMirrorToOpenHands(message));
       const context = buildWorkspaceContext(
         workspacePath,
         history.map((message) => ({ role: message.role, content: message.content })),
@@ -1994,6 +1996,28 @@ export function createApp(ctx: AppContext) {
       }
       const kind = before === 0 ? detectConversationKind(user) : conversation.kind;
       conversation = ctx.store.updateConversation(conversation.id, { agentRole, kind })!;
+      if (
+        conversation.openhandsConversationId &&
+        intent !== "openhands.delegated" &&
+        shouldMirrorToOpenHands({ role: "user", content: user, intent })
+      ) {
+        void ctx.openhands
+          .sendMessage(
+            conversation.openhandsConversationId,
+            `Contexto da conversa Fred (${conversation.title}) — PO: ${user}`,
+            false,
+          )
+          .catch(() => undefined);
+        if (shouldMirrorToOpenHands({ role: "assistant", content: assistant, intent })) {
+          void ctx.openhands
+            .sendMessage(
+              conversation.openhandsConversationId,
+              `Resposta do PM Fred: ${assistant}`,
+              false,
+            )
+            .catch(() => undefined);
+        }
+      }
       const normalizedUser = user.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
       if (/(conversa|assunto|tudo)\s+(resolvid|concluid|finalizad)|pode encerrar (a )?conversa/.test(normalizedUser)) {
         ctx.store.deleteConversation(conversation.id);
@@ -2650,14 +2674,21 @@ export function createApp(ctx: AppContext) {
         })
       ) {
         const workspacePath = ctx.workspaces.activeRoot();
+        const projectHistory = ctx.store
+          .listConversationMessages(20, conversation.id)
+          .filter((message) => shouldMirrorToOpenHands(message))
+          .slice(-10)
+          .map((message) => `${message.role === "user" ? "PO" : "FRED"}: ${message.content.slice(0, 1_200)}`)
+          .join("\n");
         const brief = [
           "Você é o agente de execução do Fred. O PM Fred já analisou o pedido; sua função é executar no workspace.",
           `Workspace ativo: ${workspacePath} · branch ${activeWorkspace.branch || "padrão"}.`,
+          projectHistory ? `Histórico da conversa (sem assuntos internos do Fred):\n${projectHistory}` : "",
           `Pedido do PO: ${text}`,
           `Decisão/plano do PM Fred:\n${outcome.reply}`,
           "Execute a tarefa no workspace. Preserve comportamento, rode os testes e o build aplicáveis, não faça merge, deploy, tag ou push sem pedido explícito do PO.",
           "Ao terminar, responda com o que mudou, evidências de teste e pendências.",
-        ].join("\n\n");
+        ].filter(Boolean).join("\n\n");
         try {
           const delegated = await ctx.openhandsBridge.delegate(
             conversation.id,
