@@ -107,6 +107,83 @@ function safeStorageSet(key, value) {
   }
 }
 
+let notificationSource = null;
+
+function notificationsEnabled() {
+  return (
+    "Notification" in window &&
+    Notification.permission === "granted" &&
+    safeStorageGet("fred.notify") !== "off"
+  );
+}
+
+function connectNotifications() {
+  if (!notificationsEnabled() || notificationSource) return;
+  notificationSource = new EventSource("/api/notifications");
+  notificationSource.addEventListener("task", (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      if (data?.type === "task") showTaskNotification(data);
+    } catch {
+      // evento inválido
+    }
+  });
+}
+
+function disconnectNotifications() {
+  if (notificationSource) {
+    notificationSource.close();
+    notificationSource = null;
+  }
+}
+
+function showTaskNotification(data) {
+  const title = data.status === "done" ? "Tarefa concluída" : "Tarefa bloqueada";
+  const options = {
+    body: data.title,
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+    tag: `fred-task-${data.id}`,
+    data: { url: "/?canvas=kanban" },
+  };
+  try {
+    if (navigator.serviceWorker?.ready) {
+      navigator.serviceWorker.ready
+        .then((registration) => registration.showNotification(title, options))
+        .catch(() => new Notification(title, options));
+    } else {
+      new Notification(title, options);
+    }
+  } catch {
+    // sem permissão ou sem suporte
+  }
+  toast(`${title}: ${data.title}`);
+  if (state.canvas === "kanban") renderKanbanCanvas();
+}
+
+async function toggleNotifications() {
+  if (!("Notification" in window)) {
+    toast("Este navegador não oferece notificações.");
+    return;
+  }
+  if (notificationsEnabled()) {
+    safeStorageSet("fred.notify", "off");
+    disconnectNotifications();
+    toast("Notificações de tarefas desativadas.");
+    renderSettingsCanvas();
+    return;
+  }
+  const permission = await Notification.requestPermission();
+  if (permission === "granted") {
+    safeStorageSet("fred.notify", "on");
+    connectNotifications();
+    toast("Notificações de tarefas ativadas.");
+  } else {
+    toast("Permissão de notificação não concedida.");
+  }
+  renderSettingsCanvas();
+}
+
 function relativeTime(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
