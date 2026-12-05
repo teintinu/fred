@@ -76,6 +76,8 @@ spec:
               mountPath: /projects
             - name: fred-workspaces
               mountPath: /srv/fred/data/workspaces
+            - name: fred-workspaces
+              mountPath: /data/workspaces
           resources:
             requests:
               cpu: 500m

@@ -9,7 +9,7 @@ operar projetos de software por voz ou por texto.
 
 a) modo voz: orbe reativo, microfone, transcrição e palco visual sob demanda;
 b) modo texto: conversa completa, projetos, fila de features, atividade e aba
-   com a interface do OpenHands.
+   com execução interna pelo OpenHands.
 
 1.3 Em produção: https://fred.teintinu.com
 
@@ -147,10 +147,15 @@ protótipos, ajustes ou workspace.
 as skills, a estrutura do código e o histórico da conversa antes de responder.
 Ele não pede checkout, anexos ou arquivos que já estão no repositório.
 
-2.34 Cada conversa do Fred pode ser vinculada a uma conversa do OpenHands. A aba
-OpenHands abre a conversa vinculada, com o histórico e o workspace ativo. Pedidos
-acionáveis são decididos pelo PM e repassados ao OpenHands, e o resultado volta
-para a conversa. Tarefa
+2.34 Cada conversa do Fred é vinculada automaticamente a uma conversa interna do
+OpenHands, com o histórico de projeto e o workspace ativo. O PO não abre o
+OpenHands: pedidos acionáveis são decididos pelo PM, repassados ao executor e o
+resultado volta para a conversa.
+
+2.35 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
+criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
+O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 
@@ -181,8 +186,8 @@ nas regras locais se não houver resposta.
 
 3.7 O OpenHands roda na teintinu-net em
 https://openhands.teintinu.com/canvas, namespace openhands. O Fred seleciona o
-runtime automaticamente, abre a interface na aba OpenHands e cria conversas por
-API com o comando "mande para o OpenHands: ..." ou o formulário da aba.
+runtime automaticamente e usa o OpenHands como executor interno, sem expor a
+interface dele ao PO.
 
 3.8 A lista completa está em docs/09-backlog-e-riscos.txt.
 

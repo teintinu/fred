@@ -192,7 +192,7 @@ ficam no configurador.
 
 9.7 Em Ajustes, a versão exibida é a versão do deploy.
 
-9.8 O modo texto abre a conversa e a aba OpenHands.
+9.8 O modo texto abre a conversa; a execução do OpenHands é interna.
 
 10. ROLLBACK
 

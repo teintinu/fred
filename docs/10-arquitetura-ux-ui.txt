@@ -86,7 +86,7 @@ Sem selo de provedor e sem instalação na barra.
 4.2 Nível um: dois palcos mutuamente exclusivos.
 
 a) palco de voz: orbe, status, transcrição, microfone, parar, anexos e som;
-b) palco de texto: projetos, fila, conversa, aba OpenHands e atividade.
+b) palco de texto: projetos, fila, conversa e atividade.
 
 4.3 Nível dois: canvas lateral com diff, gráfico, kanban, protótipo, anexos,
 tópicos, versões, ajuda, OpenHands, escrita e configurador.
@@ -159,7 +159,8 @@ envia; Shift e Enter quebra linha.
 
 7.5 Anexos selecionados aparecem em chips acima do compositor.
 
-7.6 A aba OpenHands carrega a interface oficial em iframe ou explica como
+7.6 A execução do OpenHands é interna; a interface oficial não é exposta ao PO.
+7.6.1 Se o runtime não estiver configurado, a conversa explica como
 conectar.
 
 8. ANEXOS E BRIEFING

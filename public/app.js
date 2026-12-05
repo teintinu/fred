@@ -1421,23 +1421,13 @@ async function ensureOpenHandsConversation() {
 }
 
 function renderOpenHands() {
-  const url = currentOpenHandsUrl();
+  // O OpenHands é um executor interno. O PO resolve tudo pela conversa do Fred.
   const frame = $("#openhands-frame");
   const empty = $("#openhands-empty");
   const bar = $("#openhands-bar");
-  if (!frame || !empty) return;
-  if (url) {
-    frame.hidden = false;
-    empty.hidden = true;
-    bar?.classList.remove("hidden");
-    const link = $("#openhands-open");
-    if (link) link.href = url;
-    if (frame.getAttribute("src") !== url) frame.setAttribute("src", url);
-  } else {
-    frame.hidden = true;
-    empty.hidden = false;
-    bar?.classList.add("hidden");
-  }
+  if (frame) frame.hidden = true;
+  if (empty) empty.hidden = true;
+  if (bar) bar.classList.add("hidden");
 }
 
 async function checkOpenHands() {
@@ -3926,9 +3916,6 @@ async function selectConversation(id, silent = false) {
     renderConversationList();
     restoreComposerDraft();
     renderOpenHands();
-    if (!$("#pane-openhands")?.classList.contains("hidden")) {
-      void ensureOpenHandsConversation();
-    }
     if (!silent) closeCanvasIf("settings");
   } catch (error) {
     toast(`Falha ao abrir conversa: ${error.message}`);
@@ -4124,7 +4111,13 @@ function renderConversationPopover(conversation) {
       <div><dt>Workspace</dt><dd>${escapeHtml(workspace)}</dd></div>
       <div><dt>GitHub</dt><dd>${escapeHtml(github)}</dd></div>
       <div><dt>OpenHands</dt><dd>${escapeHtml(openhands)}</dd></div>
-      ${conversation.openhandsUrl ? `<div><dt>Execução</dt><dd><a href="${escapeHtml(conversation.openhandsUrl)}" target="_blank" rel="noreferrer noopener">Abrir conversa no OpenHands</a></dd></div>` : ""}
+      <div><dt>Execução</dt><dd>${
+        conversation.status === "working" && conversation.openhandsConversationId
+          ? "Agente interno executando"
+          : conversation.openhandsConversationId
+            ? "Agente interno vinculado; resultado volta nesta conversa"
+            : "Ainda não iniciada"
+      }</dd></div>
       ${conversation.ticketId ? `<div><dt>Ticket</dt><dd>#${conversation.ticketId} · ${escapeHtml(conversation.ticketTitle || "")}</dd></div>` : ""}
       ${conversation.prUrl ? `<div><dt>PR</dt><dd><a href="${escapeHtml(conversation.prUrl)}" target="_blank" rel="noreferrer noopener">${escapeHtml(conversation.prUrl)}</a></dd></div>` : ""}
     </dl>

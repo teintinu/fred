@@ -55,9 +55,9 @@ a) Modo voz em cascata: microfone aberto apenas enquanto o PO segura o botão;
    STT transcreve, o LLM pensa e o TTS fala. O botão Parar interrompe fala,
    raciocínio e gravação. Palco visual abre sob demanda para diff, gráfico,
    kanban, protótipo, anexos, tópicos, workspaces e ajustes.
-b) Modo texto: interface completa com conversa, árvore de projetos, atividade,
-   configurações e aba com a interface do OpenHands quando houver runtime
-   configurado.
+b) Modo texto: interface completa com conversa, árvore de projetos, atividade
+   e configurações. O OpenHands é executor interno; o PO não precisa abrir a
+   interface dele.
 
 2.3 O que o Fred não é:
 
@@ -202,12 +202,12 @@ b) Na inicialização em produção, o Fred sonda candidatos conhecidos de OpenH
 c) A instância OpenHands roda na teintinu-net em openhands.teintinu.com/canvas,
    namespace openhands, com chave em openhands-env.
 d) O Fred cria conversas no OpenHands por POST /api/openhands/conversation,
-   com a chave de sessão e o LLM ativo do Fred no servidor. O comando
-   "mande para o OpenHands: ..." e o formulário da aba usam essa rota.
-e) Cada conversa do Fred pode ser vinculada a uma conversa do OpenHands. Ao abrir
-   a aba OpenHands, o Fred cria ou reutiliza o vínculo com o histórico e o
-   workspace ativo. Pedidos acionáveis são decididos pelo PM e repassados ao
-   OpenHands; o resultado volta para a conversa do Fred.
+   com a chave de sessão e o LLM ativo do Fred no servidor.
+e) Cada conversa do Fred é vinculada automaticamente a uma conversa interna do
+   OpenHands, com o histórico de projeto filtrado e o workspace ativo. O PO
+   resolve tudo pela conversa do Fred; não há aba nem iframe do OpenHands.
+   Pedidos acionáveis são decididos pelo PM e repassados ao OpenHands; o
+   resultado volta para a conversa do Fred.
 f) Sem serviço encontrado, o runtime local permanece e o Fred informa que o
    OpenHands não está configurado.
 g) O workspace ativo é montado no OpenHands no mesmo caminho do host e a
@@ -336,6 +336,22 @@ g) O texto digitado e os anexos selecionados são salvos em localStorage por
    workspace e conversa; refresh, troca de conversa ou de workspace restauram o
    rascunho. Enviar a mensagem remove o rascunho.
 
+3.32 Coordenação e execução.
+
+a) O Fred é o único assistente do PO, de uso pessoal e dono único.
+b) O Fred decide, mantém conversa, workspace, skills e histórico; o OpenHands
+   executa em segundo plano.
+c) Cada conversa faz uma coisa. O PM pode abrir tarefas delegadas sem conversa
+   com o PO; elas podem rodar em paralelo.
+d) O OpenHands pode criar branch, commit e PR, mas nunca aprova, faz merge, cria
+   tag ou faz deploy. A aprovação é do Fred ou do PO no GitHub.
+e) O PR pode conter código, especificação de brainstorm, documento de
+   arquitetura ou protótipo descartável; a revisão é por artefato, não só por
+   diff de código.
+f) O DeepSeek Harness é avaliado como cérebro/planejador alternativo, atrás da
+   mesma porta de execução; não substitui o OpenHands nesta fase.
+g) Qualidade do agente é a prioridade; custo é a segunda.
+
 3.31 Análise do workspace pelo PM.
 
 a) Em brainstorm, refactor, arquitetura, documentação, skills, bug ou análise,
@@ -355,7 +371,7 @@ b) Criar tarefa com conversationId marca ticket; URL de PR ou review marca PR.
 c) Tarefa concluída, PR mergeado, pendências concluídas ou pedido explícito do
    PO removem a conversa automaticamente.
 d) A lista mostra ticket e PR; o cabeçalho mostra o estágio atual e o ícone
-   abre o popover com tipo, andamento, GitHub e OpenHands.
+   abre o popover com tipo, andamento, GitHub e execução interna.
 
 3.29 Papéis dos agentes.
 
@@ -489,6 +505,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 /api/review/:id/merge, /api/config/json, /api/config-assistant,
 /api/laya/proxy, /api/roles, /api/conversations, /api/conversations/:id,
 /api/conversations/:id/status, /api/conversations/:id/resolve,
+/api/conversations/:id/openhands,
 /api/tasks,
 /api/tasks/:id/status, /api/tasks/:id (DELETE).
 
@@ -504,8 +521,8 @@ lista de ações. O cliente nunca inventa ação; ele executa a lista.
 events, versions, attachments, generated_prototypes, workspaces e
 workspace_repos, brainstorm_sessions, brainstorm_notes, conversations,
 conversation_messages, pending_sessions, review_sessions, review_files e
-review_notes. conversations tem agent_role; conversation_messages tem
-conversation_id e agent_role.
+review_notes. conversations tem agent_role, openhands_conversation_id, openhands_url e
+openhands_updated_at; conversation_messages tem conversation_id e agent_role.
 Anexos ficam em
 DATA_DIR/uploads, protótipos em DATA_DIR/generated e clones em
 DATA_DIR/workspaces.

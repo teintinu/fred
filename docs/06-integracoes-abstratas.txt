@@ -220,7 +220,7 @@ modo live segue como incremento de backlog.
 
 8.2 Configuração: FRED_OPENHANDS_URL com a URL acessível pelo navegador do PO.
 
-8.3 O Fred abre a interface em iframe na aba OpenHands do modo texto.
+8.3 O Fred usa o OpenHands como executor interno, sem iframe exposto ao PO.
 
 8.4 O status é verificado por /api/openhands/status, que faz uma requisição
 simples e devolve ok com detalhe.

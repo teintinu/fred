@@ -75,6 +75,22 @@ export interface AppContext {
   throttle: LoginThrottle;
 }
 
+function openHandsContextBrief(
+  title: string,
+  workspacePath: string,
+  branch: string,
+  history: Array<{ role: string; content: string }>,
+): string {
+  const context = buildWorkspaceContext(workspacePath, history);
+  return [
+    `Contexto da conversa Fred: ${title}`,
+    `Você é o agente de execução desta conversa. Workspace ativo: ${workspacePath} · branch ${branch || "padrão"}.`,
+    "Esta conversa é o contexto compartilhado com o PO. Leia o histórico, a documentação, as skills e o workspace abaixo.",
+    "Aguarde a tarefa que o Fred enviará; não execute nada até receber uma instrução de execução.",
+    context,
+  ].join("\n\n");
+}
+
 function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -1802,36 +1818,18 @@ export function createApp(ctx: AppContext) {
       const history = ctx.store
         .listConversationMessages(30, conversation.id)
         .filter((message) => shouldMirrorToOpenHands(message));
-      const context = buildWorkspaceContext(
+      const brief = openHandsContextBrief(
+        conversation.title,
         workspacePath,
+        active.branch,
         history.map((message) => ({ role: message.role, content: message.content })),
       );
-      const brief = [
-        `Você é o agente de execução do Fred para a conversa "${conversation.title}".`,
-        `Workspace ativo: ${workspacePath} · branch ${active.branch || "padrão"}.`,
-        "Esta conversa é o contexto compartilhado com o PO. Leia o histórico, a documentação, as skills e o workspace abaixo.",
-        "Aguarde a tarefa que o Fred enviará; não execute nada até receber uma instrução de execução.",
-        context,
-      ].join("\n\n");
       try {
-        const created = await ctx.openhands.createConversation(
-          brief,
-          activeProviders(ctx).llm,
-          workspacePath,
-          false,
-        );
-        ctx.store.updateConversation(conversation.id, {
-          openhandsConversationId: created.id,
-          openhandsUrl: created.url,
-          openhandsUpdatedAt: new Date().toISOString(),
-        });
-        ctx.store.addEvent(
-          "openhands",
-          "Conversa vinculada ao OpenHands",
-          `${conversation.title}: ${created.url}`,
-        );
-        broadcastLive(["conversations"], { conversationId: conversation.id });
-        return json({ ...created, reused: false }, 201, headers);
+        const created = await ctx.openhandsBridge.link(conversation.id, brief, workspacePath);
+        if (!created) {
+          return json({ code: "LINK_IN_PROGRESS", error: "O vínculo já está sendo criado." }, 202, headers);
+        }
+        return json(created, created.reused ? 200 : 201, headers);
       } catch (error) {
         if (error instanceof OpenHandsError) {
           return json({ code: error.code, error: error.message }, error.status, headers);
@@ -2015,6 +2013,24 @@ export function createApp(ctx: AppContext) {
               `Resposta do PM Fred: ${assistant}`,
               false,
             )
+            .catch(() => undefined);
+        }
+      } else if (!conversation.openhandsConversationId && intent !== "openhands.delegated") {
+        const active = ctx.workspaces.active();
+        if (active && ctx.openhands.enabled) {
+          const workspacePath = ctx.workspaces.activeRoot();
+          const projectHistory = ctx.store
+            .listConversationMessages(30, conversation.id)
+            .filter((message) => shouldMirrorToOpenHands(message))
+            .map((message) => ({ role: message.role, content: message.content }));
+          const brief = openHandsContextBrief(
+            conversation.title,
+            workspacePath,
+            active.branch,
+            projectHistory,
+          );
+          void ctx.openhandsBridge
+            .link(conversation.id, brief, workspacePath)
             .catch(() => undefined);
         }
       }
@@ -2686,8 +2702,9 @@ export function createApp(ctx: AppContext) {
           projectHistory ? `Histórico da conversa (sem assuntos internos do Fred):\n${projectHistory}` : "",
           `Pedido do PO: ${text}`,
           `Decisão/plano do PM Fred:\n${outcome.reply}`,
-          "Execute a tarefa no workspace. Preserve comportamento, rode os testes e o build aplicáveis, não faça merge, deploy, tag ou push sem pedido explícito do PO.",
-          "Ao terminar, responda com o que mudou, evidências de teste e pendências.",
+          "Você pode criar branch, commits e abrir PR; nunca faça merge, aprove PR, crie tag ou faça deploy. O entregável pode ser código, especificação, documento de arquitetura ou protótipo; escolha o formato adequado.",
+          "Se não houver credencial Git no ambiente, deixe as mudanças commitadas no workspace e informe o caminho; o Fred fará o PR.",
+          "Preserve comportamento, rode os testes e o build aplicáveis. Ao terminar, responda com o que mudou, evidências de teste e pendências.",
         ].filter(Boolean).join("\n\n");
         try {
           const delegated = await ctx.openhandsBridge.delegate(

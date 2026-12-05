@@ -702,3 +702,27 @@ trabalho ocorre no clone real do Fred, não em /projects.
 
 49.5 O OpenHands recebe o grupo do workspace e o diretório fica gravável pelo
 grupo.
+
+
+50. 2026-12-05 20:40, FRED COORDENADOR E OPENHANDS INTERNO
+
+50.1 O Fred é assistente pessoal de dono único. Toda a operação acontece pela
+conversa do Fred; a interface do OpenHands deixa de ser uma aba do produto.
+
+50.2 Cada conversa é vinculada automaticamente a uma conversa interna do
+OpenHands. O histórico de projeto é espelhado, exceto assuntos internos do Fred,
+como escolher workspace, ver pendências, kanban, configurações e instalação.
+
+50.3 Cada conversa faz uma coisa. O PM pode criar tarefas delegadas sem conversa
+com o PO para rodarem em paralelo; a conversa principal acompanha o resultado.
+
+50.4 O OpenHands pode criar branch, commit e PR, mas nunca aprovar, fazer merge,
+criar tag ou fazer deploy. A aprovação é do Fred ou do PO no GitHub.
+
+50.5 PR não é só código: pode entregar especificação de brainstorm, documento de
+arquitetura ou protótipo descartável.
+
+50.6 O DeepSeek Harness é avaliado como cérebro/planejador alternativo atrás da
+porta de execução. O OpenHands continua como executor nesta fase.
+
+50.7 Qualidade do agente vem antes de custo.

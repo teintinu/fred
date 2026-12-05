@@ -301,8 +301,9 @@ o orbe é ocultado enquanto o painel está aberto.
 
 10. INTEGRAÇÃO COM OPENHANDS
 
-10.1 O OpenHands é o runtime de agentes oficial. O Fred embute a interface dele
-na aba OpenHands do modo texto quando FRED_OPENHANDS_URL está configurada.
+10.1 O OpenHands é o runtime de agentes oficial. O Fred usa o OpenHands como
+executor interno quando FRED_OPENHANDS_URL está configurada; o PO não abre a
+interface do OpenHands.
 
 10.2 O servidor expõe /api/openhands/status para sondar a URL e mostrar o
 resultado em ajustes.

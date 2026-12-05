@@ -19,12 +19,48 @@ export class OpenHandsBridge {
   private polling = new Set<number>();
   private startedAt = new Map<number, number>();
   private delivered = new Map<string, string>();
+  private linking = new Set<number>();
 
   constructor(
     private readonly store: Store,
     private readonly openhands: OpenHandsService,
     private readonly events: BridgeEvents,
   ) {}
+
+  async link(
+    conversationId: number,
+    brief: string,
+    workingDir?: string,
+  ): Promise<{ id: string; url: string; reused: boolean } | null> {
+    const conversation = this.store.getConversation(conversationId);
+    if (!conversation) return null;
+    if (conversation.openhandsConversationId) {
+      return {
+        id: conversation.openhandsConversationId,
+        url: conversation.openhandsUrl,
+        reused: true,
+      };
+    }
+    if (this.linking.has(conversationId)) return null;
+    this.linking.add(conversationId);
+    try {
+      const created = await this.openhands.createConversation(brief, undefined, workingDir, false);
+      this.store.updateConversation(conversationId, {
+        openhandsConversationId: created.id,
+        openhandsUrl: created.url,
+        openhandsUpdatedAt: new Date().toISOString(),
+      });
+      this.events.addEvent(
+        "openhands",
+        "Conversa vinculada ao OpenHands",
+        `${conversation.title}: ${created.url}`,
+      );
+      this.events.broadcast(["conversations", "conversation"], { conversationId });
+      return { ...created, reused: false };
+    } finally {
+      this.linking.delete(conversationId);
+    }
+  }
 
   async delegate(
     conversationId: number,
