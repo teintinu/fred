@@ -391,10 +391,11 @@ c) O protótipo é código descartável, com dados mockados, e nunca vai para
 5.7 Alternativas e teste.
 
 a) O padrão é três alternativas A, B e C; features simples podem ter duas.
-b) As alternativas aparecem como abas no palco visual, para o PO rodar e
+b) As alternativas ficam em um único index.html, com abas, para o PO rodar e
    comparar.
-c) Cada alternativa tem telas de vazio, carregamento, erro e sucesso.
-d) O PO pode selecionar cenários e personas propostos para testar o fluxo.
+c) O mesmo index.html permite selecionar os dados de teste e a persona antes de
+   rodar o fluxo.
+d) Cada alternativa tem telas de vazio, carregamento, erro e sucesso.
 e) Feature de relatório, CLI ou API também tem protótipo: uma interface simples
    de teste, com opções de comando, payload ou consulta.
 
@@ -407,19 +408,23 @@ c) O papel QA pode propor cenários e personas antes do protótipo e durante
 
 5.9 PR e escolha.
 
-a) Há um PR por feature, em draft, com as alternativas, cenários, personas,
+a) Há um PR por feature, em draft, com o index.html único, cenários, personas,
    imagens e atualização do índice.
-b) A escolha do PO fica registrada na feature e nas pendências.
-c) Se a conversa do brainstorm ainda existir, o PO também escolhe pela conversa.
-d) Se a conversa tiver sido apagada, a escolha continua possível em Pendências.
-e) O merge mantém a alternativa escolhida em prototype/aprovado e remove as
+b) O PR continua em draft até o PO escolher a alternativa.
+c) Depois da escolha, o PR deixa de ser draft e as mudanças passam a ser feitas
+   apenas na alternativa escolhida, até a aprovação.
+d) A escolha do PO fica registrada na feature e nas pendências.
+e) A validação do protótipo cria uma pendência que inicia uma conversa própria,
+   com ações para executar, ver, interagir e pedir mudanças.
+f) Se a conversa original ainda existir, a escolha também aparece nela.
+g) O merge mantém apenas a alternativa aprovada no index.html e remove as
    rejeitadas da versão consolidada; o histórico preserva as rejeitadas.
 
 5.10 Pasta da feature.
 
-a) Cada feature tem uma pasta própria com especificação, histórico, assets,
-   traduções e o protótipo aprovado.
+a) Cada feature tem uma pasta própria em docs/features com especificação,
+   histórico, assets, traduções e o protótipo aprovado.
 b) O índice de features registra identificação, fase, repositórios, flag e
    caminho da pasta.
-c) O código descartável das alternativas fica dentro da pasta da feature até a
-   escolha.
+c) O protótipo usa um único index.html com abas e dados de teste.
+d) O projeto Fred usa pt-BR; não há segundo idioma nesta fase.

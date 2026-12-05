@@ -845,3 +845,27 @@ traducoes e prototipo aprovado.
 
 57.8 Feature sem interface tem prototipo de teste de CLI, API ou relatorio, com
 comandos e payloads.
+
+
+58. 2026-12-06 01:05, FECHAMENTO DA PROTOTIPACAO
+
+58.1 Cada feature usa docs/features, com protótipo aprovado e documentação.
+
+58.2 O protótipo é um único index.html com abas A, B e C e seletores de cenário
+e persona.
+
+58.3 O PR por feature fica em draft até o PO escolher. Depois da escolha, o PR
+deixa de ser draft e só a alternativa escolhida recebe mudanças até a aprovação.
+
+58.4 A validação do protótipo cria pendência e conversa própria, com ações de
+executar, ver, interagir e pedir mudanças.
+
+58.5 O merge remove as alternativas rejeitadas do index.html e mantém apenas a
+aprovada.
+
+58.6 O projeto Fred usa pt-BR.
+
+58.7 O papel QA entra no catálogo e atua antes e durante mudanças de protótipo.
+
+58.8 O merge do PR de protótipo libera a arquitetura automaticamente; cada parte
+da arquitetura terá PR e pendência próprios.
