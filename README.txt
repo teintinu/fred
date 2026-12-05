@@ -130,7 +130,10 @@ animadas até substituir pela resposta final.
 
 2.29 O campo da conversa aceita colar arquivos. O arquivo é enviado ao servidor,
 aparece como chip e segue junto da próxima mensagem para o LLM; texto colado
-continua texto. Tarefa
+continua texto.
+
+2.30 Com workspace ativo e sem features, a barra lateral diz que ainda não há
+feature priorizada e aponta o Kanban; não pede para conectar um workspace. Tarefa
 concluída ou bloqueada aparece na central de notificações do PWA enquanto o Fred
 estiver em segundo plano.
 

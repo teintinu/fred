@@ -1236,7 +1236,13 @@ function renderSidebar() {
           `,
         )
         .join("")
-    : `<li class="sidebar-empty">${active ? "Nenhuma feature neste projeto." : "Nenhuma feature priorizada. Conecte um workspace e um repositório para trazer dados reais."}</li>`;
+    : `<li class="sidebar-empty">${
+        active
+          ? "Nenhuma feature neste projeto."
+          : state.activeWorkspace
+            ? "Nenhuma feature priorizada ainda. Abra o Kanban para criar a primeira."
+            : "Nenhuma feature ainda. Ative um workspace em Workspaces."
+      }</li>`;
 
   $$("[data-project]", projectList).forEach((item) => {
     const activate = () => {
@@ -1994,7 +2000,11 @@ function renderKanbanCanvas() {
                 )
                 .join("")}
             </ol>`
-          : `<div class="empty-state"><h2>Fila vazia</h2><p>Nenhuma feature real foi conectada. O Fred não exibe cartões de exemplo; conecte um workspace para trazer os repositórios e, depois, as issues.</p><button class="btn ghost" type="button" id="kanban-settings">Abrir workspaces</button></div>`
+          : `<div class="empty-state"><h2>Fila vazia</h2><p>${
+              state.activeWorkspace
+                ? `Nenhuma feature no workspace ${escapeHtml(state.activeWorkspace.name)}. O Fred não exibe cartões de exemplo; crie ou importe features para priorizar.`
+                : "Nenhuma feature real foi conectada. O Fred não exibe cartões de exemplo; conecte um workspace para trazer os repositórios e, depois, as issues."
+            }</p><button class="btn ghost" type="button" id="kanban-settings">Abrir workspaces</button></div>`
       }
       <p class="chart-note">A posição 1 recebe alocação máxima de workers. Priorizar aqui é a mesma ação do comando de voz.</p>
     `;

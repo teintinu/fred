@@ -639,3 +639,12 @@ final e não é persistido no histórico.
 attachmentId. Texto colado continua texto normal.
 
 44.3 Uma mensagem só com arquivo usa o pedido padrão de análise do anexo.
+
+
+45. 2026-12-05 18:40, ESTADO VAZIO DE FEATURES
+
+45.1 A barra lateral e o Kanban passaram a distinguir workspace ausente de
+workspace ativo sem features.
+
+45.2 Com workspace ativo, a mensagem fala em criar ou importar features e não
+manda conectar um workspace que já está conectado.
