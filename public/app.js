@@ -2207,7 +2207,7 @@ async function renderSettingsCanvas() {
       <section class="settings-section">
         <h3>Notificações de tarefas</h3>
         <p>Quando uma tarefa for concluída ou bloqueada, o Fred mostra uma notificação do sistema. No celular, ela aparece na central de notificações do PWA instalado enquanto o Fred estiver aberto em segundo plano.</p>
-        <div class="kv"><span>Permissão</span><span>${"Notification" in window ? Notification.permission : "sem suporte"}</span></div>
+        <div class="kv"><span>Permissão</span><span>${"Notification" in window ? ({ granted: "concedida", denied: "negada", default: "não pedida" }[Notification.permission] ?? Notification.permission) : "sem suporte"}</span></div>
         <button class="btn ghost" type="button" id="notify-toggle">${notificationsEnabled() ? "Desativar notificações" : "Ativar notificações"}</button>
       </section>
       <section class="settings-section">
@@ -2255,7 +2255,7 @@ async function renderSettingsCanvas() {
     return;
   }
 
-  const sectionIds = tab === "voz" ? ["voz", "deepseek", "outros-modelos", "voz-provedores", "runtime"] : ["codigo", "teintinu", "workspace"];
+  const sectionIds = tab === "voz" ? ["voz", "deepseek", "outros-modelos", "voz-provedores", "llm", "runtime"] : ["codigo", "teintinu", "workspace"];
   const sections = view.sections
     .filter((section) => sectionIds.includes(section.id))
     .map((section) => {
@@ -2266,6 +2266,7 @@ async function renderSettingsCanvas() {
           <p>${escapeHtml(section.summary)}</p>
           ${fields.map((field) => configFieldHtml(field, view)).join("")}
           ${section.id === "workspace" ? `<button class="btn ghost" type="button" id="config-workspaces">Abrir workspaces</button>` : ""}
+          ${section.id === "llm" ? `<button class="btn ghost" type="button" id="config-llm-schedule">Abrir assistente de LLMs</button>` : ""}
         </section>
       `;
     })
@@ -2374,6 +2375,7 @@ async function renderSettingsCanvas() {
 
   $("#config-save-top")?.addEventListener("click", () => $("#config-save")?.click());
   $("#config-workspaces")?.addEventListener("click", () => openCanvas("workspaces"));
+  $("#config-llm-schedule")?.addEventListener("click", () => openCanvas("llm-schedule"));
 
   $("#active-llm")?.addEventListener("change", async (event) => {
     try {
