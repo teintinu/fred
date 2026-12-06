@@ -199,6 +199,10 @@ export class V2Store {
       .all(workspaceId);
   }
 
+  deleteArtifact(id: number): void {
+    this.db.query("DELETE FROM v2_artifacts WHERE id = ?").run(id);
+  }
+
   updateArtifactContent(id: number, content: string): V2Artifact | null {
     const now = new Date().toISOString();
     this.db

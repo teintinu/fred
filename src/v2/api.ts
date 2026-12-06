@@ -304,6 +304,10 @@ export async function handleV2Request(request: Request, deps: V2Deps): Promise<R
         }),
       );
     }
+    for (const legacyPath of ["product/design-system.json", "product/DESIGN-SYSTEM.md"]) {
+      const legacy = deps.store.findArtifact(workspace.id, legacyPath);
+      if (legacy) deps.store.deleteArtifact(legacy.id);
+    }
     const prd = created.find((artifact) => artifact.path === "product/PRD.md");
     if (!hadPrd && prd && deps.store.listThreads(prd.id).length === 0) {
       const thread = deps.store.createThread({
