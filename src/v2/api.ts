@@ -55,16 +55,33 @@ const SKELETONS: Array<{ path: string; title: string; type: string; content: str
     content: `# SPEC INFRASTRUCTURE\n\n## Ambientes\n\n## Deploy\n\n## Monitoramento\n\n## Segurança\n\n## Papéis e permissões\n\n## Operação\n`,
   },
   {
-    path: "product/DESIGN-SYSTEM.md",
-    title: "DESIGN SYSTEM",
-    type: "design-system",
-    content: `# DESIGN SYSTEM\n\n## Princípios\n\n## Cores\n\n## Tipografia\n\n## Espaçamento\n\n## Componentes\n\n## Ícones e logos\n`,
-  },
-  {
-    path: "product/design-system.json",
-    title: "design-system.json",
-    type: "design-system-json",
-    content: `{\n  "colors": {},\n  "typography": {},\n  "spacing": {},\n  "radius": {},\n  "shadows": {},\n  "breakpoints": {},\n  "components": {},\n  "icons": [],\n  "logos": []\n}\n`,
+    path: "product/design-system.css",
+    title: "design-system.css",
+    type: "design-system-css",
+    content: `/* DESIGN SYSTEM DO WORKSPACE
+ * Tokens em CSS. Estes valores serão convertidos na implementação
+ * de cada plataforma. Documentos e protótipos usam as mesmas variáveis.
+ */
+:root {
+  --color-primary: #1f6feb;
+  --color-accent: #2ea043;
+  --color-danger: #da3633;
+  --color-text: #18212b;
+  --color-muted: #5b6673;
+  --color-surface: #ffffff;
+  --color-border: #d8dee6;
+  --font-family-base: Inter, system-ui, sans-serif;
+  --font-size-body: 14px;
+  --font-size-small: 12px;
+  --font-size-heading: 28px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --shadow-card: 0 8px 30px rgba(0, 0, 0, .18);
+}
+`,
   },
 ];
 
@@ -92,7 +109,7 @@ function artifactView(artifact: V2Artifact) {
   return {
     ...artifact,
     html:
-      artifact.type === "design-system-json"
+      artifact.type === "design-system-css" || artifact.type === "design-system-json"
         ? `<pre class="v2-code"><code>${artifact.content.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</code></pre>`
         : renderMarkdown(artifact.content, { mermaid: renderMermaid, prototype: renderPrototype }).html,
   };

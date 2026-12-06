@@ -1439,3 +1439,14 @@ documento.
 
 103.3 O PM deve ler especificacoes completas e propor preenchimento, sem pedir
 repeticao do conteudo.
+
+
+104. 2026-12-06 20:00, HEADER E DESIGN SYSTEM CSS
+
+104.1 O header tem seletor de workspace, adicionar workspace e seletor de
+contexto.
+
+104.2 O titulo e o caminho do artefato aparecem apenas no header.
+
+104.3 O design system passa a ser product/design-system.css, com variaveis CSS
+em :root. Nao existe design-system.json.

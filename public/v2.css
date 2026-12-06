@@ -161,3 +161,30 @@ button { cursor: pointer; }
   white-space: pre-wrap;
 }
 .v2-hover-head { display: block; color: var(--accent); font-size: 9px; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 8px; }
+.v2-workspace select, .v2-current select {
+  width: 100%;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 700;
+  outline: none;
+}
+.v2-workspace select option, .v2-current select option { background: #0a0f14; color: var(--text); }
+.v2-header .v2-workspace > .v2-icon { width: 24px; height: 24px; flex: 0 0 24px; }
+.v2-workspace-form {
+  position: fixed;
+  z-index: 80;
+  top: 66px;
+  left: 18px;
+  width: 350px;
+  background: #0c151c;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  box-shadow: 0 18px 60px rgba(0,0,0,.55);
+}
+.v2-workspace-form strong { display: block; font-size: 11px; margin-bottom: 7px; }
+.v2-workspace-form input { display: block; width: 100%; margin: 6px 0; background: #06090c; border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 7px; font-size: 10px; }
+.v2-workspace-form div { display: flex; gap: 6px; margin-top: 7px; }

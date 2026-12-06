@@ -771,15 +771,25 @@ describe("servidor HTTP", () => {
 
   test("v2 prepara documentos e cria thread de revisão", async () => {
     if (!cookie) cookie = await login();
+    if (!store.activeWorkspace()) {
+      const ws = store.addWorkspace({
+        name: "Workspace v2 docs",
+        rootUrl: "https://github.com/octocat/Hello-World.git",
+        branch: "master",
+        path: join(dir, "workspace-v2-docs"),
+        status: "ready",
+      });
+      store.setActiveWorkspace(ws.id);
+    }
     const bootstrap = await fetch(`${base}/api/v2/bootstrap`, {
       method: "POST",
       headers: { cookie },
     });
     expect(bootstrap.status).toBe(201);
     const created = (await bootstrap.json()) as { artifacts: Array<{ id: number; path: string }> };
-    expect(created.artifacts).toHaveLength(6);
+    expect(created.artifacts).toHaveLength(5);
     expect(created.artifacts.map((artifact) => artifact.path)).toContain("product/PRD.md");
-    expect(created.artifacts.map((artifact) => artifact.path)).toContain("product/design-system.json");
+    expect(created.artifacts.map((artifact) => artifact.path)).toContain("product/design-system.css");
     const artifactId = created.artifacts[0]!.id;
     const threadResponse = await fetch(`${base}/api/v2/threads`, {
       method: "POST",

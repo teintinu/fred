@@ -14,13 +14,14 @@
       <div class="v2-workspace">
         <span class="v2-dot"></span>
         <div>
-          <strong id="v2-workspace-name">Fred</strong>
+          <select id="v2-workspace-select" aria-label="Workspace"></select>
           <small id="v2-workspace-meta">carregando workspace...</small>
         </div>
+        <button id="v2-add-workspace" class="v2-icon" type="button" title="Adicionar workspace">+</button>
       </div>
       <div class="v2-current">
         <span class="v2-kicker">contexto atual</span>
-        <strong id="v2-current-title">Nenhum documento</strong>
+        <select id="v2-context-select" aria-label="Contexto atual"></select>
         <small id="v2-current-path"></small>
       </div>
       <div class="v2-progress">
@@ -33,6 +34,16 @@
         <button id="v2-menu" class="v2-icon" type="button" title="Menu">⋯</button>
       </div>
     </header>
+
+    <div id="v2-workspace-form" class="v2-workspace-form hidden">
+      <strong>Adicionar workspace</strong>
+      <input id="v2-workspace-url" placeholder="https://github.com/org/repo.git" />
+      <input id="v2-workspace-name" placeholder="Nome (opcional)" />
+      <div>
+        <button id="v2-workspace-create" class="v2-primary" type="button">Adicionar</button>
+        <button id="v2-workspace-cancel" class="v2-chip" type="button">Cancelar</button>
+      </div>
+    </div>
 
     <main class="v2-main">
       <section id="v2-content" class="v2-content">

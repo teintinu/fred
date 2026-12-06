@@ -3,6 +3,7 @@ const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selec
 
 const state = {
   workspace: null,
+  workspaces: [],
   artifacts: [],
   currentId: Number(localStorage.getItem("fred.v2.artifact")) || 0,
   artifact: null,
@@ -74,10 +75,17 @@ function hideMessageHover() {
 
 function renderHeader() {
   const workspace = state.workspace;
-  $("#v2-workspace-name").textContent = workspace?.name || "Sem workspace";
+  const workspaceSelect = $("#v2-workspace-select");
+  workspaceSelect.innerHTML = state.workspaces.length
+    ? state.workspaces.map((item) => `<option value="${item.id}" ${item.id === workspace?.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")
+    : `<option value="">Sem workspace</option>`;
   $("#v2-workspace-meta").textContent = workspace ? `${workspace.branch || "branch padrão"} · ${workspace.rootUrl || ""}` : "Adicione um repositório";
   const current = currentArtifact();
-  $("#v2-current-title").textContent = current?.title || "Nenhum documento";
+  const contextSelect = $("#v2-context-select");
+  contextSelect.innerHTML = state.artifacts.length
+    ? state.artifacts.map((artifact) => `<option value="${artifact.id}" ${artifact.id === current?.id ? "selected" : ""}>${escapeHtml(artifact.title)}</option>`).join("")
+    : `<option value="">Nenhum documento</option>`;
+  contextSelect.disabled = state.artifacts.length === 0;
   $("#v2-current-path").textContent = current?.path || "";
   const total = state.artifacts.length;
   const ready = state.artifacts.filter((artifact) => artifact.status !== "draft").length;
@@ -132,21 +140,7 @@ function renderContent() {
     renderEmpty();
     return;
   }
-  $("#v2-content").innerHTML = `
-    <div class="v2-doc-head">
-      <div>
-        <span class="v2-kicker">${escapeHtml(artifact.type)}</span>
-        <h1>${escapeHtml(artifact.title)}</h1>
-        <p>${escapeHtml(artifact.path)} · versão ${artifact.version}</p>
-      </div>
-      <select id="v2-doc-select" class="v2-chip" aria-label="Documento">${state.artifacts.map((item) => `<option value="${item.id}" ${item.id === artifact.id ? "selected" : ""}>${escapeHtml(item.title)}</option>`).join("")}</select>
-    </div>
-    <article id="v2-doc" class="v2-doc">${artifact.html}</article>
-  `;
-  $("#v2-doc-select")?.addEventListener("change", (event) => {
-    state.currentId = Number(event.target.value) || 0;
-    void loadArtifact();
-  });
+  $("#v2-content").innerHTML = `<article id="v2-doc" class="v2-doc">${artifact.html}</article>`;
 }
 
 function artifactName(id) {
@@ -226,6 +220,24 @@ function renderSidebar() {
   });
 }
 
+async function createWorkspace() {
+  const url = $("#v2-workspace-url").value.trim();
+  const name = $("#v2-workspace-name").value.trim();
+  if (!url) return toast("Informe a URL do repositório.");
+  try {
+    const result = await api("/api/workspaces", { method: "POST", body: JSON.stringify({ url, name }) });
+    await api(`/api/workspaces/${result.workspace.id}/active`, { method: "POST" });
+    $("#v2-workspace-form").classList.add("hidden");
+    $("#v2-workspace-url").value = "";
+    $("#v2-workspace-name").value = "";
+    state.currentId = 0;
+    await loadBootstrap();
+    toast("Workspace adicionado.");
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
 async function addRepository() {
   const url = $("#v2-repo-url")?.value.trim();
   const name = $("#v2-repo-name")?.value.trim() ?? "";
@@ -249,7 +261,17 @@ async function bootstrapDocs() {
   }
 }
 
+async function loadWorkspaces() {
+  try {
+    const payload = await api("/api/workspaces");
+    state.workspaces = payload.workspaces ?? [];
+  } catch {
+    state.workspaces = [];
+  }
+}
+
 async function loadBootstrap() {
+  await loadWorkspaces();
   const payload = await api("/api/v2/bootstrap");
   state.workspace = payload.workspace;
   state.artifacts = payload.artifacts ?? [];
@@ -442,6 +464,26 @@ function bindGlobal() {
       .map((file) => `<span class="v2-file-chip">${escapeHtml(file.name)}</span>`)
       .join("");
   });
+  $("#v2-workspace-select").addEventListener("change", async (event) => {
+    const id = Number(event.target.value);
+    if (!id) return;
+    try {
+      await api(`/api/workspaces/${id}/active`, { method: "POST" });
+      state.currentId = 0;
+      await loadBootstrap();
+    } catch (error) {
+      toast(error.message);
+    }
+  });
+  $("#v2-context-select").addEventListener("change", (event) => {
+    const id = Number(event.target.value);
+    if (!id) return;
+    state.currentId = id;
+    void loadArtifact();
+  });
+  $("#v2-add-workspace").addEventListener("click", () => $("#v2-workspace-form").classList.toggle("hidden"));
+  $("#v2-workspace-cancel").addEventListener("click", () => $("#v2-workspace-form").classList.add("hidden"));
+  $("#v2-workspace-create").addEventListener("click", () => void createWorkspace());
   $("#v2-refresh").addEventListener("click", () => void poll());
   $("#v2-jobs").addEventListener("click", () => {
     toast(state.jobs.length ? `${state.jobs.length} trabalho(s) do PM na fila.` : "Nenhum trabalho do PM agora.");
