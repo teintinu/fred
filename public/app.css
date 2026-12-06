@@ -3097,3 +3097,57 @@ mark.comment-highlight:focus {
   font-size: 10.5px;
   line-height: 1.4;
 }
+
+.brainstorm-tree-head {
+  color: var(--accent);
+}
+.brainstorm-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0 10px 8px;
+  display: grid;
+  gap: 2px;
+}
+.brainstorm-tree.hidden,
+.brainstorm-tree-head.hidden {
+  display: none;
+}
+.brainstorm-feature button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 4px;
+  align-items: start;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  padding: 7px 6px;
+  font: inherit;
+  cursor: pointer;
+}
+.brainstorm-feature button:hover,
+.brainstorm-feature.active button {
+  background: rgba(124, 247, 160, 0.07);
+  color: var(--text);
+}
+.tree-branch {
+  color: var(--muted-2);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.brainstorm-feature strong {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: inherit;
+}
+.brainstorm-feature small {
+  display: block;
+  margin-top: 2px;
+  font-size: 9px;
+  color: var(--muted-2);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}

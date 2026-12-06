@@ -656,6 +656,34 @@ describe("servidor HTTP", () => {
     expect(store.activeWorkspace()?.name).toBe("Workspace de teste");
   });
 
+  test("feature abre conversa própria com entendimento inicial", async () => {
+    if (!cookie) cookie = await login();
+    const origin = store.createConversation(store.activeWorkspace()?.id ?? 1, "Origem da feature");
+    const feature = store.createDraftFeature({
+      title: "Feature com conversa",
+      summary: "Resumo da feature",
+      details: "Entendimento completo da feature.",
+      originConversationId: origin.id,
+    });
+    store.linkFeatureToConversation(origin.id, feature.id);
+    const response = await fetch(`${base}/api/features/${feature.id}/conversation`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as {
+      conversation: { id: number; featureId: number; title: string };
+      features: Array<{ id: number }>;
+    };
+    expect(payload.conversation.featureId).toBe(feature.id);
+    expect(payload.conversation.title).toContain("Feature com conversa");
+    expect(payload.features.some((item) => item.id === feature.id)).toBe(true);
+    const messages = store.listConversationMessages(10, payload.conversation.id);
+    expect(messages.some((message) => message.content.includes("Entendimento completo"))).toBe(true);
+    store.deleteConversation(payload.conversation.id);
+    store.deleteConversation(origin.id);
+  });
+
   test("brainstorm continua no assunto e não abre canvas", async () => {
     if (!cookie) cookie = await login();
     const conversation = store.createConversation(store.activeWorkspace()?.id ?? 1, "Brainstorm travado");

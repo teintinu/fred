@@ -256,7 +256,10 @@ comando operacional.
 2.65 O PO pode comentar trechos de mensagens; o comentário é destacado, salvo
 localmente e enviado com a próxima mensagem, com o contexto original.
 
-2.66 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.66 O brainstorm separa features automaticamente, mostra a árvore à esquerda e
+abre uma conversa própria por feature com entendimento completo.
+
+2.67 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa

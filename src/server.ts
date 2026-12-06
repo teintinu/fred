@@ -19,6 +19,7 @@ import { FeaturePrototypeService } from "./feature-prototypes";
 import { GitHubPrototypePublisher, slugify } from "./github-prototype";
 import { buildArchitectureYaml, buildConsolidationHtml, buildDependenciesSvg } from "./architecture-consolidation";
 import { cleanupMergedAgentPRs } from "./pr-cleanup";
+import { extractFeatureCandidates } from "./feature-extraction";
 import {
   effectiveMergePolicy,
   parseMergeCheckboxes,
@@ -128,12 +129,54 @@ function openHandsContextBrief(
   ].join("\n\n");
 }
 
+async function autoExtractFeatures(
+  ctx: AppContext,
+  conversation: { id: number; featureId: number; kind: string },
+  text: string,
+  reply: string,
+  history: Array<{ role: string; content: string }>,
+  llm: ReturnType<typeof findProvider> | null,
+): Promise<string[]> {
+  if (conversation.featureId || conversation.kind !== "brainstorm" || !llm?.descriptor.available) return [];
+  if (isCommandLike(text)) return [];
+  const existing = [
+    ...ctx.store.listFeaturesForConversation(conversation.id),
+    ...ctx.store.listFeaturesByOrigin(conversation.id),
+  ].map((feature) => feature.title);
+  const candidates = await extractFeatureCandidates({
+    llm,
+    text,
+    reply,
+    history: history.slice(-16).map((message) => ({
+      role: message.role === "user" ? "user" : "assistant",
+      content: message.content,
+    })),
+    existingTitles: [...new Set(existing)],
+  });
+  const created: string[] = [];
+  for (const candidate of candidates) {
+    if (existing.some((title) => title.toLowerCase() === candidate.title.toLowerCase())) continue;
+    const feature = ctx.store.createDraftFeature({
+      title: candidate.title,
+      summary: candidate.summary,
+      details: candidate.details,
+      originConversationId: conversation.id,
+    });
+    ctx.store.linkFeatureToConversation(conversation.id, feature.id);
+    ctx.store.addEvent("brainstorm", `Feature identificada: ${feature.title}`, candidate.summary);
+    created.push(feature.title);
+  }
+  if (created.length > 0) broadcastLive(["kanban", "features", "conversations"]);
+  return created;
+}
+
 async function brainstormChatReply(
   ctx: AppContext,
   text: string,
   history: Array<{ role: string; content: string }>,
   attachmentText: string,
   annotations: Array<{ messageContent: string; selectedText: string; comment: string }> = [],
+  feature?: { key: string; title: string; summary: string; details: string } | null,
 ): Promise<CommandResult> {
   const active = activeProviders(ctx);
   const llm = findProvider(ctx.catalog.llm, active.llm);
@@ -161,6 +204,9 @@ async function brainstormChatReply(
           ? `O PO comentou trechos desta mesma conversa. Use a mensagem original e o histórico para interpretar:\n${annotations.map((item) => `- Trecho: "${item.selectedText}"\n  Comentário: "${item.comment}"\n  Mensagem original: "${item.messageContent.slice(0, 1000)}"`).join("\n")}`
           : "",
         "Se o PO pedir algo operacional, diga que esta conversa é de brainstorm e que a ação deve ser feita em uma conversa própria.",
+        feature
+          ? `Você está na conversa da feature ${feature.key || "em draft"}: ${feature.title}. Entendimento atual: ${feature.details || feature.summary}. Mantenha o foco nessa feature, aprofunde entendimento, ideias, críticas, recomendações e sugestões.`
+          : "",
         "Responda em até 1.800 caracteres.",
       ].join("\n"),
       messages: [
@@ -2426,7 +2472,86 @@ export function createApp(ctx: AppContext) {
         Number.parseInt(conversationFeaturesMatch[1]!, 10),
       );
       if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
-      return json({ features: ctx.store.listFeaturesForConversation(conversation.id) }, 200, headers);
+      let features = ctx.store.listFeaturesForConversation(conversation.id);
+      if (conversation.featureId) {
+        const own = ctx.store.getFeature(conversation.featureId);
+        if (own?.originConversationId) {
+          features = ctx.store.listFeaturesByOrigin(own.originConversationId);
+        }
+      }
+      return json({ features }, 200, headers);
+    }
+
+    const featureConversationMatch = pathname.match(/^\/api\/features\/(\d+)\/conversation$/);
+    if (featureConversationMatch && method === "POST") {
+      const feature = ctx.store.getFeature(Number.parseInt(featureConversationMatch[1]!, 10));
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      const existing = ctx.store.findConversationByFeature(feature.id);
+      if (existing) {
+        const originFeatures = feature.originConversationId
+          ? ctx.store.listFeaturesByOrigin(feature.originConversationId)
+          : ctx.store.listFeaturesForConversation(existing.id);
+        return json({ conversation: existing, features: originFeatures, reused: true }, 200, headers);
+      }
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Nenhum workspace ativo." }, 409, headers);
+      let conversation = ctx.store.createConversation(workspace.id, `Feature · ${feature.title}`);
+      conversation = ctx.store.updateConversation(conversation.id, {
+        kind: "brainstorm",
+        featureId: feature.id,
+        title: `Feature · ${feature.title}`,
+      })!;
+      ctx.store.linkFeatureToConversation(conversation.id, feature.id);
+      const active = activeProviders(ctx);
+      const llm = findProvider(ctx.catalog.llm, active.llm);
+      const origin = feature.originConversationId
+        ? ctx.store.getConversation(feature.originConversationId)
+        : null;
+      const originMessages = origin ? ctx.store.listConversationMessages(30, origin.id) : [];
+      let understanding = feature.details || feature.summary || "Ainda não há detalhes registrados.";
+      if (llm?.descriptor.available) {
+        try {
+          const generated = await llm.complete({
+            system: [
+              "Você é o PM do Fred abrindo a conversa de uma feature que nasceu em um brainstorm.",
+              "Responda em português do Brasil, em texto direto, sem Markdown e sem comandos.",
+              "Organize o entendimento completo da feature: problema, usuários, fluxo, regras, riscos, pontos em aberto.",
+              "Depois traga ideias, melhorias, críticas, recomendações e sugestões de próximos passos.",
+              "Não invente decisão que não esteja no material; marque dúvidas como dúvidas.",
+              "Termine com uma pergunta de alto valor, se necessário.",
+            ].join("\n"),
+            messages: [
+              {
+                role: "user",
+                content: [
+                  `Feature: ${feature.title}`,
+                  `Resumo: ${feature.summary}`,
+                  `Detalhes: ${feature.details}`,
+                  origin ? `Conversa de origem:
+${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: ${message.content}`).join("\n").slice(0, 12_000)}` : "",
+                ].join("\n\n"),
+              },
+            ],
+          });
+          if (generated.trim()) understanding = generated.trim();
+        } catch {
+          // mantém o entendimento registrado
+        }
+      }
+      ctx.store.addConversationMessage({
+        conversationId: conversation.id,
+        role: "assistant",
+        agentRole: "pm",
+        content: understanding,
+        mode: "text",
+        intent: "feature.brainstorm",
+      });
+      ctx.store.addEvent("brainstorm", `Conversa da feature: ${feature.title}`, "Entendimento inicial preparado.");
+      broadcastLive(["conversations", "features"], { conversationId: conversation.id });
+      const originFeatures = feature.originConversationId
+        ? ctx.store.listFeaturesByOrigin(feature.originConversationId)
+        : [feature];
+      return json({ conversation, features: originFeatures, reused: false }, 201, headers);
     }
 
     if (conversationFeaturesMatch && method === "POST") {
@@ -3268,15 +3393,22 @@ export function createApp(ctx: AppContext) {
         workspaceContext,
       };
       if (conversation?.kind === "brainstorm" && history.length > 0) {
+        const feature = conversation.featureId ? ctx.store.getFeature(conversation.featureId) : null;
         const reply = await brainstormChatReply(
           ctx,
           text,
           history.map((message) => ({ role: message.role, content: message.content })),
           attachmentContext.text,
           annotationRecords,
+          feature,
         );
+        const createdFeatures = await autoExtractFeatures(ctx, conversation, text, reply.reply, history, llm);
+        if (createdFeatures.length > 0) {
+          reply.reply += `\n\nSeparei na árvore: ${createdFeatures.join("; ")}.`;
+          reply.speech = reply.reply;
+        }
         ctx.store.addEvent("brainstorm", "Continuação do brainstorm", text.slice(0, 180));
-        return json(reply, 200, headers);
+        return json({ ...reply, featuresCreated: createdFeatures }, 200, headers);
       }
 
       const annotationOutcome = await handleAnnotation(ctx, text);
@@ -3353,6 +3485,17 @@ export function createApp(ctx: AppContext) {
               }
             }
           }
+        }
+      }
+      if (conversation?.kind === "brainstorm" && !isCommandLike(text)) {
+        const createdFeatures = await autoExtractFeatures(ctx, conversation, text, outcome.reply, history, llm);
+        if (createdFeatures.length > 0) {
+          outcome = {
+            ...outcome,
+            reply: `${outcome.reply}\n\nSeparei na árvore: ${createdFeatures.join("; ")}.`,
+            speech: `${outcome.speech} Separei ${createdFeatures.length} feature(s) na árvore.`,
+            featuresCreated: createdFeatures,
+          };
         }
       }
       const linked = Boolean(conversation?.openhandsConversationId);

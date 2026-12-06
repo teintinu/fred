@@ -65,6 +65,7 @@ a) id: inteiro estável.
 b) key: identificação F-NNN, vazia enquanto a feature está em draft.
 c) title: nome curto em português.
 d) summary: uma frase de valor.
+d.1) details: entendimento completo vindo do brainstorm.
 e) stage: backlog, brainstorm, prototipacao, arquitetura, pronto-squad,
    desenvolvimento, homologacao ou producao.
 f) phase: brainstorm, prototipacao, arquitetura, planejamento, implementacao,
@@ -75,7 +76,8 @@ i) repo: repositório alvo.
 j) flag: feature flag associada.
 k) planningIssueNumber e planningIssueUrl: issue de planejamento no GitHub.
 l) milestoneNumber: milestone criada na aprovação do planejamento.
-m) specPrUrl: PR de especificação do brainstorm.
+m) originConversationId: conversa de brainstorm que originou a feature.
+n) specPrUrl: PR de especificação do brainstorm.
 n) prototypePrUrl: PR do protótipo da feature.
 o) createdAt e updatedAt: instantes de criação e da última mudança.
 

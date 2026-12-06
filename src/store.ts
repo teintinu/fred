@@ -31,6 +31,8 @@ export interface Feature {
   key: string;
   title: string;
   summary: string;
+  details: string;
+  originConversationId: number;
   stage: FeatureStage;
   phase: FeaturePhase;
   status: FeatureStatus;
@@ -677,6 +679,12 @@ export class Store {
     if (!featureColumns.includes("consolidation_status")) {
       this.db.exec("ALTER TABLE features ADD COLUMN consolidation_status TEXT NOT NULL DEFAULT 'none';");
     }
+    if (!featureColumns.includes("details")) {
+      this.db.exec("ALTER TABLE features ADD COLUMN details TEXT NOT NULL DEFAULT '';");
+    }
+    if (!featureColumns.includes("origin_conversation_id")) {
+      this.db.exec("ALTER TABLE features ADD COLUMN origin_conversation_id INTEGER NOT NULL DEFAULT 0;");
+    }
     if (!featureColumns.includes("planning_issue_number")) {
       this.db.exec("ALTER TABLE features ADD COLUMN planning_issue_number INTEGER NOT NULL DEFAULT 0;");
     }
@@ -794,6 +802,8 @@ export class Store {
   createFeature(input: {
     title: string;
     summary?: string;
+    details?: string;
+    originConversationId?: number;
     stage?: FeatureStage;
     repo?: string;
     flag?: string;
@@ -805,6 +815,8 @@ export class Store {
   createDraftFeature(input: {
     title: string;
     summary?: string;
+    details?: string;
+    originConversationId?: number;
     stage?: FeatureStage;
     repo?: string;
     flag?: string;
@@ -816,12 +828,14 @@ export class Store {
     const position = row?.next ?? 1;
     const result = this.db
       .query(
-        `INSERT INTO features (feature_key, title, summary, stage, phase, status, position, repo, flag, created_at, updated_at)
-         VALUES ('', ?, ?, ?, 'brainstorm', 'draft', ?, ?, ?, ?, ?)`,
+        `INSERT INTO features (feature_key, title, summary, details, origin_conversation_id, stage, phase, status, position, repo, flag, created_at, updated_at)
+         VALUES ('', ?, ?, ?, ?, ?, 'brainstorm', 'draft', ?, ?, ?, ?, ?)`,
       )
       .run(
         input.title,
         input.summary ?? "",
+        input.details ?? "",
+        input.originConversationId ?? 0,
         input.stage ?? "backlog",
         position,
         input.repo ?? "",
@@ -1126,7 +1140,8 @@ export class Store {
   listFeaturesForConversation(conversationId: number): Feature[] {
     return this.db
       .query<Feature, [number]>(
-        `SELECT f.id, f.feature_key AS key, f.title, f.summary, f.stage, f.phase, f.status, f.position,
+        `SELECT f.id, f.feature_key AS key, f.title, f.summary, f.details, f.origin_conversation_id AS originConversationId,
+                f.stage, f.phase, f.status, f.position,
                 f.repo, f.flag, f.planning_issue_number AS planningIssueNumber,
                 f.planning_issue_url AS planningIssueUrl, f.milestone_number AS milestoneNumber,
                 f.created_at AS createdAt, f.updated_at AS updatedAt
@@ -1134,6 +1149,36 @@ export class Store {
          WHERE cf.conversation_id = ? ORDER BY cf.created_at ASC, f.id ASC`,
       )
       .all(conversationId);
+  }
+
+  listFeaturesByOrigin(originConversationId: number): Feature[] {
+    return this.db
+      .query<Feature, [number]>(
+        `SELECT id, feature_key AS key, title, summary, details, origin_conversation_id AS originConversationId,
+                stage, phase, status, position, repo, flag,
+                planning_issue_number AS planningIssueNumber, planning_issue_url AS planningIssueUrl,
+                milestone_number AS milestoneNumber, spec_pr_url AS specPrUrl,
+                prototype_pr_url AS prototypePrUrl, consolidation_pr_url AS consolidationPrUrl,
+                consolidation_status AS consolidationStatus, created_at AS createdAt, updated_at AS updatedAt
+         FROM features WHERE origin_conversation_id = ? ORDER BY position ASC, id ASC`,
+      )
+      .all(originConversationId);
+  }
+
+  findConversationByFeature(featureId: number): ConversationRecord | null {
+    return (
+      this.db
+        .query<ConversationRecord, [number]>(
+          `SELECT id, workspace_id AS workspaceId, feature_id AS featureId, title, status, kind, agent_role AS agentRole,
+                  ticket_id AS ticketId, ticket_title AS ticketTitle, pr_url AS prUrl,
+                  openhands_conversation_id AS openhandsConversationId,
+                  openhands_url AS openhandsUrl, openhands_updated_at AS openhandsUpdatedAt,
+                  created_at AS createdAt, updated_at AS updatedAt
+           FROM conversations WHERE feature_id = ? AND status != 'resolved'
+           ORDER BY id ASC LIMIT 1`,
+        )
+        .get(featureId) ?? null
+    );
   }
 
   setFeatureSpecPr(id: number, prUrl: string): Feature | null {
@@ -1209,7 +1254,7 @@ export class Store {
   listFeatures(): Feature[] {
     return this.db
       .query<Feature, []>(
-        `SELECT id, feature_key AS key, title, summary, stage, phase, status, position, repo, flag,
+        `SELECT id, feature_key AS key, title, summary, details, origin_conversation_id AS originConversationId, stage, phase, status, position, repo, flag,
                 planning_issue_number AS planningIssueNumber, planning_issue_url AS planningIssueUrl,
                 milestone_number AS milestoneNumber, spec_pr_url AS specPrUrl,
                 prototype_pr_url AS prototypePrUrl, consolidation_pr_url AS consolidationPrUrl,
@@ -1223,7 +1268,7 @@ export class Store {
     return (
       this.db
         .query<Feature, [string]>(
-          `SELECT id, feature_key AS key, title, summary, stage, phase, status, position, repo, flag,
+          `SELECT id, feature_key AS key, title, summary, details, origin_conversation_id AS originConversationId, stage, phase, status, position, repo, flag,
                   planning_issue_number AS planningIssueNumber, planning_issue_url AS planningIssueUrl,
                   milestone_number AS milestoneNumber, spec_pr_url AS specPrUrl,
                   prototype_pr_url AS prototypePrUrl, consolidation_pr_url AS consolidationPrUrl,
@@ -1238,7 +1283,7 @@ export class Store {
     return (
       this.db
         .query<Feature, [number]>(
-          `SELECT id, feature_key AS key, title, summary, stage, phase, status, position, repo, flag,
+          `SELECT id, feature_key AS key, title, summary, details, origin_conversation_id AS originConversationId, stage, phase, status, position, repo, flag,
                   planning_issue_number AS planningIssueNumber, planning_issue_url AS planningIssueUrl,
                   milestone_number AS milestoneNumber, spec_pr_url AS specPrUrl,
                   prototype_pr_url AS prototypePrUrl, consolidation_pr_url AS consolidationPrUrl,

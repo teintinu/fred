@@ -209,3 +209,19 @@ linhas existentes e atualizando a linha da feature.
 10.13 Uma conversa de brainstorm continua no assunto dela. Depois da primeira
 mensagem, o Fred não interpreta a fala como comando de canvas, kanban, diff ou
 configurador. A resposta vem do PM com o histórico da conversa e sem ações.
+
+
+10.14 Depois de cada resposta de brainstorm, o PM tenta separar features claras
+automaticamente. A extração usa o histórico, a mensagem atual e a resposta, sem
+criar feature para saudação, comando ou ideia vaga.
+
+10.15 As features identificadas aparecem em uma árvore à esquerda da conversa.
+A árvore mostra título, identificação e fase.
+
+10.16 Clicar em uma feature abre uma conversa própria da feature. Essa conversa
+recebe o entendimento completo (problema, usuários, fluxo, regras, riscos,
+dúvidas) e continua como brainstorm para ideias, críticas, recomendações e
+sugestões.
+
+10.17 A conversa da feature herda as features irmãs na árvore, mas o PM mantém o
+foco na feature aberta e não separa novas features dentro dela.

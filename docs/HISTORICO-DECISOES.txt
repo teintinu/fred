@@ -1276,3 +1276,17 @@ resolvidas.
 89.4 Os comentarios ficam no localStorage por conversa.
 
 89.5 Comentarios pendentes seguem na proxima mensagem com o contexto da conversa.
+
+
+90. 2026-12-06 18:00, FEATURES AUTOMATICAS E CONVERSA POR FEATURE
+
+90.1 O PM extrai features claras automaticamente no brainstorm.
+
+90.2 A conversa mostra uma arvore de features a esquerda.
+
+90.3 Cada feature abre uma conversa propria com entendimento completo.
+
+90.4 A conversa da feature continua o brainstorm com ideias, criticas,
+recomendacoes e sugestoes.
+
+90.5 Novas features nao sao separadas dentro da conversa de uma feature.

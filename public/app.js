@@ -74,6 +74,7 @@ const state = {
   review: null,
   conversations: [],
   currentConversationId: null,
+  brainstormFeatures: [],
   currentJobs: [],
   pullRequests: null,
   roles: [],
@@ -4254,6 +4255,60 @@ function conversationToMessages(list) {
   }));
 }
 
+async function loadBrainstormFeatures() {
+  if (!state.currentConversationId) {
+    state.brainstormFeatures = [];
+    renderBrainstormTree();
+    return;
+  }
+  try {
+    const payload = await api(`/api/conversations/${state.currentConversationId}/features`);
+    state.brainstormFeatures = payload.features ?? [];
+  } catch {
+    state.brainstormFeatures = [];
+  }
+  renderBrainstormTree();
+}
+
+function renderBrainstormTree() {
+  const tree = $("#brainstorm-tree");
+  const head = $("#brainstorm-tree-head");
+  if (!tree || !head) return;
+  const features = state.brainstormFeatures ?? [];
+  const show = Boolean(state.currentConversationId && features.length);
+  head.classList.toggle("hidden", !show);
+  tree.classList.toggle("hidden", !show);
+  if (!show) {
+    tree.innerHTML = "";
+    return;
+  }
+  const current = state.conversations.find((conversation) => conversation.id === state.currentConversationId);
+  tree.innerHTML = features
+    .map(
+      (feature) => `<li class="brainstorm-feature ${feature.id === current?.featureId ? "active" : ""}">
+        <button type="button" data-open-feature="${feature.id}">
+          <span class="tree-branch" aria-hidden="true">├─</span>
+          <span><strong>${escapeHtml(feature.title)}</strong><small>${escapeHtml(feature.key || "draft")} · ${escapeHtml(feature.phase)}</small></span>
+        </button>
+      </li>`,
+    )
+    .join("");
+  $$("[data-open-feature]", tree).forEach((button) => {
+    button.addEventListener("click", () => void openFeatureConversation(Number(button.getAttribute("data-open-feature"))));
+  });
+}
+
+async function openFeatureConversation(featureId) {
+  try {
+    const result = await api(`/api/features/${featureId}/conversation`, { method: "POST" });
+    state.conversations = await api("/api/conversations").then((payload) => payload.conversations ?? state.conversations);
+    await selectConversation(result.conversation.id, true);
+    toast(result.reused ? "Conversa da feature aberta." : "Conversa da feature criada com o entendimento inicial.");
+  } catch (error) {
+    toast(`Falha ao abrir a feature: ${error.message}`);
+  }
+}
+
 async function loadConversations(forceSelect = false) {
   if (!state.activeWorkspace) {
     state.conversations = [];
@@ -4301,6 +4356,7 @@ async function selectConversation(id, silent = false) {
     }
     renderMessages();
     renderConversationList();
+    void loadBrainstormFeatures();
     restoreComposerDraft();
     renderOpenHands();
     if (!silent) closeCanvasIf("settings");
@@ -4644,6 +4700,7 @@ async function recordConversation(user, assistant, intent, mode, agentRole = "pm
       renderMessages();
     }
     renderConversationList();
+    void loadBrainstormFeatures();
     return result;
   } catch {
     return null;

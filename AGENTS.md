@@ -228,6 +228,9 @@ d) O ícone ao lado da aba Conversa e o popover mostram o estado: brainstorm
 e) Uma conversa de brainstorm continua no assunto dela. Depois da primeira
    mensagem, a fala não abre canvas nem vira comando operacional; o PM responde
    com o histórico e sem ações. Para outro assunto, abra outra conversa.
+f) O PM separa features claras automaticamente e as mostra em árvore à esquerda.
+g) Cada feature abre uma conversa própria com entendimento completo e continua
+   como brainstorm de ideias, críticas, recomendações e sugestões.
 
 3.17 Conversa entre voz e texto.
 
