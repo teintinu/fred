@@ -19,6 +19,15 @@ export interface PullRequestState {
   draft: boolean;
   baseRef: string;
   headRef: string;
+  headSha: string;
+  mergeable: boolean | null;
+  mergeStateStatus: string;
+}
+
+export interface PullRequestChecks {
+  state: "success" | "pending" | "failure" | "unknown";
+  total: number;
+  detail: string;
 }
 
 export interface PullRequestSummary {
@@ -69,7 +78,9 @@ export class GitHubPullsService {
       merged?: boolean;
       draft?: boolean;
       base?: { ref?: string };
-      head?: { ref?: string };
+      head?: { ref?: string; sha?: string };
+      mergeable?: boolean | null;
+      mergeable_state?: string;
     };
     return {
       number: Number(row.number) || Number(match[3]),
@@ -80,7 +91,103 @@ export class GitHubPullsService {
       draft: Boolean(row.draft),
       baseRef: row.base?.ref ?? "",
       headRef: row.head?.ref ?? "",
+      headSha: row.head?.sha ?? "",
+      mergeable: typeof row.mergeable === "boolean" ? row.mergeable : null,
+      mergeStateStatus: row.mergeable_state ?? "",
     };
+  }
+
+  private prParts(prUrl: string): { owner: string; repo: string; number: number } {
+    const match = prUrl.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:[/?#].*)?$/i);
+    if (!match) throw new Error("URL de PR inválida.");
+    return { owner: match[1]!, repo: match[2]!, number: Number(match[3]) };
+  }
+
+  private async github(path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
+    const current = this.config();
+    if (!current.token) throw new Error("GitHub sem token.");
+    return fetch(`${current.apiUrl.replace(/\/+$/, "")}${path}`, {
+      method: init.method ?? "GET",
+      headers: {
+        authorization: `Bearer ${current.token}`,
+        accept: "application/vnd.github+json",
+        "content-type": "application/json",
+        "user-agent": "fred-app",
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: AbortSignal.timeout(20_000),
+    });
+  }
+
+  async checks(prUrl: string): Promise<PullRequestChecks> {
+    const pr = await this.pullRequest(prUrl);
+    if (!pr.headSha) return { state: "unknown", total: 0, detail: "SHA da cabeça do PR desconhecido." };
+    const parts = this.prParts(prUrl);
+    const base = `/repos/${parts.owner}/${parts.repo}/commits/${pr.headSha}`;
+    let total = 0;
+    let pending = false;
+    let failure = false;
+    try {
+      const runs = await this.github(`${base}/check-runs?per_page=100`);
+      if (runs.ok) {
+        const payload = (await runs.json()) as { check_runs?: Array<{ status?: string; conclusion?: string }> };
+        for (const run of payload.check_runs ?? []) {
+          total += 1;
+          if (run.status !== "completed") {
+            pending = true;
+            continue;
+          }
+          if (!["success", "neutral", "skipped"].includes(run.conclusion ?? "")) failure = true;
+        }
+      }
+    } catch {
+      pending = true;
+    }
+    try {
+      const status = await this.github(`${base}/status`);
+      if (status.ok) {
+        const payload = (await status.json()) as { state?: string; statuses?: unknown[] };
+        total += Array.isArray(payload.statuses) ? payload.statuses.length : 0;
+        if (payload.state === "failure" || payload.state === "error") failure = true;
+        else if (payload.state === "pending") pending = true;
+      }
+    } catch {
+      pending = true;
+    }
+    if (failure) return { state: "failure", total, detail: "Há check com falha." };
+    if (pending || total === 0) return { state: pending ? "pending" : "unknown", total, detail: pending ? "Checks ainda em andamento." : "Nenhum check encontrado." };
+    return { state: "success", total, detail: `${total} check(s) verdes.` };
+  }
+
+  async updateBranch(prUrl: string): Promise<void> {
+    const pr = this.prParts(prUrl);
+    const response = await this.github(`/repos/${pr.owner}/${pr.repo}/pulls/${pr.number}/update-branch`, {
+      method: "PUT",
+      body: {},
+    });
+    if (!response.ok) throw new Error(`GitHub não atualizou a branch (HTTP ${response.status}).`);
+  }
+
+  async comment(prUrl: string, body: string): Promise<void> {
+    const pr = this.prParts(prUrl);
+    const response = await this.github(`/repos/${pr.owner}/${pr.repo}/issues/${pr.number}/comments`, {
+      method: "POST",
+      body: { body },
+    });
+    if (!response.ok) throw new Error(`GitHub não comentou no PR (HTTP ${response.status}).`);
+  }
+
+  async merge(prUrl: string, method: "squash" | "merge" | "rebase" = "squash"): Promise<{ merged: boolean; message: string; sha: string }> {
+    const pr = this.prParts(prUrl);
+    const response = await this.github(`/repos/${pr.owner}/${pr.repo}/pulls/${pr.number}/merge`, {
+      method: "PUT",
+      body: { merge_method: method },
+    });
+    const payload = (await response.json().catch(() => ({}))) as { merged?: boolean; message?: string; sha?: string };
+    if (!response.ok || !payload.merged) {
+      throw new Error(payload.message || `GitHub não mergeou o PR (HTTP ${response.status}).`);
+    }
+    return { merged: true, message: payload.message ?? "", sha: payload.sha ?? "" };
   }
 
   async summary(rootUrl: string, branch: string): Promise<PullRequestSummary> {

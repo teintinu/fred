@@ -19,7 +19,13 @@ import { FeaturePrototypeService } from "./feature-prototypes";
 import { GitHubPrototypePublisher, slugify } from "./github-prototype";
 import { buildArchitectureYaml, buildConsolidationHtml, buildDependenciesSvg } from "./architecture-consolidation";
 import { cleanupMergedAgentPRs } from "./pr-cleanup";
+import {
+  effectiveMergePolicy,
+  parseMergeCheckboxes,
+  renderMergeCheckbox,
+} from "./merge-policy";
 import { GitHubProtection } from "./github-protection";
+import { processAutoMerges } from "./pr-auto-merge";
 import {
   buildConsolidationLock,
   buildWorkspaceArchitectureHtml,
@@ -1007,7 +1013,7 @@ const planningStarts = new Set<number>();
 async function materializePlanning(
   ctx: AppContext,
   feature: Feature,
-  issue: { number: number; url: string },
+  issue: { number: number; url: string; body?: string },
 ): Promise<Record<string, unknown>> {
   const workspace = ctx.workspaces.active();
   if (!workspace) throw new Error("Nenhum workspace ativo.");
@@ -1022,11 +1028,18 @@ async function materializePlanning(
     ctx.store.setFeatureMilestone(feature.id, milestoneNumber);
   }
   const planTasks = ctx.store.listFeaturePlanTasks(feature.id);
+  const checked = parseMergeCheckboxes(issue.body ?? "");
+  for (const task of planTasks) {
+    const checkbox = checked.get(task.title);
+    if (checkbox === undefined) continue;
+    ctx.store.setFeaturePlanTaskMergePolicy(task.id, checkbox ? "pm" : "po", "checkbox");
+  }
+  const effectivePlanTasks = ctx.store.listFeaturePlanTasks(feature.id);
   const createdIssues: Array<{ taskId: number; number: number; url: string }> = [];
   const createdTasks: Array<{ id: number }> = [];
   const createdConversations: Array<{ id: number }> = [];
   const autoStart: Array<{ taskId: number; conversationId: number }> = [];
-  for (const task of planTasks) {
+  for (const task of effectivePlanTasks) {
     if (task.githubIssueNumber > 0) continue;
     const child = await ctx.githubIssues.createIssue(workspace.rootUrl, {
       title: `[${feature.key}] ${task.title}`,
@@ -1154,7 +1167,7 @@ async function startTaskImplementation(
 async function startImplementationFromPlanning(
   ctx: AppContext,
   feature: Feature,
-  issue: { number: number; url: string },
+  issue: { number: number; url: string; body?: string },
 ): Promise<Record<string, unknown>> {
   if (planningStarts.has(feature.id)) {
     throw new Error("A aprovação desta feature já está sendo materializada.");
@@ -3424,8 +3437,19 @@ export function createApp(ctx: AppContext) {
           personas: typeof task.personas === "string" ? task.personas.trim().slice(0, 2_000) : "",
           flag: typeof task.flag === "string" ? task.flag.trim().slice(0, 120) : "",
           dependsOn: typeof task.dependsOn === "string" ? task.dependsOn.trim().slice(0, 1_000) : "",
+          mergePolicy: task.mergePolicy === "pm" || task.mergePolicy === "po" ? task.mergePolicy : null,
+          mergeReason: typeof task.mergeReason === "string" ? task.mergeReason.trim().slice(0, 1_000) : "",
         };
       });
+      if (new Set(tasks.map((task) => task.title)).size !== tasks.length) {
+        return json({ code: "DUPLICATE_TASKS", error: "Os títulos das tarefas precisam ser únicos." }, 400, headers);
+      }
+      const effective = effectiveMergePolicy(ctx.store, ctx.workspaces.activeRoot(), "main");
+      const plannedTasks = tasks.map((task) => ({
+        ...task,
+        mergePolicy: (task.mergePolicy ?? effective.policy) as "pm" | "po",
+        mergeSource: task.mergePolicy ? "checkbox" : effective.source,
+      }));
       if (tasks.some((task) => !task.title || !task.acceptance)) {
         return json(
           { code: "INVALID_TASKS", error: "Cada tarefa precisa de título e critério de aceite." },
@@ -3441,11 +3465,23 @@ export function createApp(ctx: AppContext) {
             "",
             plan,
             "",
-            "Tarefas:",
-            ...tasks.map(
-              (task, index) =>
-                `${index + 1}. ${task.title} · papel ${task.role} · repo ${task.repo}\n   Aceite: ${task.acceptance}`,
-            ),
+            "## Merge automático pelo PM",
+            ...plannedTasks
+              .filter((task) => task.mergePolicy === "pm")
+              .map((task) => renderMergeCheckbox({ title: task.title, checked: true })),
+            "",
+            "## Merge manual pelo PO — alto risco",
+            ...plannedTasks
+              .filter((task) => task.mergePolicy === "po")
+              .map((task) =>
+                renderMergeCheckbox({
+                  title: task.title,
+                  checked: false,
+                  reason: task.mergeReason || "Revisão manual do PO.",
+                }),
+              ),
+            "",
+            "Cada tarefa mantém papel, critério de aceite e vínculo com a feature.",
             "",
             "Aprovação: feche esta issue como concluída para iniciar a execução.",
             "Cancelamento: feche como não planejada.",
@@ -3456,7 +3492,7 @@ export function createApp(ctx: AppContext) {
           issueNumber: issue.number,
           issueUrl: issue.url,
         });
-        const planTasks = ctx.store.replaceFeaturePlanTasks(feature.id, tasks);
+        const planTasks = ctx.store.replaceFeaturePlanTasks(feature.id, plannedTasks);
         const planningFeature = ctx.store.setFeaturePhase(feature.id, "planejamento")!;
         ctx.store.addEvent(
           "planejamento",
@@ -3572,6 +3608,32 @@ export function createApp(ctx: AppContext) {
       ctx.store.addEvent("kanban", `Fase alterada: ${feature.key}`, `${feature.title} -> ${phase}`);
       broadcastLive(["kanban", "features"]);
       return json({ feature, features: ctx.store.listFeatures() }, 200, headers);
+    }
+
+    if (pathname === "/api/merge-policy" && (method === "GET" || method === "PUT")) {
+      const workspace = ctx.workspaces.active();
+      if (method === "GET") {
+        const effective = workspace
+          ? effectiveMergePolicy(ctx.store, ctx.workspaces.activeRoot(), "main")
+          : { policy: ctx.store.getSetting("planning.implementation_merge") === "po" ? "po" : "pm", source: "global" };
+        return json({ ...effective, global: ctx.store.getSetting("planning.implementation_merge") || "pm" }, 200, headers);
+      }
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      if (body.policy !== "pm" && body.policy !== "po") {
+        return json({ code: "INVALID_POLICY", error: "Política deve ser pm ou po." }, 400, headers);
+      }
+      ctx.store.setSetting("planning.implementation_merge", body.policy);
+      ctx.store.addEvent("config", "Política de merge alterada", `Global: ${body.policy}`);
+      broadcastLive(["config", "features"]);
+      const effective = workspace
+        ? effectiveMergePolicy(ctx.store, ctx.workspaces.activeRoot(), "main")
+        : { policy: body.policy as "pm" | "po", source: "global" as const };
+      return json({ ...effective, global: body.policy }, 200, headers);
     }
 
     if (pathname === "/api/github/protection" && method === "POST") {
@@ -4401,6 +4463,7 @@ export function startServer(baseConfig: AppConfig): {
     void syncArchitectureConsolidations(ctx);
     void syncWorkspaceConsolidations(ctx);
     void cleanupMergedAgentPRs(store, githubPulls);
+    void processAutoMerges(store, githubPulls);
   }, 60_000);
   (planningTimer as { unref?: () => void }).unref?.();
   setTimeout(() => {
@@ -4411,6 +4474,7 @@ export function startServer(baseConfig: AppConfig): {
     void syncArchitectureConsolidations(ctx);
     void syncWorkspaceConsolidations(ctx);
     void cleanupMergedAgentPRs(store, githubPulls);
+    void processAutoMerges(store, githubPulls);
   }, 5_000);
   const handler = createApp(ctx);
 

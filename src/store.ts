@@ -24,6 +24,8 @@ export type FeaturePhase =
 
 export type FeatureStatus = "draft" | "active" | "archived";
 
+export type MergePolicy = "pm" | "po";
+
 export interface Feature {
   id: number;
   key: string;
@@ -96,6 +98,9 @@ export interface FeaturePlanTask {
   personas: string;
   flag: string;
   dependsOn: string;
+  mergePolicy: MergePolicy;
+  mergeSource: string;
+  mergeReason: string;
   position: number;
   githubIssueNumber: number;
   githubIssueUrl: string;
@@ -115,6 +120,8 @@ export interface Task {
   prUrl: string;
   conversationId: number;
   worktree: string;
+  mergePolicy: MergePolicy;
+  mergeSource: string;
   updatedAt: string;
 }
 
@@ -243,6 +250,10 @@ export interface AgentJobRecord {
   result: string;
   error: string;
   cleanedAt: string;
+  mergeStatus: string;
+  mergeActor: string;
+  mergedAt: string;
+  mergeSource: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -395,6 +406,9 @@ export class Store {
         personas TEXT NOT NULL,
         flag TEXT NOT NULL,
         depends_on TEXT NOT NULL,
+        merge_policy TEXT NOT NULL DEFAULT 'pm',
+        merge_source TEXT NOT NULL DEFAULT 'default',
+        merge_reason TEXT NOT NULL DEFAULT '',
         position INTEGER NOT NULL,
         github_issue_number INTEGER NOT NULL DEFAULT 0,
         github_issue_url TEXT NOT NULL DEFAULT '',
@@ -411,6 +425,8 @@ export class Store {
         pr_url TEXT NOT NULL,
         conversation_id INTEGER NOT NULL DEFAULT 0,
         worktree TEXT NOT NULL,
+        merge_policy TEXT NOT NULL DEFAULT 'pm',
+        merge_source TEXT NOT NULL DEFAULT 'default',
         updated_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS events (
@@ -531,6 +547,10 @@ export class Store {
         result TEXT NOT NULL DEFAULT '',
         error TEXT NOT NULL DEFAULT '',
         cleaned_at TEXT NOT NULL DEFAULT '',
+        merge_status TEXT NOT NULL DEFAULT 'pending',
+        merge_actor TEXT NOT NULL DEFAULT '',
+        merged_at TEXT NOT NULL DEFAULT '',
+        merge_source TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -678,6 +698,12 @@ export class Store {
     if (!taskColumns.includes("conversation_id")) {
       this.db.exec("ALTER TABLE tasks ADD COLUMN conversation_id INTEGER NOT NULL DEFAULT 0;");
     }
+    if (!taskColumns.includes("merge_policy")) {
+      this.db.exec("ALTER TABLE tasks ADD COLUMN merge_policy TEXT NOT NULL DEFAULT 'pm';");
+    }
+    if (!taskColumns.includes("merge_source")) {
+      this.db.exec("ALTER TABLE tasks ADD COLUMN merge_source TEXT NOT NULL DEFAULT 'default';");
+    }
     const messageColumns = this.db
       .query<{ name: string }, []>("PRAGMA table_info(conversation_messages)")
       .all()
@@ -741,6 +767,18 @@ export class Store {
     }
     if (!agentJobColumns.includes("task_id")) {
       this.db.exec("ALTER TABLE agent_jobs ADD COLUMN task_id INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!agentJobColumns.includes("merge_status")) {
+      this.db.exec("ALTER TABLE agent_jobs ADD COLUMN merge_status TEXT NOT NULL DEFAULT 'pending';");
+    }
+    if (!agentJobColumns.includes("merge_actor")) {
+      this.db.exec("ALTER TABLE agent_jobs ADD COLUMN merge_actor TEXT NOT NULL DEFAULT '';");
+    }
+    if (!agentJobColumns.includes("merged_at")) {
+      this.db.exec("ALTER TABLE agent_jobs ADD COLUMN merged_at TEXT NOT NULL DEFAULT '';");
+    }
+    if (!agentJobColumns.includes("merge_source")) {
+      this.db.exec("ALTER TABLE agent_jobs ADD COLUMN merge_source TEXT NOT NULL DEFAULT '';");
     }
   }
 
@@ -995,6 +1033,9 @@ export class Store {
       personas?: string;
       flag?: string;
       dependsOn?: string;
+      mergePolicy?: MergePolicy;
+      mergeSource?: string;
+      mergeReason?: string;
     }>,
   ): FeaturePlanTask[] {
     const now = new Date().toISOString();
@@ -1002,8 +1043,9 @@ export class Store {
       this.db.query("DELETE FROM feature_plan_tasks WHERE feature_id = ?").run(featureId);
       const statement = this.db.query(
         `INSERT INTO feature_plan_tasks
-          (feature_id, title, role, repo, acceptance, scenarios, personas, flag, depends_on, position, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (feature_id, title, role, repo, acceptance, scenarios, personas, flag, depends_on,
+           merge_policy, merge_source, merge_reason, position, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       tasks.forEach((task, index) => {
         statement.run(
@@ -1016,6 +1058,9 @@ export class Store {
           task.personas ?? "",
           task.flag ?? "",
           task.dependsOn ?? "",
+          task.mergePolicy ?? "pm",
+          task.mergeSource ?? "default",
+          task.mergeReason ?? "",
           index + 1,
           now,
           now,
@@ -1030,11 +1075,27 @@ export class Store {
     return this.db
       .query<FeaturePlanTask, [number]>(
         `SELECT id, feature_id AS featureId, title, role, repo, acceptance, scenarios, personas,
-                flag, depends_on AS dependsOn, position, github_issue_number AS githubIssueNumber,
+                flag, depends_on AS dependsOn, merge_policy AS mergePolicy, merge_source AS mergeSource,
+                merge_reason AS mergeReason, position, github_issue_number AS githubIssueNumber,
                 github_issue_url AS githubIssueUrl, created_at AS createdAt, updated_at AS updatedAt
          FROM feature_plan_tasks WHERE feature_id = ? ORDER BY position ASC, id ASC`,
       )
       .all(featureId);
+  }
+
+  setFeaturePlanTaskMergePolicy(
+    id: number,
+    policy: MergePolicy,
+    source: string,
+  ): FeaturePlanTask | null {
+    this.db
+      .query("UPDATE feature_plan_tasks SET merge_policy = ?, merge_source = ?, updated_at = ? WHERE id = ?")
+      .run(policy, source, new Date().toISOString(), id);
+    return this.listFeaturePlanTasks(
+      this.db
+        .query<{ featureId: number }, [number]>("SELECT feature_id AS featureId FROM feature_plan_tasks WHERE id = ?")
+        .get(id)?.featureId ?? 0,
+    ).find((task) => task.id === id) ?? null;
   }
 
   setFeaturePlanTaskIssue(id: number, issueNumber: number, issueUrl: string): FeaturePlanTask | null {
@@ -1045,7 +1106,8 @@ export class Store {
       this.db
         .query<FeaturePlanTask, [number]>(
           `SELECT id, feature_id AS featureId, title, role, repo, acceptance, scenarios, personas,
-                  flag, depends_on AS dependsOn, position, github_issue_number AS githubIssueNumber,
+                  flag, depends_on AS dependsOn, merge_policy AS mergePolicy, merge_source AS mergeSource,
+                merge_reason AS mergeReason, position, github_issue_number AS githubIssueNumber,
                   github_issue_url AS githubIssueUrl, created_at AS createdAt, updated_at AS updatedAt
            FROM feature_plan_tasks WHERE id = ?`,
         )
@@ -1237,12 +1299,14 @@ export class Store {
     prUrl?: string;
     conversationId?: number;
     status?: TaskStatus;
+    mergePolicy?: MergePolicy;
+    mergeSource?: string;
   }): Task {
     const status = input.status ?? "todo";
     const result = this.db
       .query(
-        `INSERT INTO tasks (feature_id, workspace_id, workspace_name, title, role, repo, status, pr_url, conversation_id, worktree, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)`,
+        `INSERT INTO tasks (feature_id, workspace_id, workspace_name, title, role, repo, status, pr_url, conversation_id, worktree, merge_policy, merge_source, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`,
       )
       .run(
         input.featureId ?? 0,
@@ -1254,6 +1318,8 @@ export class Store {
         status,
         input.prUrl ?? "",
         input.conversationId ?? 0,
+        input.mergePolicy ?? "pm",
+        input.mergeSource ?? "default",
         new Date().toISOString(),
       );
     return this.getTask(Number(result.lastInsertRowid))!;
@@ -1266,6 +1332,7 @@ export class Store {
           `SELECT id, feature_id AS featureId, workspace_id AS workspaceId,
                   workspace_name AS workspaceName, title, role, repo, status,
                   pr_url AS prUrl, conversation_id AS conversationId, worktree,
+                  merge_policy AS mergePolicy, merge_source AS mergeSource,
                   updated_at AS updatedAt
            FROM tasks WHERE id = ?`,
         )
@@ -1292,6 +1359,7 @@ export class Store {
           `SELECT id, feature_id AS featureId, workspace_id AS workspaceId,
                   workspace_name AS workspaceName, title, role, repo, status,
                   pr_url AS prUrl, conversation_id AS conversationId, worktree,
+                  merge_policy AS mergePolicy, merge_source AS mergeSource,
                   updated_at AS updatedAt
            FROM tasks ORDER BY id ASC`,
         )
@@ -1302,6 +1370,7 @@ export class Store {
         `SELECT id, feature_id AS featureId, workspace_id AS workspaceId,
                 workspace_name AS workspaceName, title, role, repo, status,
                 pr_url AS prUrl, conversation_id AS conversationId, worktree,
+                merge_policy AS mergePolicy, merge_source AS mergeSource,
                 updated_at AS updatedAt
          FROM tasks WHERE workspace_id = ? ORDER BY id ASC`,
       )
@@ -1435,7 +1504,7 @@ export class Store {
       .query<Task, [number]>(
         `SELECT id, feature_id AS featureId, workspace_id AS workspaceId, workspace_name AS workspaceName,
                 title, role, repo, status, pr_url AS prUrl, conversation_id AS conversationId,
-                worktree, updated_at AS updatedAt
+                worktree, merge_policy AS mergePolicy, merge_source AS mergeSource, updated_at AS updatedAt
          FROM tasks WHERE feature_id = ? ORDER BY id ASC`,
       )
       .all(featureId);
@@ -1849,7 +1918,9 @@ export class Store {
                   base_branch AS baseBranch,
                   openhands_conversation_id AS openhandsConversationId,
                   openhands_url AS openhandsUrl, pr_url AS prUrl, result, error,
-                  cleaned_at AS cleanedAt, created_at AS createdAt, updated_at AS updatedAt
+                  cleaned_at AS cleanedAt, merge_status AS mergeStatus, merge_actor AS mergeActor,
+                  merged_at AS mergedAt, merge_source AS mergeSource,
+                  created_at AS createdAt, updated_at AS updatedAt
            FROM agent_jobs WHERE id = ?`,
         )
         .get(id) ?? null
@@ -1865,7 +1936,9 @@ export class Store {
                   base_branch AS baseBranch,
                   openhands_conversation_id AS openhandsConversationId,
                   openhands_url AS openhandsUrl, pr_url AS prUrl, result, error,
-                  cleaned_at AS cleanedAt, created_at AS createdAt, updated_at AS updatedAt
+                  cleaned_at AS cleanedAt, merge_status AS mergeStatus, merge_actor AS mergeActor,
+                  merged_at AS mergedAt, merge_source AS mergeSource,
+                  created_at AS createdAt, updated_at AS updatedAt
            FROM agent_jobs WHERE conversation_id = ? ORDER BY id ASC`,
         )
         .all(conversationId);
@@ -1877,7 +1950,9 @@ export class Store {
                 base_branch AS baseBranch,
                 openhands_conversation_id AS openhandsConversationId,
                 openhands_url AS openhandsUrl, pr_url AS prUrl, result, error,
-                cleaned_at AS cleanedAt, created_at AS createdAt, updated_at AS updatedAt
+                cleaned_at AS cleanedAt, merge_status AS mergeStatus, merge_actor AS mergeActor,
+                merged_at AS mergedAt, merge_source AS mergeSource,
+                created_at AS createdAt, updated_at AS updatedAt
          FROM agent_jobs ORDER BY id ASC`,
       )
       .all();
@@ -1885,7 +1960,7 @@ export class Store {
 
   updateAgentJob(
     id: number,
-    input: Partial<Pick<AgentJobRecord, "status" | "branch" | "worktreePath" | "baseBranch" | "openhandsConversationId" | "openhandsUrl" | "prUrl" | "result" | "error" | "cleanedAt">>,
+    input: Partial<Pick<AgentJobRecord, "status" | "branch" | "worktreePath" | "baseBranch" | "openhandsConversationId" | "openhandsUrl" | "prUrl" | "result" | "error" | "cleanedAt" | "mergeStatus" | "mergeActor" | "mergedAt" | "mergeSource">>,
   ): AgentJobRecord | null {
     const job = this.getAgentJob(id);
     if (!job) return null;
@@ -1893,7 +1968,8 @@ export class Store {
       .query(
         `UPDATE agent_jobs SET status = ?, branch = ?, worktree_path = ?, base_branch = ?,
                 openhands_conversation_id = ?, openhands_url = ?, pr_url = ?, result = ?, error = ?,
-                cleaned_at = ?, updated_at = ? WHERE id = ?`,
+                cleaned_at = ?, merge_status = ?, merge_actor = ?, merged_at = ?, merge_source = ?,
+                updated_at = ? WHERE id = ?`,
       )
       .run(
         input.status ?? job.status,
@@ -1906,6 +1982,10 @@ export class Store {
         input.result ?? job.result,
         input.error ?? job.error,
         input.cleanedAt ?? job.cleanedAt,
+        input.mergeStatus ?? job.mergeStatus,
+        input.mergeActor ?? job.mergeActor,
+        input.mergedAt ?? job.mergedAt,
+        input.mergeSource ?? job.mergeSource,
         new Date().toISOString(),
         id,
       );

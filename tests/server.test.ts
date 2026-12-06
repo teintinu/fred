@@ -248,6 +248,24 @@ describe("servidor HTTP", () => {
     expect(payload.message).toContain("manual");
   });
 
+  test("política de merge global pode ser consultada e alterada", async () => {
+    const initial = await fetch(`${base}/api/merge-policy`, { headers: { cookie } });
+    expect(initial.status).toBe(200);
+    const changed = await fetch(`${base}/api/merge-policy`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ policy: "po" }),
+    });
+    expect(changed.status).toBe(200);
+    expect(((await changed.json()) as { global: string }).global).toBe("po");
+    const invalid = await fetch(`${base}/api/merge-policy`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ policy: "outro" }),
+    });
+    expect(invalid.status).toBe(400);
+  });
+
   test("prioridade de feature reordena a fila", async () => {
     const first = store.createFeature({ title: "Primeira feature real", repo: "repo" });
     const second = store.createFeature({ title: "Segunda feature real", repo: "repo" });

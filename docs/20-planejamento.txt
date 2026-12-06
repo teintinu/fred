@@ -27,17 +27,31 @@ ordem recomendada.
 3.4 O PO pode aprovar pelo Fred ou diretamente no GitHub. O Fred observa e
 espelha o estado.
 
-4. APROVAÇÃO DE TAREFA E DE PR
+4. POLÍTICA DE MERGE
 
 4.1 O plano aprovado autoriza a execução das tarefas.
 
-4.2 Não existe aprovação individual de tarefa nesta versão.
+4.2 A política define quem executa o merge do PR, não quem aprova.
 
-4.3 Todo PR de implementação precisa de aprovação do PO antes do merge.
+4.3 O padrão global é pm. O workspace pode sobrescrever em .fred/config.yaml,
+lido do branch principal.
 
-4.4 O PR deve conter instruções de teste local.
+4.4 A precedência é checkbox da tarefa, arquivo do workspace, configuração
+global e padrão pm.
 
-4.5 O PO pode aprovar diretamente no GitHub; o Fred espelha o estado.
+4.5 A issue usa checkboxes:
+
+a) [x] permite que o PM execute o merge automaticamente;
+b) [ ] exige que o PO execute o merge manualmente;
+c) ausente usa a configuração efetiva.
+
+4.6 Tarefas de alto risco ficam em seção separada, desmarcadas e com motivo
+obrigatório. O PO pode marcar antes de fechar a issue.
+
+4.7 A política é congelada no fechamento da issue. Edições posteriores são
+ignoradas.
+
+4.8 O PR deve conter instruções de teste local.
 
 5. O QUE É CRIADO DEPOIS DA APROVAÇÃO
 
@@ -78,6 +92,7 @@ infraestrutura.
 8. TAREFAS
 
 8.1 Cada tarefa tem issue própria, papel, repositório, critérios de aceite,
+política de merge,
 cenários, personas, dependências, flag e definição de pronto.
 
 8.2 Nenhuma tarefa entra em execução sem critério de aceite.
@@ -105,3 +120,6 @@ tarefas e as conversas, e inicia a implementação.
 10.4 O servidor sincroniza planejamentos a cada minuto e na inicialização.
 
 10.5 A edição posterior do corpo da issue não altera as tarefas guardadas.
+
+10.6 Checkboxes, configuração global e arquivo do workspace já são lidos; a
+política é persistida na tarefa e usada pelo merge automático.

@@ -371,8 +371,8 @@ g) O PO sempre ve o plano e confirma antes de beta e producao.
 
 a) Um PR por issue, uma branch por issue e um worktree isolado.
 b) PRs independentes podem rodar em paralelo.
-c) Todo PR de implementação exige aprovação do PO antes do merge; o PO pode
-   revisar, comentar, perguntar, aprovar e mergear no GitHub.
+c) O PM executa o merge quando a tarefa permite pm e os checks estão verdes; o
+   PO executa o merge quando a tarefa exige po.
 d) O PR contém instruções de teste local e só sai do draft com testes e build
    verdes.
 e) Branch e worktree são removidos automaticamente após o merge, para qualquer
@@ -390,8 +390,8 @@ a) A fonte do planejamento é o GitHub Issues, sem arquivos de plano e sem PR de
    planejamento.
 b) A issue de planejamento fechada como concluída aprova e inicia a execução;
    fechada como não planejada cancela.
-c) O plano aprovado autoriza a execução. Todo PR de implementação exige
-   aprovação do PO, e o PR contém instruções de teste local.
+c) O plano aprovado autoriza a execução. O checkbox define se o PM ou o PO
+   executa o merge. O PR contém instruções de teste local.
 d) A aprovação cria milestone, issues, tarefas, conversas e pendências.
 e) Falta de decisão usa blocked/blocked:decision e vira pendência; pode voltar
    a qualquer fase, inclusive brainstorm.

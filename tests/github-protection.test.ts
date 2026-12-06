@@ -33,11 +33,11 @@ describe("proteção de branch", () => {
   test("exige aprovação e bloqueia force push", async () => {
     body = null;
     const result = await service().protect("https://github.com/teintinu/fred.git", "main");
-    expect(result.requiredApprovals).toBe(1);
+    expect(result.requiredApprovals).toBe(0);
     expect(result.enforceAdmins).toBe(true);
     expect(body?.enforce_admins).toBe(true);
     expect(body?.allow_force_pushes).toBe(false);
-    expect((body?.required_pull_request_reviews as { required_approving_review_count: number }).required_approving_review_count).toBe(1);
+    expect(body?.required_pull_request_reviews).toBeNull();
   });
 
   test("recusa token ausente e repositório não GitHub", async () => {

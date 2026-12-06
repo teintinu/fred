@@ -1226,3 +1226,22 @@ consolidation.lock.yaml e docs/architecture/index.html.
 85.1 A rota de ciclo agrega os artefatos e portoes da feature.
 
 85.2 A visao inclui tarefas, releases e estados de aprovacao.
+
+86. 2026-12-06 15:50, MERGE PELO PM OU PELO PO
+
+86.1 A decisao deixa de ser approve e passa a ser execucao do merge.
+
+86.2 Checkbox marcado permite merge automatico pelo PM; desmarcado exige merge
+do PO.
+
+86.3 O padrao global e pm; .fred/config.yaml do branch principal sobrescreve.
+
+86.4 A precedencia e checkbox, workspace, global, pm.
+
+86.5 Tarefas de alto risco ficam em secao separada com motivo obrigatorio.
+
+86.6 O PM espera checks, atualiza branch atrasada, executa squash e registra o
+agente; conflito ou falha gera pendencia.
+
+86.7 A protecao de branch nao exige mais aprovacao; exige checks e conversas
+resolvidas.

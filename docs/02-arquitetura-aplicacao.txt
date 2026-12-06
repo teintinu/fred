@@ -736,3 +736,6 @@ com o rótulo consolidado.
 sessão; as seguintes continuam a sessão ativa do workspace.
 
 26.4 O botão Brainstorm fica no rodapé da barra lateral do modo texto.
+
+13.11 A política de merge global fica em planning.implementation_merge e o
+workspace pode sobrescrever em .fred/config.yaml, lido do branch principal.
