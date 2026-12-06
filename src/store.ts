@@ -131,7 +131,13 @@ export interface VersionRecord {
   tag: string;
   env: "alfa" | "beta" | "producao";
   status: string;
+  features: string[];
+  sourceTag: string;
+  homologationStatus: "pending" | "approved" | "rejected";
+  homologatedAt: string;
+  note: string;
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface AttachmentRecord {
@@ -416,7 +422,13 @@ export class Store {
         tag TEXT NOT NULL,
         env TEXT NOT NULL,
         status TEXT NOT NULL,
-        created_at TEXT NOT NULL
+        features TEXT NOT NULL DEFAULT '[]',
+        source_tag TEXT NOT NULL DEFAULT '',
+        homologation_status TEXT NOT NULL DEFAULT 'pending',
+        homologated_at TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS attachments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -569,6 +581,28 @@ export class Store {
       .query<{ name: string }, []>("PRAGMA table_info(tasks)")
       .all()
       .map((column) => column.name);
+    const versionColumns = this.db
+      .query<{ name: string }, []>("PRAGMA table_info(versions)")
+      .all()
+      .map((column) => column.name);
+    if (!versionColumns.includes("features")) {
+      this.db.exec("ALTER TABLE versions ADD COLUMN features TEXT NOT NULL DEFAULT '[]';");
+    }
+    if (!versionColumns.includes("source_tag")) {
+      this.db.exec("ALTER TABLE versions ADD COLUMN source_tag TEXT NOT NULL DEFAULT '';");
+    }
+    if (!versionColumns.includes("homologation_status")) {
+      this.db.exec("ALTER TABLE versions ADD COLUMN homologation_status TEXT NOT NULL DEFAULT 'pending';");
+    }
+    if (!versionColumns.includes("homologated_at")) {
+      this.db.exec("ALTER TABLE versions ADD COLUMN homologated_at TEXT NOT NULL DEFAULT '';");
+    }
+    if (!versionColumns.includes("note")) {
+      this.db.exec("ALTER TABLE versions ADD COLUMN note TEXT NOT NULL DEFAULT '';");
+    }
+    if (!versionColumns.includes("updated_at")) {
+      this.db.exec("ALTER TABLE versions ADD COLUMN updated_at TEXT NOT NULL DEFAULT '';");
+    }
     const featurePrototypeColumns = this.db
       .query<{ name: string }, []>("PRAGMA table_info(feature_prototypes)")
       .all()
@@ -1259,39 +1293,106 @@ export class Store {
     return { id: Number(result.lastInsertRowid), at, kind, title, detail };
   }
 
+  private mapVersion(row: {
+    id: number;
+    tag: string;
+    env: "alfa" | "beta" | "producao";
+    status: string;
+    features: string;
+    sourceTag: string;
+    homologationStatus: "pending" | "approved" | "rejected";
+    homologatedAt: string;
+    note: string;
+    createdAt: string;
+    updatedAt: string;
+  }): VersionRecord {
+    let features: string[] = [];
+    try {
+      const parsed = JSON.parse(row.features) as unknown;
+      if (Array.isArray(parsed)) features = parsed.filter((item): item is string => typeof item === "string");
+    } catch {
+      features = [];
+    }
+    return { ...row, features };
+  }
+
   listVersions(): VersionRecord[] {
-    return this.db
-      .query<VersionRecord, []>(
-        `SELECT id, tag, env, status, created_at AS createdAt
+    const rows = this.db
+      .query<{
+        id: number; tag: string; env: "alfa" | "beta" | "producao"; status: string;
+        features: string; sourceTag: string; homologationStatus: "pending" | "approved" | "rejected";
+        homologatedAt: string; note: string; createdAt: string; updatedAt: string;
+      }, []>(
+        `SELECT id, tag, env, status, features, source_tag AS sourceTag,
+                homologation_status AS homologationStatus, homologated_at AS homologatedAt,
+                note, created_at AS createdAt, updated_at AS updatedAt
          FROM versions ORDER BY created_at DESC`,
       )
       .all();
+    return rows.map((row) => this.mapVersion(row));
   }
 
-  promoteVersion(tag: string, env: "beta" | "producao"): VersionRecord | null {
-    const existing = this.db
-      .query<VersionRecord, [string, string]>(
-        `SELECT id, tag, env, status, created_at AS createdAt FROM versions WHERE tag = ? AND env = ?`,
-      )
-      .get(tag, env);
-    if (existing) return existing;
+  recordVersion(input: {
+    tag: string;
+    env: "alfa" | "beta" | "producao";
+    status: string;
+    features?: string[];
+    sourceTag?: string;
+    note?: string;
+  }): VersionRecord {
     const now = new Date().toISOString();
-    const status = env === "producao" ? "aguardando aprovação do PO" : "aguardando aprovação do PO";
     const result = this.db
-      .query("INSERT INTO versions (tag, env, status, created_at) VALUES (?, ?, ?, ?)")
-      .run(tag, env, status, now);
-    this.addEvent(
-      "deploy",
-      `Promoção solicitada: ${tag} para ${env}`,
-      "Artefato imutável reservado; deploy manual aguarda aprovação explícita do PO.",
-    );
-    return {
-      id: Number(result.lastInsertRowid),
+      .query(
+        `INSERT INTO versions (tag, env, status, features, source_tag, note, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.tag,
+        input.env,
+        input.status,
+        JSON.stringify(input.features ?? []),
+        input.sourceTag ?? "",
+        input.note ?? "",
+        now,
+        now,
+      );
+    const row = this.db
+      .query<Parameters<Store["mapVersion"]>[0], [number]>(
+        `SELECT id, tag, env, status, features, source_tag AS sourceTag,
+                homologation_status AS homologationStatus, homologated_at AS homologatedAt,
+                note, created_at AS createdAt, updated_at AS updatedAt
+         FROM versions WHERE id = ?`,
+      )
+      .get(Number(result.lastInsertRowid));
+    this.addEvent("deploy", `Release registrada: ${input.tag}`, `${input.env} · ${input.features?.length ?? 0} feature(s)`);
+    return this.mapVersion(row!);
+  }
+
+  homologateVersion(id: number, decision: "approved" | "rejected", note = ""): VersionRecord | null {
+    const version = this.listVersions().find((item) => item.id === id);
+    if (!version) return null;
+    const now = new Date().toISOString();
+    const status = decision === "approved" ? "homologado" : "rejeitado";
+    this.db
+      .query(
+        `UPDATE versions SET homologation_status = ?, homologated_at = ?, status = ?, note = ?, updated_at = ? WHERE id = ?`,
+      )
+      .run(decision, now, status, note.slice(0, 2_000), now, id);
+    this.addEvent("deploy", `${decision === "approved" ? "Homologação aprovada" : "Homologação rejeitada"}: ${version.tag}`, `${version.env}${note ? ` · ${note.slice(0, 200)}` : ""}`);
+    return this.listVersions().find((item) => item.id === id) ?? null;
+  }
+
+  promoteVersion(tag: string, env: "beta" | "producao", input: { features?: string[]; sourceTag?: string } = {}): VersionRecord | null {
+    const existing = this.listVersions().find((item) => item.tag === tag && item.env === env);
+    if (existing) return existing;
+    return this.recordVersion({
       tag,
       env,
-      status,
-      createdAt: now,
-    };
+      status: "aguardando aprovação do PO",
+      features: input.features ?? [],
+      sourceTag: input.sourceTag ?? "",
+      note: "Deploy manual; nenhum rollout foi iniciado.",
+    });
   }
 
   addAttachment(input: Omit<AttachmentRecord, "id" | "createdAt">): AttachmentRecord {

@@ -1153,3 +1153,14 @@ consolidation.lock.yaml e docs/architecture/index.html.
 78.3 O Fred sincroniza PRs mergeados e remove branch/worktree do job.
 
 78.4 A aprovacao de PR continua sendo do PO no GitHub ou no review do Fred.
+
+
+79. 2026-12-06 12:20, RELEASES E HOMOLOGACAO
+
+79.1 Versions guardam features, tag de origem, homologacao, nota e updated_at.
+
+79.2 Releases alfa, beta e producao sao registradas com tag semantica.
+
+79.3 A homologacao pode ser aprovada ou rejeitada com nota.
+
+79.4 A promocao manual preserva features e origem, sem rollout automatico.

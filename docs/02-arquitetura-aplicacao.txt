@@ -350,6 +350,7 @@ do OpenHands configurado.
 | consolidação da feature | index.html, YAML e SVG derivados       |
 | workspace_consolidations | PR e status da consolidação global   |
 | agent_jobs | Tarefas delegadas, PR, worktree e limpeza  |
+| versions | Releases, features, origem e homologação   |
 | conversation_features | Features originadas por uma conversa     |
 | workspaces   | Raiz Git, branch, clone, status e ativo           |
 | workspace_repos | Submódulos de cada workspace                   |
@@ -442,6 +443,8 @@ estado vazio; nenhum número é inventado.
 | /api/features/:id/priority   | POST   | Mover feature para o topo     |
 | /api/versions                | GET    | Listar versões                |
 | /api/deploy/promote          | POST   | Registrar promoção            |
+| /api/deploy/releases         | POST   | Registrar release             |
+| /api/deploy/versions/:id/homologate | POST | Homologar release    |
 | /api/events                  | GET    | Trilha de eventos             |
 | /api/openhands/status        | GET    | Sondar runtime OpenHands      |
 | /api/voice/session           | POST   | Handshake de voz              |

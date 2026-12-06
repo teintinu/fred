@@ -116,6 +116,13 @@ migrações, riscos, homologações e rollback.
 
 10. ESTADO ATUAL
 
-10.1 A fase ainda não está implementada no código.
+10.1 Releases alfa, beta e produção podem ser registradas com tag, features,
+origem e observação.
 
-10.2 Este documento é a referência para a implementação.
+10.2 A homologação pode ser aprovada ou rejeitada com nota e data.
+
+10.3 A promoção manual é registrada como aguardando aprovação do PO.
+
+10.4 Nenhuma rota executa rollout; o deploy continua manual.
+
+10.5 A sincronização de versão com a fase da feature ainda será ligada.

@@ -3893,6 +3893,53 @@ export function createApp(ctx: AppContext) {
       return json({ versions: ctx.store.listVersions() }, 200, headers);
     }
 
+    if (pathname === "/api/deploy/releases" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const tag = typeof body.tag === "string" ? body.tag.trim() : "";
+      const env = body.env === "alfa" || body.env === "beta" || body.env === "producao" ? body.env : null;
+      if (!/^v?\d+\.\d+\.\d+(?:-[0-9a-z.]+)?$/i.test(tag) || !env) {
+        return json({ code: "INVALID_RELEASE", error: "Informe tag semântica e ambiente alfa, beta ou producao." }, 400, headers);
+      }
+      const features = Array.isArray(body.features)
+        ? body.features.filter((item): item is string => typeof item === "string").slice(0, 100)
+        : [];
+      const version = ctx.store.recordVersion({
+        tag,
+        env,
+        status: typeof body.status === "string" ? body.status.slice(0, 80) : "registrado",
+        features,
+        sourceTag: typeof body.sourceTag === "string" ? body.sourceTag.slice(0, 120) : "",
+        note: typeof body.note === "string" ? body.note.slice(0, 2_000) : "",
+      });
+      broadcastLive(["kanban", "versions"]);
+      return json({ version, approvalRequired: env !== "alfa", message: "Release registrada; nenhum rollout automático foi iniciado por esta rota." }, 201, headers);
+    }
+
+    const homologateVersionMatch = pathname.match(/^\/api\/deploy\/versions\/(\d+)\/homologate$/);
+    if (homologateVersionMatch && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const decision = body.decision === "approved" || body.decision === "rejected" ? body.decision : null;
+      if (!decision) return json({ code: "INVALID_DECISION", error: "Decisão deve ser approved ou rejected." }, 400, headers);
+      const version = ctx.store.homologateVersion(
+        Number.parseInt(homologateVersionMatch[1]!, 10),
+        decision,
+        typeof body.note === "string" ? body.note : "",
+      );
+      if (!version) return json({ code: "NOT_FOUND", error: "Release não encontrada." }, 404, headers);
+      broadcastLive(["kanban", "versions"]);
+      return json({ version }, 200, headers);
+    }
+
     if (pathname === "/api/deploy/promote" && method === "POST") {
       let body: Record<string, unknown>;
       try {
@@ -3905,7 +3952,13 @@ export function createApp(ctx: AppContext) {
       if (!/^v?\d+\.\d+\.\d+(?:-[0-9a-z.]+)?$/i.test(tag) || !env) {
         return json({ code: "INVALID_PROMOTION", error: "Informe tag semântica e ambiente beta ou producao." }, 400, headers);
       }
-      const version = ctx.store.promoteVersion(tag, env);
+      const features = Array.isArray(body.features)
+        ? body.features.filter((item): item is string => typeof item === "string").slice(0, 100)
+        : [];
+      const version = ctx.store.promoteVersion(tag, env, {
+        features,
+        sourceTag: typeof body.sourceTag === "string" ? body.sourceTag.slice(0, 120) : "",
+      });
       return json(
         {
           version,
