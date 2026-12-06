@@ -3917,17 +3917,36 @@ export function createApp(ctx: AppContext) {
         note: typeof body.note === "string" ? body.note.slice(0, 2_000) : "",
       });
       const moved: string[] = [];
-      if (env === "alfa") {
-        for (const key of features) {
-          const feature = ctx.store.findFeatureByKey(key);
-          if (feature && feature.phase === "implementacao") {
-            ctx.store.setFeaturePhase(feature.id, "deploy");
-            moved.push(feature.key);
+      const homologationTasks: number[] = [];
+      const workspace = ctx.workspaces.active();
+      for (const key of features) {
+        const feature = ctx.store.findFeatureByKey(key);
+        if (!feature) continue;
+        if (env === "alfa" && feature.phase === "implementacao") {
+          ctx.store.setFeaturePhase(feature.id, "deploy");
+          moved.push(feature.key);
+        }
+        if (workspace && (env === "alfa" || env === "beta")) {
+          const title = `Homologar ${feature.key} em ${env}`;
+          const existing = ctx.store
+            .listTasksByFeature(feature.id)
+            .find((task) => task.title === title && task.status !== "done");
+          if (!existing) {
+            const task = ctx.store.createTask({
+              title,
+              featureId: feature.id,
+              workspaceId: workspace.id,
+              workspaceName: workspace.name,
+              role: "qa",
+              repo: feature.repo,
+              status: "testing",
+            });
+            homologationTasks.push(task.id);
           }
         }
       }
       broadcastLive(["kanban", "versions", "features"]);
-      return json({ version, moved, approvalRequired: env !== "alfa", message: "Release registrada; nenhum rollout automático foi iniciado por esta rota." }, 201, headers);
+      return json({ version, moved, homologationTasks, approvalRequired: env !== "alfa", message: "Release registrada; nenhum rollout automático foi iniciado por esta rota." }, 201, headers);
     }
 
     const homologateVersionMatch = pathname.match(/^\/api\/deploy\/versions\/(\d+)\/homologate$/);
@@ -3947,17 +3966,43 @@ export function createApp(ctx: AppContext) {
       );
       if (!version) return json({ code: "NOT_FOUND", error: "Release não encontrada." }, 404, headers);
       const completed: string[] = [];
-      if (decision === "approved" && version.env === "producao") {
-        for (const key of version.features) {
-          const feature = ctx.store.findFeatureByKey(key);
-          if (feature && feature.phase === "deploy") {
-            ctx.store.setFeaturePhase(feature.id, "concluida");
-            completed.push(feature.key);
+      const homologationTasks: number[] = [];
+      const workspace = ctx.workspaces.active();
+      for (const key of version.features) {
+        const feature = ctx.store.findFeatureByKey(key);
+        if (!feature) continue;
+        if (workspace) {
+          const title = `Homologar ${feature.key} em ${version.env}`;
+          for (const task of ctx.store.listTasksByFeature(feature.id)) {
+            if (task.title !== title || task.status === "done") continue;
+            const updatedTask = ctx.store.updateTaskStatus(task.id, decision === "approved" ? "done" : "blocked");
+            if (updatedTask) homologationTasks.push(updatedTask.id);
           }
+        }
+        if (decision === "approved" && version.env === "producao" && feature.phase === "deploy") {
+          ctx.store.setFeaturePhase(feature.id, "concluida");
+          completed.push(feature.key);
         }
       }
       broadcastLive(["kanban", "versions", "features"]);
-      return json({ version, completed }, 200, headers);
+      return json({ version, completed, homologationTasks }, 200, headers);
+    }
+
+    const rollbackVersionMatch = pathname.match(/^\/api\/deploy\/versions\/(\d+)\/rollback$/);
+    if (rollbackVersionMatch && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const version = ctx.store.rollbackVersion(
+        Number.parseInt(rollbackVersionMatch[1]!, 10),
+        typeof body.note === "string" ? body.note : "",
+      );
+      if (!version) return json({ code: "NOT_FOUND", error: "Release não encontrada." }, 404, headers);
+      broadcastLive(["kanban", "versions"]);
+      return json({ version, message: "Rollback registrado; a execução do rollout continua manual." }, 200, headers);
     }
 
     if (pathname === "/api/deploy/promote" && method === "POST") {

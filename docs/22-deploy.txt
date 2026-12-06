@@ -129,3 +129,8 @@ origem e observação.
 deploy.
 
 10.6 Homologação aprovada de release de produção move a feature para concluída.
+
+10.7 Release alfa ou beta cria tarefa de homologação pendente; a decisão conclui
+ou bloqueia a tarefa.
+
+10.8 Rollback é registrado com nota e data; a execução continua manual.

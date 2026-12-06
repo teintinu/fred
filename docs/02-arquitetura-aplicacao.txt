@@ -445,6 +445,7 @@ estado vazio; nenhum número é inventado.
 | /api/deploy/promote          | POST   | Registrar promoção            |
 | /api/deploy/releases         | POST   | Registrar release             |
 | /api/deploy/versions/:id/homologate | POST | Homologar release    |
+| /api/deploy/versions/:id/rollback | POST | Registrar rollback        |
 | /api/events                  | GET    | Trilha de eventos             |
 | /api/openhands/status        | GET    | Sondar runtime OpenHands      |
 | /api/voice/session           | POST   | Handshake de voz              |

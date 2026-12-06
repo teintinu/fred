@@ -38,6 +38,19 @@ describe("releases e homologação", () => {
     expect(approved?.note).toContain("Testado");
   });
 
+  test("rollback registra nota e status", () => {
+    const version = store.recordVersion({
+      tag: "v0.5.0-beta.2",
+      env: "beta",
+      status: "implantado",
+      features: ["F-001"],
+    });
+    const rolled = store.rollbackVersion(version.id, "Erro no smoke test");
+    expect(rolled?.status).toBe("rollback");
+    expect(rolled?.rollbackNote).toContain("smoke test");
+    expect(rolled?.rolledBackAt).toBeTruthy();
+  });
+
   test("promoção manual preserva features e não inicia rollout", () => {
     const promoted = store.promoteVersion("v0.5.0-beta.1", "beta", {
       features: ["F-001"],

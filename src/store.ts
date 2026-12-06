@@ -136,6 +136,8 @@ export interface VersionRecord {
   homologationStatus: "pending" | "approved" | "rejected";
   homologatedAt: string;
   note: string;
+  rolledBackAt: string;
+  rollbackNote: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -427,6 +429,8 @@ export class Store {
         homologation_status TEXT NOT NULL DEFAULT 'pending',
         homologated_at TEXT NOT NULL DEFAULT '',
         note TEXT NOT NULL DEFAULT '',
+        rolled_back_at TEXT NOT NULL DEFAULT '',
+        rollback_note TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -602,6 +606,12 @@ export class Store {
     }
     if (!versionColumns.includes("updated_at")) {
       this.db.exec("ALTER TABLE versions ADD COLUMN updated_at TEXT NOT NULL DEFAULT '';");
+    }
+    if (!versionColumns.includes("rolled_back_at")) {
+      this.db.exec("ALTER TABLE versions ADD COLUMN rolled_back_at TEXT NOT NULL DEFAULT '';");
+    }
+    if (!versionColumns.includes("rollback_note")) {
+      this.db.exec("ALTER TABLE versions ADD COLUMN rollback_note TEXT NOT NULL DEFAULT '';");
     }
     const featurePrototypeColumns = this.db
       .query<{ name: string }, []>("PRAGMA table_info(feature_prototypes)")
@@ -1318,6 +1328,8 @@ export class Store {
     homologationStatus: "pending" | "approved" | "rejected";
     homologatedAt: string;
     note: string;
+    rolledBackAt: string;
+    rollbackNote: string;
     createdAt: string;
     updatedAt: string;
   }): VersionRecord {
@@ -1340,7 +1352,8 @@ export class Store {
       }, []>(
         `SELECT id, tag, env, status, features, source_tag AS sourceTag,
                 homologation_status AS homologationStatus, homologated_at AS homologatedAt,
-                note, created_at AS createdAt, updated_at AS updatedAt
+                note, rolled_back_at AS rolledBackAt, rollback_note AS rollbackNote,
+                created_at AS createdAt, updated_at AS updatedAt
          FROM versions ORDER BY created_at DESC`,
       )
       .all();
@@ -1375,7 +1388,8 @@ export class Store {
       .query<Parameters<Store["mapVersion"]>[0], [number]>(
         `SELECT id, tag, env, status, features, source_tag AS sourceTag,
                 homologation_status AS homologationStatus, homologated_at AS homologatedAt,
-                note, created_at AS createdAt, updated_at AS updatedAt
+                note, rolled_back_at AS rolledBackAt, rollback_note AS rollbackNote,
+                created_at AS createdAt, updated_at AS updatedAt
          FROM versions WHERE id = ?`,
       )
       .get(Number(result.lastInsertRowid));
@@ -1395,6 +1409,30 @@ export class Store {
       .run(decision, now, status, note.slice(0, 2_000), now, id);
     this.addEvent("deploy", `${decision === "approved" ? "Homologação aprovada" : "Homologação rejeitada"}: ${version.tag}`, `${version.env}${note ? ` · ${note.slice(0, 200)}` : ""}`);
     return this.listVersions().find((item) => item.id === id) ?? null;
+  }
+
+  rollbackVersion(id: number, note = ""): VersionRecord | null {
+    const version = this.listVersions().find((item) => item.id === id);
+    if (!version) return null;
+    const now = new Date().toISOString();
+    this.db
+      .query(
+        "UPDATE versions SET status = 'rollback', rolled_back_at = ?, rollback_note = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(now, note.slice(0, 2_000), now, id);
+    this.addEvent("deploy", `Rollback registrado: ${version.tag}`, `${version.env}${note ? ` · ${note.slice(0, 200)}` : ""}`);
+    return this.listVersions().find((item) => item.id === id) ?? null;
+  }
+
+  listTasksByFeature(featureId: number): Task[] {
+    return this.db
+      .query<Task, [number]>(
+        `SELECT id, feature_id AS featureId, workspace_id AS workspaceId, workspace_name AS workspaceName,
+                title, role, repo, status, pr_url AS prUrl, conversation_id AS conversationId,
+                worktree, updated_at AS updatedAt
+         FROM tasks WHERE feature_id = ? ORDER BY id ASC`,
+      )
+      .all(featureId);
   }
 
   promoteVersion(tag: string, env: "beta" | "producao", input: { features?: string[]; sourceTag?: string } = {}): VersionRecord | null {

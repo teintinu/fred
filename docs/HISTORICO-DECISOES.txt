@@ -1175,3 +1175,14 @@ consolidation.lock.yaml e docs/architecture/index.html.
 80.3 A release guarda as chaves das features e a origem.
 
 80.4 O rollout continua manual e fora das rotas.
+
+
+81. 2026-12-06 13:20, HOMOLOGACAO E ROLLBACK
+
+81.1 Release alfa ou beta cria tarefa de homologacao por feature.
+
+81.2 Homologacao aprovada conclui a tarefa; rejeitada bloqueia.
+
+81.3 Rollback grava data, nota e status rollback.
+
+81.4 O rollout continua manual.
