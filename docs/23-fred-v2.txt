@@ -1,0 +1,83 @@
+FRED V2 - SHELL, ARTEFATOS E REVISAO
+
+1. OBJETIVO
+
+1.1 O Fred v2 e centrado em artefatos, nao em conversa.
+
+1.2 O header mostra workspace, progresso, contexto atual, trabalhos do PM,
+pendencias do PO, menu e configuracoes.
+
+1.3 O conteudo principal mostra o artefato atual: PRD, SPEC, design system,
+prototipo, PR ou issue.
+
+1.4 A sidebar direita mostra as pendencias do conteudo atual e, abaixo, grupos
+colapsados de outros conteudos.
+
+2. ARTEFATOS
+
+2.1 O documento e Markdown. Nao existe edicao direta no texto.
+
+2.2 A edicao acontece por selecao, comentario, resposta, proposta e aprovacao.
+
+2.3 A thread aponta para o documento de origem. Uma proposta pode atingir varios
+artefatos.
+
+2.4 A thread e efemera. Quando resolvida, e excluida. O documento consolidado
+permanece, com historico no Git.
+
+2.5 Documentos iniciais do workspace: product/PRD.md, product/SPEC-DOMAIN.md,
+product/SPEC-IMPLEMENTATION.md, product/SPEC-INFRASTRUCTURE.md,
+product/DESIGN-SYSTEM.md e product/design-system.json.
+
+3. WORK ITEMS
+
+3.1 Nao existe tabela de pendencias separada.
+
+3.2 A mesma entidade work item representa:
+
+a) pendencia, com assigned=po;
+b) trabalho do PM, com assigned=pm;
+c) revisao, proposta, merge, issue e tarefa.
+
+3.3 O PM pega tarefas assigned=pm por prioridade, quando as dependencias estao
+resolvidas.
+
+3.4 O PO ve tarefas assigned=po por prioridade, quando as dependencias estao
+resolvidas.
+
+3.5 O paralelismo e configuravel. O valor inicial e dois, mas o limite pode ser
+aumentado.
+
+3.6 Threads e work items locais sao excluidos ao resolver. O que foi enviado ao
+GitHub permanece no GitHub.
+
+4. RENDERIZADORES
+
+4.1 Markdown proprio, sem HTML bruto.
+
+4.2 Mermaid proprio para flowchart, sequenceDiagram e stateDiagram.
+
+4.3 Pug proprio para style, mixins, each/else, if/else, atributos, classes
+condicionais, interpolacao e dados JSON.
+
+4.4 Prototipos rodam em iframe sandbox, com servicos de exemplo declarados no
+proprio bloco prototype.
+
+4.5 Sem rede, filesystem, cookies ou DOM da aplicacao.
+
+5. ONBOARDING
+
+5.1 Adicionar repositorio faz clone e leitura do workspace.
+
+5.2 Se PRD e SPEC existirem, o Fred le e inicia o brainstorm por comentarios.
+
+5.3 Se nao existirem, o Fred cria os esqueletos e comeca as perguntas.
+
+5.4 A primeira fatia entrega shell, artefatos, editor somente leitura, threads,
+work items, renderizadores e criacao dos documentos iniciais.
+
+6. FASES
+
+6.1 Arquitetura, planejamento, implementacao e deploy ficam ocultos.
+
+6.2 O foco atual e PRD e SPECs.

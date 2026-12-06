@@ -161,6 +161,14 @@ describe("servidor HTTP", () => {
     expect(html).toContain("manifest.webmanifest");
   });
 
+  test("shell v2 autenticado é servido", async () => {
+    const response = await fetch(`${base}/v2`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("v2-header");
+    expect(html).toContain("/v2.js");
+  });
+
   test("login recebe CSS e JS sem sessão", async () => {
     const css = await fetch(`${base}/app.css`);
     expect(css.status).toBe(200);
@@ -758,6 +766,42 @@ describe("servidor HTTP", () => {
     expect(payload.intent).toBe("brainstorm.chat");
     expect(payload.actions).toEqual([]);
     store.deleteConversation(conversation.id);
+  });
+
+  test("v2 prepara documentos e cria thread de revisão", async () => {
+    if (!cookie) cookie = await login();
+    const bootstrap = await fetch(`${base}/api/v2/bootstrap`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(bootstrap.status).toBe(201);
+    const created = (await bootstrap.json()) as { artifacts: Array<{ id: number; path: string }> };
+    expect(created.artifacts).toHaveLength(6);
+    expect(created.artifacts.map((artifact) => artifact.path)).toContain("product/PRD.md");
+    expect(created.artifacts.map((artifact) => artifact.path)).toContain("product/design-system.json");
+    const artifactId = created.artifacts[0]!.id;
+    const threadResponse = await fetch(`${base}/api/v2/threads`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        artifactId,
+        quote: "## Problema",
+        startOffset: 0,
+        endOffset: 11,
+        body: "Vamos detalhar o problema.",
+      }),
+    });
+    expect(threadResponse.status).toBe(201);
+    const thread = (await threadResponse.json()) as { thread: { id: number; messages: unknown[] } };
+    expect(thread.thread.id).toBeGreaterThan(0);
+    const list = await fetch(`${base}/api/v2/artifacts/${artifactId}`, { headers: { cookie } });
+    const payload = (await list.json()) as { threads: Array<{ id: number }> };
+    expect(payload.threads.some((item) => item.id === thread.thread.id)).toBe(true);
+    const resolve = await fetch(`${base}/api/v2/threads/${thread.thread.id}/resolve`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(resolve.status).toBe(200);
   });
 
   test("documento de produto pode ser editado e lido", async () => {

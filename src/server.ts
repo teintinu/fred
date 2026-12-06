@@ -56,6 +56,8 @@ import { configSummary, guideFor, keyForProvider, parseConfigIntent } from "./co
 import { AGENT_ROLES, detectAgentRole } from "./roles";
 import { detectConversationKind, isCommandLike } from "./conversation-kind";
 import { conversationTitleFromText } from "./conversation-title";
+import { V2Store } from "./v2/store";
+import { handleV2Request } from "./v2/api";
 import {
   emptyBrief,
   generateProductBrief,
@@ -1366,7 +1368,7 @@ async function syncPlanningApprovals(ctx: AppContext): Promise<void> {
   }
 }
 
-export function createApp(ctx: AppContext) {
+export function createApp(ctx: AppContext, v2Store = new V2Store(ctx.config.dataDir)) {
   return async function handle(request: Request, server: { requestIP?: (req: Request) => { address: string } | null }) {
     const url = new URL(request.url);
     const pathname = decodeURIComponent(url.pathname);
@@ -1597,6 +1599,50 @@ export function createApp(ctx: AppContext) {
     }
 
     const authenticated = isAuthenticated(request, ctx.config);
+
+    if (pathname === "/v2" || pathname === "/v2.html") {
+      if (!authenticated) return Response.redirect(new URL("/login", request.url), 302);
+      const page = serveStatic(ctx, "/v2.html");
+      const csp = page.headers.get("content-security-policy");
+      if (csp) {
+        page.headers.set(
+          "content-security-policy",
+          csp.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"),
+        );
+      }
+      return page;
+    }
+
+    if (pathname.startsWith("/api/v2/")) {
+      if (!authenticated) {
+        return json({ code: "AUTH_REQUIRED", error: "Autenticação necessária.", loginUrl: "/login" }, 401, headers);
+      }
+      const active = ctx.workspaces.active();
+      const v2Response = await handleV2Request(request, {
+        store: v2Store,
+        workspace: () =>
+          active
+            ? {
+                id: active.id,
+                name: active.name,
+                branch: active.branch,
+                path: ctx.workspaces.activeRoot(),
+                rootUrl: active.rootUrl,
+              }
+            : null,
+        llm: () => {
+          const providers = activeProviders(ctx);
+          const provider = findProvider(ctx.catalog.llm, providers.llm);
+          return provider?.descriptor.available ? provider : null;
+        },
+        parallelism: () => Number(ctx.store.getSetting("v2.parallelism") ?? "2") || 2,
+        broadcast: (areas, detail) => broadcastLive(areas, detail),
+      });
+      if (v2Response) {
+        for (const [key, value] of Object.entries(headers)) v2Response.headers.set(key, value);
+        return v2Response;
+      }
+    }
 
     if (pathname === "/login") {
       if (authenticated) return Response.redirect(new URL("/", request.url), 302);

@@ -1384,3 +1384,18 @@ automatica.
 
 98.4 Concluir brainstorm e abrir PR de feature usam o documento como base do
 SPEC/PRD.
+
+
+99. 2026-12-06 12:00, FRED V2
+
+99.1 O Fred passa a ser centrado em artefatos, com header, conteudo e sidebar.
+
+99.2 Documento Markdown somente leitura, revisao por threads efemeras.
+
+99.3 Work item unico com assigned po/pm substitui pendencias e jobs separados.
+
+99.4 Renderizadores proprios de Markdown, Mermaid e Pug, sem bibliotecas.
+
+99.5 Banco v2 vazio e fases antigas ocultas.
+
+99.6 A primeira fatia e entregue em /v2 enquanto a raiz antiga permanece.

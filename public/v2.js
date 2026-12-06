@@ -1,0 +1,371 @@
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+const state = {
+  workspace: null,
+  artifacts: [],
+  currentId: Number(localStorage.getItem("fred.v2.artifact")) || 0,
+  artifact: null,
+  threads: [],
+  pending: [],
+  jobs: [],
+  selection: null,
+  polling: 0,
+};
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    credentials: "same-origin",
+    headers: { "content-type": "application/json", ...(options.headers ?? {}) },
+    ...options,
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+  return payload;
+}
+
+function toast(message) {
+  const el = $("#v2-toast");
+  el.textContent = message;
+  el.classList.remove("hidden");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.add("hidden"), 3200);
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function currentArtifact() {
+  return state.artifacts.find((artifact) => artifact.id === state.currentId) ?? null;
+}
+
+function renderHeader() {
+  const workspace = state.workspace;
+  $("#v2-workspace-name").textContent = workspace?.name || "Sem workspace";
+  $("#v2-workspace-meta").textContent = workspace ? `${workspace.branch || "branch padrão"} · ${workspace.rootUrl || ""}` : "Adicione um repositório";
+  const current = currentArtifact();
+  $("#v2-current-title").textContent = current?.title || "Nenhum documento";
+  $("#v2-current-path").textContent = current?.path || "";
+  const total = state.artifacts.length;
+  const ready = state.artifacts.filter((artifact) => artifact.status !== "draft").length;
+  $("#v2-progress-label").textContent = `${ready} de ${total} documentos`;
+  $("#v2-progress-fill").style.width = total ? `${Math.round((ready / total) * 100)}%` : "0%";
+  $("#v2-jobs").innerHTML = `PM <b>${state.jobs.length}</b>`;
+  $("#v2-pending").innerHTML = `PO <b>${state.pending.length}</b>`;
+}
+
+function renderEmpty() {
+  if (state.artifacts.length) {
+    $("#v2-content").innerHTML = `
+      <div class="v2-empty">
+        <h1>Escolha um documento</h1>
+        <div class="v2-doc-list">${state.artifacts.map((artifact) => `<button class="v2-chip" type="button" data-open-doc="${artifact.id}">${escapeHtml(artifact.title)} · ${escapeHtml(artifact.path)}</button>`).join("")}</div>
+      </div>
+    `;
+    $$("[data-open-doc]").forEach((button) => {
+      button.addEventListener("click", () => {
+        state.currentId = Number(button.getAttribute("data-open-doc"));
+        void loadArtifact();
+      });
+    });
+    return;
+  }
+  if (!state.workspace) {
+    $("#v2-content").innerHTML = `
+      <div class="v2-empty">
+        <h1>Adicione um repositório</h1>
+        <p>O Fred faz o clone, lê o que existe e entra em brainstorm. Se estiver vazio, ele pergunta o propósito.</p>
+        <input id="v2-repo-url" placeholder="https://github.com/org/repo.git" />
+        <input id="v2-repo-name" placeholder="Nome do workspace (opcional)" />
+        <button id="v2-add-repo" class="v2-primary" type="button">Adicionar repositório</button>
+      </div>
+    `;
+    $("#v2-add-repo")?.addEventListener("click", addRepository);
+    return;
+  }
+  $("#v2-content").innerHTML = `
+    <div class="v2-empty">
+      <h1>Comece pelos documentos</h1>
+      <p>O Fred vai criar <strong>product/PRD.md</strong> e os três <strong>SPEC-*.md</strong> para este workspace. Depois a conversa acontece por comentários no texto.</p>
+      <button id="v2-bootstrap" class="v2-primary" type="button">Preparar PRD e SPECs</button>
+    </div>
+  `;
+  $("#v2-bootstrap")?.addEventListener("click", bootstrapDocs);
+}
+
+function renderContent() {
+  const artifact = state.artifact;
+  if (!artifact) {
+    renderEmpty();
+    return;
+  }
+  $("#v2-content").innerHTML = `
+    <div class="v2-doc-head">
+      <div>
+        <span class="v2-kicker">${escapeHtml(artifact.type)}</span>
+        <h1>${escapeHtml(artifact.title)}</h1>
+        <p>${escapeHtml(artifact.path)} · versão ${artifact.version}</p>
+      </div>
+      <select id="v2-doc-select" class="v2-chip" aria-label="Documento">${state.artifacts.map((item) => `<option value="${item.id}" ${item.id === artifact.id ? "selected" : ""}>${escapeHtml(item.title)}</option>`).join("")}</select>
+    </div>
+    <article id="v2-doc" class="v2-doc">${artifact.html}</article>
+  `;
+  $("#v2-doc-select")?.addEventListener("change", (event) => {
+    state.currentId = Number(event.target.value) || 0;
+    void loadArtifact();
+  });
+}
+
+function artifactName(id) {
+  return state.artifacts.find((artifact) => artifact.id === id)?.title || "Outro documento";
+}
+
+function renderThread(thread) {
+  const messages = (thread.messages ?? [])
+    .map((message) => `<div class="v2-msg ${message.author}"><span class="v2-msg-author">${message.author === "po" ? "PO" : "PM"}</span>${escapeHtml(message.body)}</div>`)
+    .join("");
+  return `
+    <section class="v2-thread" data-thread="${thread.id}">
+      <div class="v2-thread-meta"><span>${escapeHtml(thread.status)}</span><span>#${thread.id}</span></div>
+      ${thread.quote ? `<blockquote>${escapeHtml(thread.quote)}</blockquote>` : ""}
+      ${messages || '<p class="v2-loading">Aguardando o PM...</p>'}
+      <textarea data-reply="${thread.id}" rows="2" placeholder="Responder..."></textarea>
+      <div class="v2-thread-actions">
+        <button class="v2-link" type="button" data-send-reply="${thread.id}">Responder</button>
+        <button class="v2-link v2-danger" type="button" data-resolve="${thread.id}">Resolver</button>
+      </div>
+    </section>
+  `;
+}
+
+function renderSidebar() {
+  const currentThreads = state.threads ?? [];
+  $("#v2-thread-list").innerHTML = currentThreads.length
+    ? currentThreads.map(renderThread).join("")
+    : `<p class="v2-loading" style="padding:14px">Nenhuma pendência neste documento.</p>`;
+  const others = state.pending.filter((item) => item.artifactId !== state.currentId && item.artifactId);
+  const groups = new Map();
+  for (const item of others) {
+    const list = groups.get(item.artifactId) ?? [];
+    list.push(item);
+    groups.set(item.artifactId, list);
+  }
+  $("#v2-other-content").innerHTML = groups.size
+    ? [...groups.entries()]
+        .map(
+          ([artifactId, items]) => `<details><summary><span>${escapeHtml(artifactName(artifactId))}</span><span class="v2-badge">${items.length}</span></summary><div>${items
+            .map((item) => `<div class="v2-thread"><div class="v2-thread-meta"><span>${escapeHtml(item.kind)}</span></div><p class="v2-loading">${escapeHtml(item.title)}</p></div>`)
+            .join("")}</div></details>`,
+        )
+        .join("")
+    : "";
+  $$("[data-send-reply]").forEach((button) => {
+    button.addEventListener("click", () => void sendReply(Number(button.getAttribute("data-send-reply"))));
+  });
+  $$("[data-resolve]").forEach((button) => {
+    button.addEventListener("click", () => void resolveThread(Number(button.getAttribute("data-resolve"))));
+  });
+}
+
+async function addRepository() {
+  const url = $("#v2-repo-url")?.value.trim();
+  const name = $("#v2-repo-name")?.value.trim() ?? "";
+  if (!url) return toast("Informe a URL do repositório.");
+  try {
+    await api("/api/workspaces", { method: "POST", body: JSON.stringify({ url, name }) });
+    await loadBootstrap();
+    toast("Repositório adicionado.");
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function bootstrapDocs() {
+  try {
+    await api("/api/v2/bootstrap", { method: "POST" });
+    await loadBootstrap();
+    toast("PRD e SPECs preparados.");
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function loadBootstrap() {
+  const payload = await api("/api/v2/bootstrap");
+  state.workspace = payload.workspace;
+  state.artifacts = payload.artifacts ?? [];
+  state.pending = payload.pending ?? [];
+  state.jobs = payload.jobs ?? [];
+  if (!state.currentId || !state.artifacts.some((artifact) => artifact.id === state.currentId)) {
+    state.currentId = state.artifacts[0]?.id ?? 0;
+  }
+  renderHeader();
+  if (state.currentId) await loadArtifact();
+  else {
+    state.artifact = null;
+    state.threads = [];
+    renderContent();
+    renderSidebar();
+  }
+}
+
+async function loadArtifact() {
+  if (!state.currentId) return;
+  const payload = await api(`/api/v2/artifacts/${state.currentId}`);
+  state.artifact = payload.artifact;
+  state.threads = payload.threads ?? [];
+  localStorage.setItem("fred.v2.artifact", String(state.currentId));
+  renderHeader();
+  renderContent();
+  renderSidebar();
+  bindSelection();
+}
+
+async function sendReply(threadId) {
+  const textarea = $(`[data-reply="${threadId}"]`);
+  const body = textarea?.value.trim();
+  if (!body) return;
+  try {
+    await api(`/api/v2/threads/${threadId}/replies`, {
+      method: "POST",
+      body: JSON.stringify({ author: "po", body }),
+    });
+    textarea.value = "";
+    await loadArtifact();
+    await loadBootstrap();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function resolveThread(threadId) {
+  try {
+    await api(`/api/v2/threads/${threadId}/resolve`, { method: "POST" });
+    await loadArtifact();
+    await loadBootstrap();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function selectionOffsets(range) {
+  const doc = $("#v2-doc");
+  if (!doc || !doc.contains(range.startContainer) || !doc.contains(range.endContainer)) return null;
+  const pre = range.cloneRange();
+  pre.selectNodeContents(doc);
+  pre.setEnd(range.startContainer, range.startOffset);
+  const start = pre.toString().length;
+  return { start, end: start + range.toString().length };
+}
+
+function bindSelection() {
+  const doc = $("#v2-doc");
+  if (!doc) return;
+  doc.addEventListener("mouseup", () => {
+    window.setTimeout(() => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || !selection.rangeCount) {
+        $("#v2-selection").classList.add("hidden");
+        return;
+      }
+      const range = selection.getRangeAt(0);
+      const offsets = selectionOffsets(range);
+      const quote = selection.toString().trim();
+      if (!offsets || !quote) return;
+      state.selection = { quote: quote.slice(0, 2000), start: offsets.start, end: offsets.end };
+      const rect = range.getBoundingClientRect();
+      const button = $("#v2-selection");
+      button.style.left = `${Math.max(90, Math.min(rect.left + rect.width / 2, window.innerWidth - 90))}px`;
+      button.style.top = `${Math.max(70, rect.top - 8)}px`;
+      button.classList.remove("hidden");
+    }, 0);
+  });
+}
+
+function openComposer() {
+  if (!state.selection) return;
+  $("#v2-composer-quote").textContent = state.selection.quote;
+  $("#v2-composer-text").value = "";
+  $("#v2-composer").classList.remove("hidden");
+  $("#v2-composer-text").focus();
+}
+
+async function sendComment() {
+  if (!state.selection || !state.artifact) return;
+  const body = $("#v2-composer-text").value.trim();
+  if (!body) return;
+  try {
+    await api("/api/v2/threads", {
+      method: "POST",
+      body: JSON.stringify({
+        artifactId: state.artifact.id,
+        quote: state.selection.quote,
+        startOffset: state.selection.start,
+        endOffset: state.selection.end,
+        body,
+      }),
+    });
+    state.selection = null;
+    $("#v2-composer").classList.add("hidden");
+    $("#v2-selection").classList.add("hidden");
+    await loadArtifact();
+    await loadBootstrap();
+    toast("Comentário enviado. O PM vai responder.");
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function poll() {
+  if (state.polling) return;
+  state.polling = 1;
+  try {
+    const previousJobs = state.jobs.length;
+    await loadBootstrap();
+    if (!state.currentId) return;
+    if (previousJobs !== state.jobs.length || state.jobs.length === 0) await loadArtifact();
+  } catch {
+    // estado transitório
+  } finally {
+    state.polling = 0;
+  }
+}
+
+function bindGlobal() {
+  $("#v2-comment-selection").addEventListener("click", openComposer);
+  $("#v2-composer-close").addEventListener("click", () => $("#v2-composer").classList.add("hidden"));
+  $("#v2-composer-send").addEventListener("click", () => void sendComment());
+  $("#v2-refresh").addEventListener("click", () => void poll());
+  $("#v2-jobs").addEventListener("click", () => {
+    toast(state.jobs.length ? `${state.jobs.length} trabalho(s) do PM na fila.` : "Nenhum trabalho do PM agora.");
+  });
+  $("#v2-pending").addEventListener("click", () => {
+    toast(state.pending.length ? `${state.pending.length} pendência(s) do PO.` : "Nenhuma pendência do PO.");
+  });
+  $("#v2-menu").addEventListener("click", () => toast("Menu da primeira fatia: em construção."));
+  document.addEventListener("mousedown", (event) => {
+    if ($("#v2-selection").contains(event.target) || $("#v2-composer").contains(event.target)) return;
+    if (!state.selection) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) return;
+    $("#v2-selection").classList.add("hidden");
+  });
+}
+
+async function boot() {
+  bindGlobal();
+  try {
+    await loadBootstrap();
+    setInterval(poll, 5000);
+  } catch (error) {
+    $("#v2-content").innerHTML = `<div class="v2-empty"><h1>Falha ao carregar</h1><p>${escapeHtml(error.message)}</p></div>`;
+  }
+}
+
+boot();

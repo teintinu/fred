@@ -280,7 +280,10 @@ e as possibilidades percebidas entram na árvore.
 2.73 O brainstorm mantém um documento de produto editável (SPEC/PRD) com nome,
 visão, objetivos, papéis, regras, riscos, pesquisas e próximos passos.
 
-2.74 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.74 O Fred v2 inicia em /v2: shell por artefatos, documentos Markdown somente
+leitura, revisão por threads, work items e renderizadores próprios.
+
+2.75 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa
