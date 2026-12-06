@@ -48,6 +48,14 @@ export interface Feature {
 
 export type ArchitecturePartKind = "problem" | "solution" | "infrastructure";
 
+export interface WorkspaceConsolidationRecord {
+  workspaceId: number;
+  prUrl: string;
+  status: "none" | "in_review" | "approved";
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface FeatureArchitecturePart {
   id: number;
   featureId: number;
@@ -330,6 +338,13 @@ export class Store {
         feature_id INTEGER NOT NULL,
         created_at TEXT NOT NULL,
         PRIMARY KEY (conversation_id, feature_id)
+      );
+      CREATE TABLE IF NOT EXISTS workspace_consolidations (
+        workspace_id INTEGER PRIMARY KEY,
+        pr_url TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'none',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS feature_architecture_parts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -757,6 +772,33 @@ export class Store {
       .query("UPDATE features SET phase = ?, updated_at = ? WHERE id = ?")
       .run(phase, new Date().toISOString(), id);
     return this.getFeature(id);
+  }
+
+  getWorkspaceConsolidation(workspaceId: number): WorkspaceConsolidationRecord | null {
+    return (
+      this.db
+        .query<WorkspaceConsolidationRecord, [number]>(
+          `SELECT workspace_id AS workspaceId, pr_url AS prUrl, status,
+                  created_at AS createdAt, updated_at AS updatedAt
+           FROM workspace_consolidations WHERE workspace_id = ?`,
+        )
+        .get(workspaceId) ?? null
+    );
+  }
+
+  setWorkspaceConsolidation(
+    workspaceId: number,
+    input: { prUrl: string; status: "in_review" | "approved" },
+  ): WorkspaceConsolidationRecord {
+    const now = new Date().toISOString();
+    this.db
+      .query(
+        `INSERT INTO workspace_consolidations (workspace_id, pr_url, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(workspace_id) DO UPDATE SET pr_url = excluded.pr_url, status = excluded.status, updated_at = excluded.updated_at`,
+      )
+      .run(workspaceId, input.prUrl, input.status, now, now);
+    return this.getWorkspaceConsolidation(workspaceId)!;
   }
 
   upsertFeatureArchitecturePart(input: {

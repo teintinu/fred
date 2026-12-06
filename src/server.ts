@@ -18,6 +18,12 @@ import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml
 import { FeaturePrototypeService } from "./feature-prototypes";
 import { GitHubPrototypePublisher, slugify } from "./github-prototype";
 import { buildArchitectureYaml, buildConsolidationHtml, buildDependenciesSvg } from "./architecture-consolidation";
+import {
+  buildConsolidationLock,
+  buildWorkspaceArchitectureHtml,
+  buildWorkspaceDependenciesSvg,
+  buildWorkspaceDepsYaml,
+} from "./workspace-consolidation";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
 import type { ArchitecturePartKind, Feature, FeaturePhase, TaskStatus } from "./store";
 import { canTransitionFeaturePhase, FEATURE_PHASES } from "./feature-lifecycle";
@@ -938,6 +944,28 @@ async function syncArchitectureConsolidations(ctx: AppContext): Promise<void> {
       // falha transitória
     } finally {
       consolidationSyncing.delete(feature.id);
+    }
+  }
+}
+
+const workspaceConsolidationSyncing = new Set<number>();
+
+async function syncWorkspaceConsolidations(ctx: AppContext): Promise<void> {
+  for (const workspace of ctx.workspaces.list()) {
+    const record = ctx.store.getWorkspaceConsolidation(workspace.id);
+    if (!record || record.status !== "in_review" || !record.prUrl) continue;
+    if (workspaceConsolidationSyncing.has(workspace.id)) continue;
+    workspaceConsolidationSyncing.add(workspace.id);
+    try {
+      const pr = await ctx.githubPulls.pullRequest(record.prUrl);
+      if (!pr.merged) continue;
+      ctx.store.setWorkspaceConsolidation(workspace.id, { prUrl: record.prUrl, status: "approved" });
+      ctx.store.addEvent("arquitetura", `Consolidação do workspace aprovada: ${workspace.name}`, pr.url);
+      broadcastLive(["kanban", "features", "architecture"]);
+    } catch {
+      // falha transitória
+    } finally {
+      workspaceConsolidationSyncing.delete(workspace.id);
     }
   }
 }
@@ -3437,6 +3465,82 @@ export function createApp(ctx: AppContext) {
       return json({ feature, features: ctx.store.listFeatures() }, 200, headers);
     }
 
+    if (pathname === "/api/architecture/consolidate" && method === "POST") {
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Nenhum workspace ativo." }, 409, headers);
+      if (!ctx.githubPrototypes) return json({ code: "NO_GITHUB", error: "Publicação GitHub indisponível." }, 409, headers);
+      const previous = ctx.store.getWorkspaceConsolidation(workspace.id);
+      if (previous?.status === "in_review") {
+        return json({ code: "CONSOLIDATION_IN_REVIEW", error: "A consolidação do workspace já está em revisão.", record: previous }, 409, headers);
+      }
+      const features = ctx.store.listFeatures().filter((feature) => feature.consolidationStatus === "approved" && feature.status === "active");
+      if (features.length === 0) {
+        return json({ code: "NO_FEATURES", error: "Nenhuma feature com arquitetura consolidada." }, 409, headers);
+      }
+      const parts = features.flatMap((feature) => ctx.store.listFeatureArchitectureParts(feature.id));
+      try {
+        const published = await ctx.githubPrototypes.publish({
+          rootUrl: workspace.rootUrl,
+          path: "docs/architecture/index.html",
+          branch: "architecture/workspace-consolidation",
+          html: buildWorkspaceArchitectureHtml({ workspace, features, parts }),
+          title: "[Fred] Consolidação da arquitetura do workspace",
+          body: [
+            "Visão consolidada da arquitetura do workspace.",
+            "Inclui workspace-deps.yaml, dependencies.svg, consolidation.lock.yaml e index.html.",
+            "A consolidação do workspace não bloqueia o planejamento das features.",
+          ].join("\n\n"),
+          draft: false,
+        });
+        await ctx.githubPrototypes.putFile({
+          rootUrl: workspace.rootUrl,
+          path: "workspace-deps.yaml",
+          branch: published.branch,
+          html: buildWorkspaceDepsYaml({ workspace, features, parts }),
+          message: "architecture: workspace deps",
+        });
+        await ctx.githubPrototypes.putFile({
+          rootUrl: workspace.rootUrl,
+          path: "docs/architecture/dependencies.svg",
+          branch: published.branch,
+          html: buildWorkspaceDependenciesSvg(features),
+          message: "architecture: workspace dependencies",
+        });
+        await ctx.githubPrototypes.putFile({
+          rootUrl: workspace.rootUrl,
+          path: "docs/architecture/consolidation.lock.yaml",
+          branch: published.branch,
+          html: buildConsolidationLock({ workspace, features, parts }),
+          message: "architecture: workspace lock",
+        });
+        const record = ctx.store.setWorkspaceConsolidation(workspace.id, {
+          prUrl: published.prUrl,
+          status: "in_review",
+        });
+        ctx.store.addEvent("arquitetura", "Consolidação do workspace publicada", published.prUrl);
+        broadcastLive(["kanban", "features", "architecture"]);
+        return json({ consolidation: record, prUrl: published.prUrl, features: features.map((feature) => feature.key) }, 201, headers);
+      } catch (error) {
+        return json({ code: "WORKSPACE_CONSOLIDATION_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
+    if (pathname === "/api/architecture/consolidation/sync" && method === "POST") {
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Nenhum workspace ativo." }, 409, headers);
+      const record = ctx.store.getWorkspaceConsolidation(workspace.id);
+      if (!record?.prUrl) return json({ code: "NO_CONSOLIDATION", error: "Nenhuma consolidação do workspace." }, 409, headers);
+      if (record.status === "approved") return json({ consolidation: record, approved: true }, 200, headers);
+      try {
+        const pr = await ctx.githubPulls.pullRequest(record.prUrl);
+        if (!pr.merged) return json({ code: "PR_NOT_MERGED", error: "O PR da consolidação ainda não foi mergeado.", pr }, 409, headers);
+        const updated = ctx.store.setWorkspaceConsolidation(workspace.id, { prUrl: record.prUrl, status: "approved" });
+        return json({ consolidation: updated, pr, approved: true }, 200, headers);
+      } catch (error) {
+        return json({ code: "WORKSPACE_SYNC_FAILED", error: (error as Error).message }, 409, headers);
+      }
+    }
+
     const architecturePartMatch = pathname.match(/^\/api\/features\/(\d+)\/architecture\/(problem|solution|infrastructure)$/);
     if (architecturePartMatch && method === "POST") {
       const feature = ctx.store.getFeature(Number.parseInt(architecturePartMatch[1]!, 10));
@@ -3996,6 +4100,7 @@ export function startServer(baseConfig: AppConfig): {
     void syncPrototypeMerges(ctx);
     void syncArchitectureParts(ctx);
     void syncArchitectureConsolidations(ctx);
+    void syncWorkspaceConsolidations(ctx);
   }, 60_000);
   (planningTimer as { unref?: () => void }).unref?.();
   setTimeout(() => {
@@ -4004,6 +4109,7 @@ export function startServer(baseConfig: AppConfig): {
     void syncPrototypeMerges(ctx);
     void syncArchitectureParts(ctx);
     void syncArchitectureConsolidations(ctx);
+    void syncWorkspaceConsolidations(ctx);
   }, 2_000);
   const handler = createApp(ctx);
 

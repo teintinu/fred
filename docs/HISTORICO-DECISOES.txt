@@ -1130,3 +1130,15 @@ muda a fase para arquitetura.
 76.4 O planejamento exige as tres partes e a consolidacao aprovadas.
 
 76.5 A consolidacao do workspace ainda sera implementada.
+
+
+77. 2026-12-06 11:00, CONSOLIDACAO DO WORKSPACE
+
+77.1 A consolidacao global gera workspace-deps.yaml, dependencies.svg,
+consolidation.lock.yaml e docs/architecture/index.html.
+
+77.2 O PR e proprio e sem draft.
+
+77.3 O merge e sincronizado e o status fica guardado por workspace.
+
+77.4 A consolidacao global nao bloqueia o planejamento individual.

@@ -382,6 +382,39 @@ describe("servidor HTTP", () => {
     if (workspaceId) store.deleteWorkspace(workspaceId);
   });
 
+  test("consolidação do workspace gera PR global", async () => {
+    const feature = store.createFeature({ title: "Feature global", stage: "arquitetura" });
+    store.setFeatureConsolidation(feature.id, {
+      prUrl: "https://github.com/teintinu/fred/pull/91",
+      status: "approved",
+    });
+    let workspaceId = 0;
+    if (!store.activeWorkspace()) {
+      const workspace = store.addWorkspace({
+        name: "Workspace global",
+        rootUrl: "https://github.com/teintinu/fred.git",
+        branch: "main",
+        path: join(dir, "workspace-global"),
+        status: "ready",
+      });
+      workspaceId = workspace.id;
+      store.setActiveWorkspace(workspace.id);
+    }
+    const response = await fetch(`${base}/api/architecture/consolidate`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as {
+      consolidation: { status: string; prUrl: string };
+      features: string[];
+    };
+    expect(payload.consolidation.status).toBe("in_review");
+    expect(payload.consolidation.prUrl).toContain("/pull/90");
+    expect(payload.features).toContain(feature.key);
+    if (workspaceId) store.deleteWorkspace(workspaceId);
+  });
+
   test("planejamento cria issue no GitHub e aprova a execução ao fechar", async () => {
     const created = await fetch(`${base}/api/features`, {
       method: "POST",

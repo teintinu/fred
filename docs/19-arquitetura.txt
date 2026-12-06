@@ -188,4 +188,7 @@ dependencies.svg em PR próprio.
 
 10.3 O planejamento exige as três partes e a consolidação da feature aprovadas.
 
-10.4 A consolidação do workspace ainda não está implementada.
+10.4 A consolidação do workspace gera workspace-deps.yaml, dependencies.svg,
+consolidation.lock.yaml e index.html em PR próprio.
+
+10.5 A consolidação do workspace não bloqueia o planejamento individual.

@@ -218,7 +218,10 @@ será ligada.
 2.52 A consolidação da feature gera HTML, YAML e SVG em PR próprio; o
 planejamento exige as três partes e a consolidação aprovadas.
 
-2.53 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.53 A consolidação do workspace gera workspace-deps.yaml, dependencies.svg,
+consolidation.lock.yaml e docs/architecture/index.html em PR próprio.
+
+2.54 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa
