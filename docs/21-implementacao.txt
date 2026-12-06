@@ -111,3 +111,9 @@ banco, testes, build, deploy, GitHub Actions e observabilidade.
 
 10.4 A proteção de branch exige uma aprovação, checks verdes, bloqueia force
 push e vale para administradores.
+
+10.5 A tarefa pode iniciar implementação por rota própria quando OpenHands está
+configurado.
+
+10.6 O job guarda a tarefa; o merge conclui a tarefa e, quando todas terminam,
+move a feature para deploy.

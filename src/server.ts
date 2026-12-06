@@ -1845,6 +1845,57 @@ export function createApp(ctx: AppContext) {
       return notificationStream();
     }
 
+    const implementTaskMatch = pathname.match(/^\/api\/tasks\/(\d+)\/implement$/);
+    if (implementTaskMatch && method === "POST") {
+      const task = ctx.store.getTask(Number.parseInt(implementTaskMatch[1]!, 10));
+      if (!task) return json({ code: "NOT_FOUND", error: "Tarefa não encontrada." }, 404, headers);
+      if (task.status === "done") return json({ code: "TASK_DONE", error: "A tarefa já foi concluída." }, 409, headers);
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Nenhum workspace ativo." }, 409, headers);
+      if (task.workspaceId && task.workspaceId !== workspace.id) {
+        return json({ code: "WRONG_WORKSPACE", error: "A tarefa pertence a outro workspace." }, 409, headers);
+      }
+      if (!task.conversationId) {
+        return json({ code: "NO_CONVERSATION", error: "A tarefa não tem conversa de implementação." }, 409, headers);
+      }
+      if (!ctx.openhands.enabled) {
+        return json({ code: "NO_OPENHANDS", error: "OpenHands não está configurado para executar a tarefa." }, 409, headers);
+      }
+      ctx.store.updateTaskStatus(task.id, "progress");
+      try {
+        const started = await ctx.agentJobs.start({
+          conversationId: task.conversationId,
+          workspaceId: workspace.id,
+          workspacePath: ctx.workspaces.activeRoot(),
+          baseBranch: workspace.branch || "main",
+          workspaceContext: buildWorkspaceContext(ctx.workspaces.activeRoot(), []),
+          pmReply: "Tarefa aprovada no planejamento; execute e devolva o PR com instruções de teste local.",
+          jobs: [
+            {
+              title: task.title,
+              brief: [
+                `Tarefa: ${task.title}`,
+                `Papel: ${task.role}`,
+                `Repositório: ${task.repo || workspace.name}`,
+                "Implemente apenas o escopo da tarefa, rode testes e build, e abra um PR vinculado à issue.",
+              ].join("\n"),
+              role: task.role,
+              deliverable: "PR com código, testes e instruções de teste local",
+              taskId: task.id,
+            },
+          ],
+        });
+        if (started.length === 0) {
+          ctx.store.updateTaskStatus(task.id, "blocked");
+          return json({ code: "START_FAILED", error: "Não foi possível iniciar o worktree ou o OpenHands." }, 502, headers);
+        }
+        return json({ task: ctx.store.getTask(task.id), job: started[0] }, 202, headers);
+      } catch (error) {
+        ctx.store.updateTaskStatus(task.id, "blocked");
+        return json({ code: "IMPLEMENT_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
     if (pathname === "/api/tasks" && method === "POST") {
       let body: Record<string, unknown>;
       try {

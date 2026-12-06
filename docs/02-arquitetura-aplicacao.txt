@@ -409,6 +409,7 @@ estado vazio; nenhum número é inventado.
 | /api/llm-schedule/suggest    | POST   | Gerar sugestão local          |
 | /api/notifications           | GET    | SSE de tarefas                |
 | /api/tasks                   | POST   | Criar tarefa                  |
+| /api/tasks/:id/implement     | POST   | Iniciar job da tarefa         |
 | /api/tasks/:id/status        | POST   | Mudar status e notificar      |
 | /api/conversation            | POST   | Persistir fala e consolidar   |
 | /api/brainstorms             | GET    | Listar brainstorms            |

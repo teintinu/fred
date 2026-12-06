@@ -227,6 +227,7 @@ export type AgentJobStatus = "queued" | "running" | "done" | "error";
 export interface AgentJobRecord {
   id: number;
   conversationId: number;
+  taskId: number;
   workspaceId: number;
   title: string;
   brief: string;
@@ -514,6 +515,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS agent_jobs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         conversation_id INTEGER NOT NULL,
+        task_id INTEGER NOT NULL DEFAULT 0,
         workspace_id INTEGER NOT NULL DEFAULT 0,
         title TEXT NOT NULL,
         brief TEXT NOT NULL DEFAULT '',
@@ -528,6 +530,7 @@ export class Store {
         pr_url TEXT NOT NULL DEFAULT '',
         result TEXT NOT NULL DEFAULT '',
         error TEXT NOT NULL DEFAULT '',
+        cleaned_at TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -735,6 +738,9 @@ export class Store {
     }
     if (!agentJobColumns.includes("cleaned_at")) {
       this.db.exec("ALTER TABLE agent_jobs ADD COLUMN cleaned_at TEXT NOT NULL DEFAULT '';");
+    }
+    if (!agentJobColumns.includes("task_id")) {
+      this.db.exec("ALTER TABLE agent_jobs ADD COLUMN task_id INTEGER NOT NULL DEFAULT 0;");
     }
   }
 
@@ -1803,6 +1809,7 @@ export class Store {
 
   createAgentJob(input: {
     conversationId: number;
+    taskId?: number;
     workspaceId?: number;
     title: string;
     brief: string;
@@ -1814,11 +1821,12 @@ export class Store {
     const now = new Date().toISOString();
     const result = this.db
       .query(
-        `INSERT INTO agent_jobs (conversation_id, workspace_id, title, brief, role, deliverable, base_branch, pr_url, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO agent_jobs (conversation_id, task_id, workspace_id, title, brief, role, deliverable, base_branch, pr_url, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         input.conversationId,
+        input.taskId ?? 0,
         input.workspaceId ?? 0,
         input.title.slice(0, 120),
         input.brief,
@@ -1836,7 +1844,7 @@ export class Store {
     return (
       this.db
         .query<AgentJobRecord, [number]>(
-          `SELECT id, conversation_id AS conversationId, workspace_id AS workspaceId, title, brief,
+          `SELECT id, conversation_id AS conversationId, task_id AS taskId, workspace_id AS workspaceId, title, brief,
                   role, deliverable, status, branch, worktree_path AS worktreePath,
                   base_branch AS baseBranch,
                   openhands_conversation_id AS openhandsConversationId,
@@ -1852,7 +1860,7 @@ export class Store {
     if (conversationId) {
       return this.db
         .query<AgentJobRecord, [number]>(
-          `SELECT id, conversation_id AS conversationId, workspace_id AS workspaceId, title, brief,
+          `SELECT id, conversation_id AS conversationId, task_id AS taskId, workspace_id AS workspaceId, title, brief,
                   role, deliverable, status, branch, worktree_path AS worktreePath,
                   base_branch AS baseBranch,
                   openhands_conversation_id AS openhandsConversationId,
@@ -1864,7 +1872,7 @@ export class Store {
     }
     return this.db
       .query<AgentJobRecord, []>(
-        `SELECT id, conversation_id AS conversationId, workspace_id AS workspaceId, title, brief,
+        `SELECT id, conversation_id AS conversationId, task_id AS taskId, workspace_id AS workspaceId, title, brief,
                 role, deliverable, status, branch, worktree_path AS worktreePath,
                 base_branch AS baseBranch,
                 openhands_conversation_id AS openhandsConversationId,

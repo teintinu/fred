@@ -1197,3 +1197,14 @@ consolidation.lock.yaml e docs/architecture/index.html.
 82.3 A regra vale tambem para administradores.
 
 82.4 A rota usa o token GitHub do PO e o workspace ativo.
+
+
+83. 2026-12-06 14:20, TAREFA PARA JOB
+
+83.1 O job guarda task_id.
+
+83.2 A rota de implementar tarefa inicia um job quando OpenHands esta configurado.
+
+83.3 O merge conclui a tarefa vinculada.
+
+83.4 Quando todas as tarefas terminam, a feature vai para deploy.

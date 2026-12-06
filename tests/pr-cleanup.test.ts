@@ -38,10 +38,17 @@ describe("limpeza de PR mergeado", () => {
     expect(results).toHaveLength(0);
   });
 
-  test("marca job mergeado como limpo mesmo sem worktree", async () => {
+  test("marca job mergeado como limpo e conclui a tarefa", async () => {
+    const feature = store.createFeature({ title: "Feature limpa", stage: "desenvolvimento" });
+    const task = store.createTask({
+      title: "Implementar limpeza",
+      featureId: feature.id,
+      status: "progress",
+    });
     const conversation = store.createConversation(1, "Limpeza 2");
     const job = store.createAgentJob({
       conversationId: conversation.id,
+      taskId: task.id,
       title: "Com PR",
       brief: "brief",
       prUrl: "https://github.com/a/b/pull/2",
@@ -57,5 +64,7 @@ describe("limpeza de PR mergeado", () => {
     expect(results).toHaveLength(1);
     expect(results[0]?.cleaned).toBe(true);
     expect(store.getAgentJob(job.id)?.cleanedAt).toBeTruthy();
+    expect(store.getTask(task.id)?.status).toBe("done");
+    expect(store.getFeature(feature.id)?.phase).toBe("deploy");
   });
 });

@@ -11,6 +11,7 @@ export interface PlannedJob {
   brief: string;
   role: string;
   deliverable: string;
+  taskId?: number;
 }
 
 interface JobEvents {
@@ -321,6 +322,7 @@ export class AgentJobRunner {
         role: planned.role,
         deliverable: planned.deliverable,
         baseBranch: input.baseBranch,
+        taskId: planned.taskId,
       });
       const branch = `agent/job-${job.id}-${slug(planned.title)}`;
       const worktreePath = join(dirname(input.workspacePath), "worktrees", `job-${job.id}`);

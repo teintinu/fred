@@ -64,6 +64,24 @@ export async function cleanupMergedAgentPRs(
         git(root, ["branch", "-D", `agent/pr-job-${job.id}`]);
       }
       store.updateAgentJob(job.id, { cleanedAt: new Date().toISOString() });
+      if (job.taskId) {
+        const task = store.getTask(job.taskId);
+        if (task && task.status !== "done") {
+          store.updateTaskStatus(task.id, "done");
+          store.addEvent("kanban", `Tarefa concluída pelo merge: ${task.title}`, job.prUrl);
+          const feature = store.getFeature(task.featureId);
+          const featureTasks = task.featureId ? store.listTasksByFeature(task.featureId) : [];
+          if (
+            feature &&
+            feature.phase === "implementacao" &&
+            featureTasks.length > 0 &&
+            featureTasks.every((item) => item.status === "done")
+          ) {
+            store.setFeaturePhase(feature.id, "deploy");
+            store.addEvent("deploy", `Feature pronta para alfa: ${feature.key}`, "Todas as tarefas de implementação foram mergeadas.");
+          }
+        }
+      }
       store.addEvent("openhands", `PR mergeado e limpo: ${job.title}`, job.prUrl);
       results.push({ jobId: job.id, prUrl: job.prUrl, cleaned: true, note });
     } catch (error) {

@@ -235,7 +235,10 @@ com nota e data, sem rollout automático.
 
 2.58 A proteção de branch exige aprovação, checks verdes e bloqueia force push.
 
-2.59 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.59 Tarefas de implementação podem iniciar job próprio; o merge conclui a
+tarefa e, quando todas terminam, a feature vai para deploy.
+
+2.60 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa
