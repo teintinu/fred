@@ -186,3 +186,8 @@ pode perder features e pede confirmação.
 
 13.3 Se a conversa não tiver feature, a exclusão descarta o brainstorm sem
 arquivo em docs/.
+
+
+10.8 A conversa pode originar várias features draft. Cada vínculo fica em
+conversation_features; a primeira também preenche feature_id da conversa. A
+feature continua draft até o merge da especificação.

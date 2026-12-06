@@ -4213,6 +4213,7 @@ function renderConversationPopover(conversation) {
     </dl>
     <p class="hint">${kind === "Brainstorm" ? "A conversa começa como brainstorm; comandos operacionais na primeira mensagem mudam o tipo." : "Conversa de trabalho iniciada por um comando operacional."}</p>
     ${conversation.prUrl ? `<button class="btn accent" type="button" id="conversation-review">Revisar PR no Fred</button>` : ""}
+    <button class="btn ghost" type="button" id="conversation-create-feature">Criar feature draft</button>
     ${conversation.kind === "brainstorm" && !conversation.prUrl ? `<button class="btn ghost" type="button" id="conversation-conclude">Concluir brainstorm e abrir PR</button>` : ""}
   `;
   popover.classList.remove("hidden");
@@ -4220,6 +4221,21 @@ function renderConversationPopover(conversation) {
   $("#conversation-review")?.addEventListener("click", () => {
     toggleConversationPopover(false);
     startReview(0, conversation.prUrl);
+  });
+  $("#conversation-create-feature")?.addEventListener("click", async () => {
+    const title = window.prompt("Título da feature draft", conversation.title);
+    if (!title?.trim()) return;
+    try {
+      await api(`/api/conversations/${conversation.id}/features`, {
+        method: "POST",
+        body: JSON.stringify({ title: title.trim() }),
+      });
+      toggleConversationPopover(false);
+      toast("Feature draft criada e vinculada à conversa.");
+      await refreshState();
+    } catch (error) {
+      toast(error.message);
+    }
   });
   $("#conversation-conclude")?.addEventListener("click", () => {
     toggleConversationPopover(false);

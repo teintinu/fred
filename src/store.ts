@@ -290,6 +290,12 @@ export class Store {
         flag TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS conversation_features (
+        conversation_id INTEGER NOT NULL,
+        feature_id INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (conversation_id, feature_id)
+      );
       CREATE TABLE IF NOT EXISTS feature_plan_tasks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         feature_id INTEGER NOT NULL,
@@ -730,6 +736,27 @@ export class Store {
         )
         .get(id) ?? null
     );
+  }
+
+  linkFeatureToConversation(conversationId: number, featureId: number): void {
+    this.db
+      .query(
+        "INSERT OR IGNORE INTO conversation_features (conversation_id, feature_id, created_at) VALUES (?, ?, ?)",
+      )
+      .run(conversationId, featureId, new Date().toISOString());
+  }
+
+  listFeaturesForConversation(conversationId: number): Feature[] {
+    return this.db
+      .query<Feature, [number]>(
+        `SELECT f.id, f.feature_key AS key, f.title, f.summary, f.stage, f.phase, f.status, f.position,
+                f.repo, f.flag, f.planning_issue_number AS planningIssueNumber,
+                f.planning_issue_url AS planningIssueUrl, f.milestone_number AS milestoneNumber,
+                f.created_at AS createdAt, f.updated_at AS updatedAt
+         FROM features f INNER JOIN conversation_features cf ON cf.feature_id = f.id
+         WHERE cf.conversation_id = ? ORDER BY cf.created_at ASC, f.id ASC`,
+      )
+      .all(conversationId);
   }
 
   setFeaturePlanning(

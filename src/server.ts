@@ -2066,6 +2066,50 @@ export function createApp(ctx: AppContext) {
       }
     }
 
+    const conversationFeaturesMatch = pathname.match(/^\/api\/conversations\/(\d+)\/features$/);
+    if (conversationFeaturesMatch && method === "GET") {
+      const conversation = ctx.store.getConversation(
+        Number.parseInt(conversationFeaturesMatch[1]!, 10),
+      );
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      return json({ features: ctx.store.listFeaturesForConversation(conversation.id) }, 200, headers);
+    }
+
+    if (conversationFeaturesMatch && method === "POST") {
+      const conversation = ctx.store.getConversation(
+        Number.parseInt(conversationFeaturesMatch[1]!, 10),
+      );
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const title = typeof body.title === "string" ? body.title.trim() : conversation.title;
+      if (!title) return json({ code: "INVALID_FEATURE", error: "Informe o título da feature." }, 400, headers);
+      const feature = ctx.store.createDraftFeature({
+        title: title.slice(0, 160),
+        summary: typeof body.summary === "string" ? body.summary.slice(0, 4_000) : "",
+        repo: typeof body.repo === "string" ? body.repo.slice(0, 200) : "",
+        flag: typeof body.flag === "string" ? body.flag.slice(0, 120) : "",
+      });
+      ctx.store.linkFeatureToConversation(conversation.id, feature.id);
+      if (!conversation.featureId) {
+        ctx.store.updateConversation(conversation.id, { featureId: feature.id });
+      }
+      ctx.store.addEvent("brainstorm", `Feature draft vinculada: ${feature.title}`, conversation.title);
+      broadcastLive(["conversations", "kanban", "features"], { conversationId: conversation.id });
+      return json(
+        {
+          feature,
+          features: ctx.store.listFeaturesForConversation(conversation.id),
+        },
+        201,
+        headers,
+      );
+    }
+
     const conversationMatch = pathname.match(/^\/api\/conversations\/(\d+)$/);
     if (conversationMatch && method === "GET") {
       const conversation = ctx.store.getConversation(Number.parseInt(conversationMatch[1]!, 10));
@@ -3027,6 +3071,7 @@ export function createApp(ctx: AppContext) {
       const conversationId = Number(body.conversationId);
       if (Number.isInteger(conversationId) && conversationId > 0) {
         ctx.store.updateConversation(conversationId, { featureId: feature.id });
+        ctx.store.linkFeatureToConversation(conversationId, feature.id);
       }
       ctx.store.addEvent("kanban", `Feature draft criada: ${feature.title}`, "Aguardando merge da especificação para receber identificação e fase.");
       broadcastLive(["kanban", "features"]);

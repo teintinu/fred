@@ -343,6 +343,7 @@ do OpenHands configurado.
 | attachments | Metadados e texto extraído dos anexos               |
 | generated_prototypes | Protótipos gerados e caminho do HTML       |
 | feature_plan_tasks | Tarefas estruturadas do planejamento        |
+| conversation_features | Features originadas por uma conversa     |
 | workspaces   | Raiz Git, branch, clone, status e ativo           |
 | workspace_repos | Submódulos de cada workspace                   |
 | brainstorm_sessions | Sessões de anotação por workspace            |
@@ -413,6 +414,8 @@ estado vazio; nenhum número é inventado.
 | /api/command                 | POST   | Interpretar comando           |
 | /api/features                | GET    | Listar features               |
 | /api/features                | POST   | Criar feature em draft        |
+| /api/conversations/:id/features | GET | Listar features da conversa   |
+| /api/conversations/:id/features | POST | Criar feature draft vinculada |
 | /api/features/:id/approve    | POST   | Atribuir F-NNN e ativar       |
 | /api/features/:id/phase      | POST   | Avançar ou corrigir a fase    |
 | /api/features/:id/planning-issue | POST | Criar issue de planejamento |

@@ -1026,3 +1026,14 @@ feature_plan_tasks.
 67.3 Pular etapas para frente e recusado com INVALID_TRANSITION.
 
 67.4 Feature draft nao muda de fase.
+
+
+68. 2026-12-06 06:00, FEATURES POR CONVERSA
+
+68.1 Uma conversa pode originar varias features draft.
+
+68.2 O vinculo fica em conversation_features.
+
+68.3 A primeira feature tambem preenche feature_id da conversa.
+
+68.4 A conversa oferece a criacao de feature draft pelo popover.
