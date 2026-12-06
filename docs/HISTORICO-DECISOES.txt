@@ -1081,3 +1081,14 @@ minuto.
 arquitetura.
 
 72.4 O HTML e servido em sandbox, sem recursos externos.
+
+
+73. 2026-12-06 08:40, PR DO PROTOTIPO
+
+73.1 O HTML do prototipo e publicado em docs/features/F-NNN/prototype/index.html.
+
+73.2 O PR nasce draft e reutiliza a branch em nova publicacao.
+
+73.3 Depois da escolha, o HTML aprovado remove as alternativas rejeitadas.
+
+73.4 O arquivo do PR e atualizado e o PR e marcado como pronto.

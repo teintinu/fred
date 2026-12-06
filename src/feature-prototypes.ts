@@ -26,6 +26,8 @@ export interface FeaturePrototypeView {
   scenarios: string[];
   personas: string[];
   url: string;
+  prUrl: string;
+  prBranch: string;
   createdAt: string;
 }
 
@@ -44,13 +46,15 @@ function clean(value: string, max = 200): string {
 
 function variants(input: FeaturePrototypeInput): Array<Required<PrototypeVariant> & { id: string }> {
   const provided = (input.variants ?? []).filter((variant) => clean(variant.title, 120));
-  const base = provided.length >= 2 ? provided.slice(0, 3) : [
-    { title: "Fluxo direto", description: "Menos passos, decisão rápida." },
-    { title: "Fluxo assistido", description: "Contexto e confirmação antes da ação." },
-    { title: "Fluxo em lote", description: "Seleção múltipla e revisão no fim." },
-  ];
+  const base = provided.length
+    ? provided.slice(0, 3)
+    : [
+        { title: "Fluxo direto", description: "Menos passos, decisão rápida." },
+        { title: "Fluxo assistido", description: "Contexto e confirmação antes da ação." },
+        { title: "Fluxo em lote", description: "Seleção múltipla e revisão no fim." },
+      ];
   return base.map((variant, index) => ({
-    id: String.fromCharCode(65 + index),
+    id: /^[A-C]$/.test(variant.id ?? "") ? variant.id! : String.fromCharCode(65 + index),
     title: clean(variant.title, 120),
     description: clean(variant.description ?? "Alternativa para comparar com as demais.", 300),
     action: clean(variant.action ?? "Simular ação principal", 80),
@@ -164,6 +168,7 @@ export class FeaturePrototypeService {
       path,
       scenarios: JSON.stringify(options(input.scenarios ?? [], ["Fluxo principal", "Erro", "Estado vazio"])),
       personas: JSON.stringify(options(input.personas ?? [], ["Operador", "Gestor", "Visitante"])),
+      variants: JSON.stringify(variants(input)),
     });
     this.store.addEvent("prototype", `Protótipo da feature criado: ${title}`, `Feature ${featureId}`);
     return this.view(record);
@@ -174,6 +179,13 @@ export class FeaturePrototypeService {
     return record ? this.view(record) : null;
   }
 
+  viewWithPr(featureId: number, prUrl: string, branch: string): FeaturePrototypeView | null {
+    const latest = this.store.latestFeaturePrototype(featureId);
+    if (!latest) return null;
+    const record = this.store.setFeaturePrototypePr(latest.id, prUrl, branch);
+    return record ? this.view(record) : null;
+  }
+
   choose(featureId: number, variant: string): FeaturePrototypeView | null {
     const id = variant.trim().toUpperCase();
     if (!/^[A-C]$/.test(id)) return null;
@@ -181,6 +193,28 @@ export class FeaturePrototypeService {
     if (!record) return null;
     this.store.addEvent("prototype", `Alternativa escolhida: ${id}`, `Feature ${featureId}`);
     return this.view(record);
+  }
+
+  approvedHtml(featureId: number): { record: FeaturePrototypeRecord; html: string } | null {
+    const record = this.store.latestFeaturePrototype(featureId);
+    if (!record || !record.chosenVariant) return null;
+    try {
+      const scenarios = JSON.parse(record.scenarios) as string[];
+      const personas = JSON.parse(record.personas) as string[];
+      const all = JSON.parse(record.variants) as Array<{ id: string; title: string; description: string; action: string }>;
+      const chosen = all.filter((variant) => variant.id === record.chosenVariant);
+      return {
+        record,
+        html: buildFeaturePrototypeHtml({
+          title: record.title,
+          variants: chosen.length ? chosen : all,
+          scenarios,
+          personas,
+        }),
+      };
+    } catch {
+      return null;
+    }
   }
 
   content(id: number): { record: FeaturePrototypeRecord; html: string } | null {
@@ -211,6 +245,8 @@ export class FeaturePrototypeService {
       scenarios,
       personas,
       url: `/api/feature-prototypes/${record.id}/content`,
+      prUrl: record.prUrl,
+      prBranch: record.prBranch,
       createdAt: record.createdAt,
     };
   }

@@ -52,6 +52,9 @@ export interface FeaturePrototypeRecord {
   chosenVariant: string;
   scenarios: string;
   personas: string;
+  variants: string;
+  prUrl: string;
+  prBranch: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -317,8 +320,11 @@ export class Store {
         path TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'draft',
         chosen_variant TEXT NOT NULL DEFAULT '',
+        pr_url TEXT NOT NULL DEFAULT '',
+        pr_branch TEXT NOT NULL DEFAULT '',
         scenarios TEXT NOT NULL DEFAULT '[]',
         personas TEXT NOT NULL DEFAULT '[]',
+        variants TEXT NOT NULL DEFAULT '[]',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -515,6 +521,19 @@ export class Store {
       .query<{ name: string }, []>("PRAGMA table_info(tasks)")
       .all()
       .map((column) => column.name);
+    const featurePrototypeColumns = this.db
+      .query<{ name: string }, []>("PRAGMA table_info(feature_prototypes)")
+      .all()
+      .map((column) => column.name);
+    if (!featurePrototypeColumns.includes("variants")) {
+      this.db.exec("ALTER TABLE feature_prototypes ADD COLUMN variants TEXT NOT NULL DEFAULT '[]';");
+    }
+    if (!featurePrototypeColumns.includes("pr_url")) {
+      this.db.exec("ALTER TABLE feature_prototypes ADD COLUMN pr_url TEXT NOT NULL DEFAULT '';");
+    }
+    if (!featurePrototypeColumns.includes("pr_branch")) {
+      this.db.exec("ALTER TABLE feature_prototypes ADD COLUMN pr_branch TEXT NOT NULL DEFAULT '';");
+    }
     const featureColumns = this.db
       .query<{ name: string }, []>("PRAGMA table_info(features)")
       .all()
@@ -705,14 +724,15 @@ export class Store {
     path: string;
     scenarios: string;
     personas: string;
+    variants: string;
   }): FeaturePrototypeRecord {
     const now = new Date().toISOString();
     const result = this.db
       .query(
-        `INSERT INTO feature_prototypes (feature_id, title, path, scenarios, personas, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO feature_prototypes (feature_id, title, path, scenarios, personas, variants, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(input.featureId, input.title, input.path, input.scenarios, input.personas, now, now);
+      .run(input.featureId, input.title, input.path, input.scenarios, input.personas, input.variants, now, now);
     return this.getFeaturePrototype(Number(result.lastInsertRowid))!;
   }
 
@@ -721,7 +741,8 @@ export class Store {
       this.db
         .query<FeaturePrototypeRecord, [number]>(
           `SELECT id, feature_id AS featureId, title, path, status, chosen_variant AS chosenVariant,
-                  scenarios, personas, created_at AS createdAt, updated_at AS updatedAt
+                  scenarios, personas, variants, pr_url AS prUrl, pr_branch AS prBranch,
+                  created_at AS createdAt, updated_at AS updatedAt
            FROM feature_prototypes WHERE id = ?`,
         )
         .get(id) ?? null
@@ -733,11 +754,19 @@ export class Store {
       this.db
         .query<FeaturePrototypeRecord, [number]>(
           `SELECT id, feature_id AS featureId, title, path, status, chosen_variant AS chosenVariant,
-                  scenarios, personas, created_at AS createdAt, updated_at AS updatedAt
+                  scenarios, personas, variants, pr_url AS prUrl, pr_branch AS prBranch,
+                  created_at AS createdAt, updated_at AS updatedAt
            FROM feature_prototypes WHERE feature_id = ? ORDER BY id DESC LIMIT 1`,
         )
         .get(featureId) ?? null
     );
+  }
+
+  setFeaturePrototypePr(id: number, prUrl: string, prBranch: string): FeaturePrototypeRecord | null {
+    this.db
+      .query("UPDATE feature_prototypes SET pr_url = ?, pr_branch = ?, updated_at = ? WHERE id = ?")
+      .run(prUrl, prBranch, new Date().toISOString(), id);
+    return this.getFeaturePrototype(id);
   }
 
   chooseFeaturePrototype(featureId: number, variant: string): FeaturePrototypeRecord | null {

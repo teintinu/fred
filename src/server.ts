@@ -16,6 +16,7 @@ import { SettingsService, SETTINGS_FIELDS } from "./settings";
 import { AttachmentService } from "./attachments";
 import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
 import { FeaturePrototypeService } from "./feature-prototypes";
+import { GitHubPrototypePublisher, slugify } from "./github-prototype";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
 import type { Feature, FeaturePhase, TaskStatus } from "./store";
 import { canTransitionFeaturePhase, FEATURE_PHASES } from "./feature-lifecycle";
@@ -83,6 +84,7 @@ export interface AppContext {
   attachments: AttachmentService;
   prototypes: PrototypeService;
   featurePrototypes?: FeaturePrototypeService;
+  githubPrototypes?: GitHubPrototypePublisher;
   workspaces: WorkspaceService;
   laya: LayaService;
   openhands: OpenHandsService;
@@ -3356,15 +3358,44 @@ export function createApp(ctx: AppContext) {
       const personas = Array.isArray(body.personas)
         ? body.personas.filter((item): item is string => typeof item === "string").slice(0, 12)
         : [];
-      const prototype = ctx.featurePrototypes.create(feature.id, {
+      let prototype = ctx.featurePrototypes.create(feature.id, {
         title: typeof body.title === "string" ? body.title : feature.title,
         variants,
         scenarios,
         personas,
       });
-      ctx.store.addEvent("prototype", `Protótipo da feature: ${feature.key}`, prototype.url);
+      let publishNote = "";
+      if (ctx.githubPrototypes) {
+        const workspace = ctx.workspaces.active();
+        if (!workspace) {
+          publishNote = "Workspace ativo ausente; protótipo ficou apenas local.";
+        } else {
+          const folder = `${feature.key || `F-${String(feature.id).padStart(3, "0")}`}-${slugify(feature.title)}`;
+          const path = `docs/features/${folder}/prototype/index.html`;
+          const branch = `prototype/${folder}`;
+          try {
+            const published = await ctx.githubPrototypes.publish({
+              rootUrl: workspace.rootUrl,
+              path,
+              branch,
+              html: ctx.featurePrototypes.content(prototype.id)?.html ?? "",
+              title: `[${feature.key}] Protótipo: ${feature.title}`,
+              body: [
+                `Protótipo da feature ${feature.key} · ${feature.title}.`,
+                "O PR fica em draft até o PO escolher uma alternativa.",
+                "Depois da escolha, as alternativas rejeitadas são removidas e o PR fica pronto.",
+              ].join("\n\n"),
+            });
+            prototype = ctx.featurePrototypes.viewWithPr(feature.id, published.prUrl, published.branch) ?? prototype;
+            publishNote = published.note;
+          } catch (error) {
+            publishNote = `PR não criado: ${(error as Error).message.slice(0, 300)}`;
+          }
+        }
+      }
+      ctx.store.addEvent("prototype", `Protótipo da feature: ${feature.key}`, `${prototype.url}${prototype.prUrl ? ` · ${prototype.prUrl}` : ""}`);
       broadcastLive(["kanban", "features", "prototype"]);
-      return json({ feature, prototype }, 201, headers);
+      return json({ feature, prototype, publishNote }, 201, headers);
     }
 
     const featurePrototypeChoiceMatch = pathname.match(/^\/api\/features\/(\d+)\/prototype\/choice$/);
@@ -3379,12 +3410,39 @@ export function createApp(ctx: AppContext) {
         return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
       }
       const variant = typeof body.variant === "string" ? body.variant : "";
-      const prototype = ctx.featurePrototypes.choose(feature.id, variant);
+      let prototype = ctx.featurePrototypes.choose(feature.id, variant);
       if (!prototype) return json({ code: "NO_PROTOTYPE", error: "Nenhum protótipo ou variante inválida." }, 409, headers);
+      let publishNote = "";
+      if (prototype.prUrl && ctx.githubPrototypes) {
+        const workspace = ctx.workspaces.active();
+        const approved = ctx.featurePrototypes.approvedHtml(feature.id);
+        if (!workspace) {
+          publishNote = "Workspace ativo ausente; PR não foi atualizado.";
+        } else if (!approved) {
+          publishNote = "Não foi possível gerar o HTML aprovado.";
+        } else {
+          const folder = `${feature.key || `F-${String(feature.id).padStart(3, "0")}`}-${slugify(feature.title)}`;
+          const path = `docs/features/${folder}/prototype/index.html`;
+          const branch = prototype.prBranch || `prototype/${folder}`;
+          try {
+            await ctx.githubPrototypes.updateFile({
+              rootUrl: workspace.rootUrl,
+              path,
+              branch,
+              html: approved.html,
+              message: `prototype: escolher alternativa ${prototype.chosenVariant}`,
+            });
+            await ctx.githubPrototypes.markReady(prototype.prUrl);
+            publishNote = "Alternativas rejeitadas removidas; PR pronto para revisão.";
+          } catch (error) {
+            publishNote = `PR não atualizado: ${(error as Error).message.slice(0, 300)}`;
+          }
+        }
+      }
       ctx.store.setFeaturePhase(feature.id, "arquitetura");
       ctx.store.addEvent("prototype", `Protótipo escolhido: ${feature.key}`, `Alternativa ${prototype.chosenVariant}`);
       broadcastLive(["kanban", "features", "prototype"]);
-      return json({ feature: ctx.store.getFeature(feature.id), prototype }, 200, headers);
+      return json({ feature: ctx.store.getFeature(feature.id), prototype, publishNote }, 200, headers);
     }
 
     const featurePrototypeContentMatch = pathname.match(/^\/api\/feature-prototypes\/(\d+)\/content$/);
@@ -3547,6 +3605,13 @@ export function startServer(baseConfig: AppConfig): {
   const attachments = new AttachmentService(store, config);
   const prototypes = new PrototypeService(store, config.dataDir);
   const featurePrototypes = new FeaturePrototypeService(store, config.dataDir);
+  const githubPrototypes = new GitHubPrototypePublisher(() => {
+    const current = settings.apply();
+    return {
+      token: current.scm.github.token,
+      apiUrl: current.scm.github.apiUrl || "https://api.github.com",
+    };
+  });
   const workspaces = new WorkspaceService(store, config);
   const laya = new LayaService(config);
   const openhands = new OpenHandsService(config);
@@ -3599,6 +3664,7 @@ export function startServer(baseConfig: AppConfig): {
     attachments,
     prototypes,
     featurePrototypes,
+    githubPrototypes,
     workspaces,
     laya,
     openhands,

@@ -458,6 +458,7 @@ permitido; pular etapas para frente é recusado. A mudança de fase só vale par
 feature ativa.
 
 
-5.12 A fundação do protótipo da feature está implementada: um único HTML com
-abas A, B e C, seletor de cenário, seletor de persona e escolha registrada. A
-publicação em PR e a remoção das alternativas rejeitadas ainda serão ligadas.
+5.12 O protótipo da feature é um único HTML com abas A, B e C, seletor de cenário,
+seletor de persona e escolha registrada. O HTML é publicado em PR draft; após a
+escolha, as alternativas rejeitadas são removidas, o PR é atualizado e marcado
+como pronto.

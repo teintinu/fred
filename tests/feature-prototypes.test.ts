@@ -65,4 +65,11 @@ describe("protótipo da feature", () => {
     expect(chosen?.chosenVariant).toBe("B");
     expect(service.choose(featureId, "D")).toBeNull();
   });
+
+  test("HTML aprovado remove as alternativas rejeitadas", () => {
+    const approved = service.approvedHtml(featureId);
+    expect(approved?.html).toContain('data-tab="B"');
+    expect(approved?.html).not.toContain('data-tab="A"');
+    expect(approved?.html).not.toContain('data-tab="C"');
+  });
 });
