@@ -249,6 +249,14 @@ describe("servidor HTTP", () => {
       body: JSON.stringify({ phase: "inventada" }),
     });
     expect(invalid.status).toBe(400);
+
+    const skip = await fetch(`${base}/api/features/${draft.id}/phase`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ phase: "deploy" }),
+    });
+    expect(skip.status).toBe(409);
+    expect(((await skip.json()) as { code: string }).code).toBe("INVALID_TRANSITION");
   });
 
   test("planejamento cria issue no GitHub e aprova a execução ao fechar", async () => {

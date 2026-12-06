@@ -77,6 +77,9 @@ k) planningIssueNumber e planningIssueUrl: issue de planejamento no GitHub.
 l) milestoneNumber: milestone criada na aprovação do planejamento.
 m) createdAt e updatedAt: instantes de criação e da última mudança.
 
+3.1.1 A fase avança uma etapa por vez. Retornar para uma fase anterior é
+permitido; pular para frente é recusado.
+
 3.2 Task.
 
 a) id: inteiro estável.

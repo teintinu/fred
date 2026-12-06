@@ -451,3 +451,8 @@ producao sao pedidos manuais; homologacao e manual e gera pendencia.
 9.10 A fundação do ciclo de vida está implementada: a feature nasce draft, recebe
 identificação F-NNN na aprovação e avança por brainstorm, prototipação,
 arquitetura, planejamento, implementação, deploy e concluída.
+
+
+9.11 A fase da feature avança uma etapa por vez. Retornar a uma fase anterior é
+permitido; pular etapas para frente é recusado. A mudança de fase só vale para
+feature ativa.

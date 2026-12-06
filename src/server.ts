@@ -17,6 +17,7 @@ import { AttachmentService } from "./attachments";
 import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
 import type { Feature, FeaturePhase, TaskStatus } from "./store";
+import { canTransitionFeaturePhase, FEATURE_PHASES } from "./feature-lifecycle";
 import {
   artifactCriteria,
   GitHubReview,
@@ -824,7 +825,9 @@ async function testIntegration(
   return { ok: false, detail: "Capacidade desconhecida." };
 }
 
-async function startImplementationFromPlanning(
+const planningStarts = new Set<number>();
+
+async function materializePlanning(
   ctx: AppContext,
   feature: Feature,
   issue: { number: number; url: string },
@@ -914,6 +917,22 @@ async function startImplementationFromPlanning(
     tasks: createdTasks,
     conversations: createdConversations,
   };
+}
+
+async function startImplementationFromPlanning(
+  ctx: AppContext,
+  feature: Feature,
+  issue: { number: number; url: string },
+): Promise<Record<string, unknown>> {
+  if (planningStarts.has(feature.id)) {
+    throw new Error("A aprovação desta feature já está sendo materializada.");
+  }
+  planningStarts.add(feature.id);
+  try {
+    return await materializePlanning(ctx, feature, issue);
+  } finally {
+    planningStarts.delete(feature.id);
+  }
 }
 
 async function syncPlanningApprovals(ctx: AppContext): Promise<void> {
@@ -3169,21 +3188,26 @@ export function createApp(ctx: AppContext) {
       } catch (error) {
         return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
       }
-      const phases: FeaturePhase[] = [
-        "brainstorm",
-        "prototipacao",
-        "arquitetura",
-        "planejamento",
-        "implementacao",
-        "deploy",
-        "concluida",
-      ];
       const phase = typeof body.phase === "string" ? (body.phase as FeaturePhase) : null;
-      if (!phase || !phases.includes(phase)) {
+      if (!phase || !FEATURE_PHASES.includes(phase)) {
         return json({ code: "INVALID_PHASE", error: "Fase inválida." }, 400, headers);
       }
+      const current = ctx.store.getFeature(id);
+      if (!current) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (current.status !== "active") {
+        return json({ code: "FEATURE_DRAFT", error: "A feature ainda está em draft." }, 409, headers);
+      }
+      if (!canTransitionFeaturePhase(current.phase, phase)) {
+        return json(
+          {
+            code: "INVALID_TRANSITION",
+            error: `Não é possível pular de ${current.phase} para ${phase}. Avance uma fase por vez ou retorne.`,
+          },
+          409,
+          headers,
+        );
+      }
       const feature = ctx.store.setFeaturePhase(id, phase);
-      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
       ctx.store.addEvent("kanban", `Fase alterada: ${feature.key}`, `${feature.title} -> ${phase}`);
       broadcastLive(["kanban", "features"]);
       return json({ feature, features: ctx.store.listFeatures() }, 200, headers);

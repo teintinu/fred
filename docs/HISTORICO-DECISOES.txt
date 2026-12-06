@@ -1015,3 +1015,14 @@ feature_plan_tasks.
 66.4 O servidor sincroniza planejamentos na inicializacao e a cada minuto.
 
 66.5 A edicao posterior do corpo da issue nao altera as tarefas guardadas.
+
+
+67. 2026-12-06 05:35, PORTÕES DE FASE
+
+67.1 A fase avança uma etapa por vez.
+
+67.2 Retornar a qualquer fase anterior e permitido.
+
+67.3 Pular etapas para frente e recusado com INVALID_TRANSITION.
+
+67.4 Feature draft nao muda de fase.
