@@ -70,8 +70,9 @@ e) Não é multiusuário nesta versão.
 
 3. REGRAS DE PRODUTO INEGOCIÁVEIS
 
-3.1 O PO decide. Agente implementa, testa e mostra evidência. Merge, promoção de
-versão e deploy em beta/produção são atos do PO.
+3.1 O PO decide a política. O PM pode executar o merge quando a tarefa permite
+pm; o PO executa o merge quando a tarefa exige po. Promoção de versão e deploy
+em beta/produção continuam atos do PO.
 
 3.2 Trabalho em checkpoints curtos e Pull Request em draft.
 
@@ -80,8 +81,9 @@ a) A cada aproximadamente dez minutos de trabalho, o agente faz um checkpoint:
    atualização de um Pull Request em modo draft.
 b) O script de referência é scripts/checkpoint.sh. Ele nunca faz merge, nunca
    marca o PR como pronto e nunca faz deploy.
-c) O PR permanece em draft até o trabalho estar pronto para merge. Quem marca
-   como pronto e faz o merge é o PO.
+c) O PR permanece em draft até o trabalho estar pronto para merge. O PM marca
+   como pronto e executa o merge quando a política permitir; senão, o PO
+   executa.
 d) Comentários de review no PR fazem parte da conversa. Se o PR for de
    brainstorm, responda no próprio PR; se for de código, responda e aplique a
    correção na mesma branch.

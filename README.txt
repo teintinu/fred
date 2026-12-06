@@ -247,7 +247,10 @@ consolidação, planejamento, tarefas e releases.
 2.62 Checkbox marcado permite merge automático pelo PM; desmarcado exige merge
 do PO. A política global pode ser sobrescrita por .fred/config.yaml.
 
-2.63 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.63 Tarefa de alto risco sem motivo bloqueia o planejamento; o PR mostra a
+política e a origem do merge.
+
+2.64 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa

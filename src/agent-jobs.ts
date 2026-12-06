@@ -203,6 +203,8 @@ async function createPullRequest(input: {
   token: string;
   apiUrl: string;
   result: string;
+  mergePolicy: string;
+  mergeSource: string;
 }): Promise<{ url: string; note: string }> {
   const remote = runGit(input.rootPath, ["remote", "get-url", "origin"]);
   if (!remote.ok) return { url: "", note: "Repositório remoto não encontrado." };
@@ -254,6 +256,10 @@ async function createPullRequest(input: {
     `Entregável: ${input.deliverable || "resultado da tarefa"}.`,
     "Trabalho executado em worktree isolado. Este PR não foi aprovado nem mergeado pelo agente.",
     "A aprovação é do PO ou do fluxo de review do Fred.",
+    "",
+    `## Política de merge
+Executor: ${input.mergePolicy === "pm" ? "PM automático" : "PO manual"}.
+Origem: ${input.mergeSource}.`,
     "",
     "## Como testar localmente",
     input.result.trim()
@@ -455,6 +461,8 @@ export class AgentJobRunner {
               token: github.token,
               apiUrl: github.apiUrl || "https://api.github.com",
               result: finalResult,
+              mergePolicy: current.taskId ? (this.store.getTask(current.taskId)?.mergePolicy ?? "po") : "po",
+              mergeSource: current.taskId ? (this.store.getTask(current.taskId)?.mergeSource ?? "default") : "default",
             });
             if (opened.url) {
               prUrl = opened.url;

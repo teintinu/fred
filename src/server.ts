@@ -3457,6 +3457,13 @@ export function createApp(ctx: AppContext) {
           headers,
         );
       }
+      if (tasks.some((task) => task.mergePolicy === "po" && !task.mergeReason)) {
+        return json(
+          { code: "HIGH_RISK_REASON_REQUIRED", error: "Tarefa de merge manual precisa de motivo de alto risco." },
+          400,
+          headers,
+        );
+      }
       try {
         const issue = await ctx.githubIssues.createIssue(workspace.rootUrl, {
           title: `[${feature.key}] Planejamento: ${feature.title}`,

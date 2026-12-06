@@ -1245,3 +1245,12 @@ agente; conflito ou falha gera pendencia.
 
 86.7 A protecao de branch nao exige mais aprovacao; exige checks e conversas
 resolvidas.
+
+
+87. 2026-12-06 16:20, ALTO RISCO E POLITICA NO PR
+
+87.1 Tarefa de merge manual sem motivo de alto risco recusa o planejamento.
+
+87.2 O PR mostra o executor e a origem da politica de merge.
+
+87.3 O PM so executa merge com checks verdes; falha ou conflito gera pendencia.

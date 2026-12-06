@@ -46,7 +46,8 @@ b) [ ] exige que o PO execute o merge manualmente;
 c) ausente usa a configuração efetiva.
 
 4.6 Tarefas de alto risco ficam em seção separada, desmarcadas e com motivo
-obrigatório. O PO pode marcar antes de fechar a issue.
+obrigatório; sem motivo, o planejamento é recusado. O PO pode marcar antes de
+fechar a issue.
 
 4.7 A política é congelada no fechamento da issue. Edições posteriores são
 ignoradas.
