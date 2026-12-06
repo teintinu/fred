@@ -136,7 +136,7 @@ async function processQueue(deps: V2Deps): Promise<void> {
   const workspace = deps.workspace();
   const llm = deps.llm();
   if (!workspace || !llm) return;
-  const max = Math.max(1, Math.min(deps.parallelism(), 8));
+  const max = Math.max(1, deps.parallelism());
   const all = deps.store.listWorkItems(workspace.id);
   const done = new Set(all.filter((item) => item.status === "done").map((item) => item.id));
   const running = all.filter((item) => item.status === "running").length;
