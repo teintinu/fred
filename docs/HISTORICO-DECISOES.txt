@@ -1104,3 +1104,16 @@ arquitetura.
 muda a fase para arquitetura.
 
 74.4 O endpoint de sincronizacao manual exige escolha e merge.
+
+
+75. 2026-12-06 09:40, PARTES DA ARQUITETURA
+
+75.1 Problema, solucao e infraestrutura sao documentos separados em PR.
+
+75.2 A ordem e obrigatoria: problema, depois solucao, depois infraestrutura.
+
+75.3 Cada parte tem PR e status; o merge aprova a parte.
+
+75.4 O planejamento exige as tres partes aprovadas.
+
+75.5 A consolidacao da feature e do workspace ainda sera implementada.

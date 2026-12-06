@@ -18,7 +18,7 @@ import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml
 import { FeaturePrototypeService } from "./feature-prototypes";
 import { GitHubPrototypePublisher, slugify } from "./github-prototype";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
-import type { Feature, FeaturePhase, TaskStatus } from "./store";
+import type { ArchitecturePartKind, Feature, FeaturePhase, TaskStatus } from "./store";
 import { canTransitionFeaturePhase, FEATURE_PHASES } from "./feature-lifecycle";
 import {
   artifactCriteria,
@@ -829,6 +829,18 @@ async function testIntegration(
   return { ok: false, detail: "Capacidade desconhecida." };
 }
 
+const ARCHITECTURE_KINDS: ArchitecturePartKind[] = ["problem", "solution", "infrastructure"];
+const ARCHITECTURE_LABELS: Record<ArchitecturePartKind, string> = {
+  problem: "Problema",
+  solution: "Solução",
+  infrastructure: "Infraestrutura",
+};
+
+function architectureApproved(store: { listFeatureArchitectureParts: (id: number) => Array<{ kind: ArchitecturePartKind; status: string }> }, featureId: number): boolean {
+  const parts = new Map(store.listFeatureArchitectureParts(featureId).map((part) => [part.kind, part.status]));
+  return ARCHITECTURE_KINDS.every((kind) => parts.get(kind) === "approved");
+}
+
 const specActivations = new Set<number>();
 
 async function activateFeatureFromSpec(ctx: AppContext, feature: Feature): Promise<Feature> {
@@ -862,6 +874,39 @@ async function syncMergedSpecPRs(ctx: AppContext): Promise<void> {
       await activateFeatureFromSpec(ctx, feature);
     } catch {
       // PR aberto, credencial ausente ou falha transitória
+    }
+  }
+}
+
+const architectureSyncing = new Set<number>();
+
+async function syncArchitectureParts(ctx: AppContext): Promise<void> {
+  const features = ctx.store.listFeatures().filter((feature) => feature.phase === "arquitetura");
+  for (const feature of features) {
+    if (architectureSyncing.has(feature.id)) continue;
+    const parts = ctx.store
+      .listFeatureArchitectureParts(feature.id)
+      .filter((part) => part.status === "in_review" && part.prUrl);
+    if (parts.length === 0) continue;
+    architectureSyncing.add(feature.id);
+    try {
+      for (const part of parts) {
+        try {
+          const pr = await ctx.githubPulls.pullRequest(part.prUrl);
+          if (!pr.merged) continue;
+          ctx.store.approveFeatureArchitecturePart(part.id);
+          ctx.store.addEvent(
+            "arquitetura",
+            `Parte aprovada: ${feature.key}`,
+            `${ARCHITECTURE_LABELS[part.kind]} · ${pr.url}`,
+          );
+        } catch {
+          // falha transitória; tenta na próxima sincronização
+        }
+      }
+      broadcastLive(["kanban", "features", "architecture"]);
+    } finally {
+      architectureSyncing.delete(feature.id);
     }
   }
 }
@@ -3176,6 +3221,13 @@ export function createApp(ctx: AppContext) {
           headers,
         );
       }
+      if (!architectureApproved(ctx.store, feature.id)) {
+        return json(
+          { code: "ARCHITECTURE_PENDING", error: "Problema, solução e infraestrutura precisam estar aprovados e mergeados." },
+          409,
+          headers,
+        );
+      }
       const workspace = ctx.workspaces.active();
       if (!workspace) return json({ code: "NO_WORKSPACE", error: "Nenhum workspace ativo." }, 409, headers);
       if (!ctx.githubIssues) return json({ code: "NO_GITHUB", error: "Integração GitHub Issues indisponível." }, 409, headers);
@@ -3341,10 +3393,102 @@ export function createApp(ctx: AppContext) {
           headers,
         );
       }
+      if (phase === "planejamento" && !architectureApproved(ctx.store, current.id)) {
+        return json(
+          { code: "ARCHITECTURE_PENDING", error: "As três partes da arquitetura precisam estar aprovadas." },
+          409,
+          headers,
+        );
+      }
       const feature = ctx.store.setFeaturePhase(id, phase);
       ctx.store.addEvent("kanban", `Fase alterada: ${feature.key}`, `${feature.title} -> ${phase}`);
       broadcastLive(["kanban", "features"]);
       return json({ feature, features: ctx.store.listFeatures() }, 200, headers);
+    }
+
+    const architecturePartMatch = pathname.match(/^\/api\/features\/(\d+)\/architecture\/(problem|solution|infrastructure)$/);
+    if (architecturePartMatch && method === "POST") {
+      const feature = ctx.store.getFeature(Number.parseInt(architecturePartMatch[1]!, 10));
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (feature.status !== "active") return json({ code: "FEATURE_DRAFT", error: "A feature ainda está em draft." }, 409, headers);
+      if (feature.phase !== "arquitetura") {
+        return json({ code: "WRONG_PHASE", error: "A feature precisa estar na arquitetura." }, 409, headers);
+      }
+      const kind = architecturePartMatch[2] as ArchitecturePartKind;
+      const current = ctx.store.getFeatureArchitecturePart(feature.id, kind);
+      if (current?.status === "approved") {
+        return json({ code: "ALREADY_APPROVED", error: "Esta parte já foi aprovada e mergeada." }, 409, headers);
+      }
+      if (kind === "solution" && ctx.store.getFeatureArchitecturePart(feature.id, "problem")?.status !== "approved") {
+        return json({ code: "ORDER", error: "A parte do problema precisa ser aprovada antes da solução." }, 409, headers);
+      }
+      if (kind === "infrastructure" && ctx.store.getFeatureArchitecturePart(feature.id, "solution")?.status !== "approved") {
+        return json({ code: "ORDER", error: "A parte da solução precisa ser aprovada antes da infraestrutura." }, 409, headers);
+      }
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const content = typeof body.content === "string" ? body.content.trim() : "";
+      if (!content) return json({ code: "INVALID_CONTENT", error: "Informe o conteúdo da arquitetura." }, 400, headers);
+      if (content.length > 80_000) return json({ code: "CONTENT_TOO_LARGE", error: "Conteúdo acima de 80 mil caracteres." }, 400, headers);
+      const part = ctx.store.upsertFeatureArchitecturePart({ featureId: feature.id, kind, content });
+      const folder = `${feature.key || `F-${String(feature.id).padStart(3, "0")}`}-${slugify(feature.title)}`;
+      const path = `docs/features/${folder}/architecture/${kind}.txt`;
+      const branch = `architecture/${folder}-${kind}`;
+      if (!ctx.githubPrototypes) {
+        return json({ code: "NO_GITHUB", error: "Publicação GitHub indisponível." }, 409, headers);
+      }
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Nenhum workspace ativo." }, 409, headers);
+      try {
+        const published = await ctx.githubPrototypes.publish({
+          rootUrl: workspace.rootUrl,
+          path,
+          branch,
+          html: content,
+          title: `[${feature.key}] Arquitetura: ${ARCHITECTURE_LABELS[kind]}`,
+          body: [
+            `Arquitetura da feature ${feature.key} · ${feature.title}.`,
+            `Parte: ${ARCHITECTURE_LABELS[kind]}.`,
+            "PR de documento, sem código de produção. A aprovação é do PO na conversa ou no GitHub.",
+          ].join("\n\n"),
+          draft: false,
+        });
+        const updated = ctx.store.setFeatureArchitecturePr(part.id, {
+          prUrl: published.prUrl,
+          prBranch: published.branch,
+          path,
+          status: "in_review",
+        });
+        ctx.store.addEvent("arquitetura", `Arquitetura enviada: ${feature.key}`, `${ARCHITECTURE_LABELS[kind]} · ${published.prUrl}`);
+        broadcastLive(["kanban", "features", "architecture"]);
+        return json({ feature, part: updated }, 201, headers);
+      } catch (error) {
+        return json({ code: "ARCHITECTURE_PUBLISH_FAILED", error: (error as Error).message, part }, 502, headers);
+      }
+    }
+
+    const architectureSyncMatch = pathname.match(/^\/api\/features\/(\d+)\/architecture\/sync$/);
+    if (architectureSyncMatch && method === "POST") {
+      const feature = ctx.store.getFeature(Number.parseInt(architectureSyncMatch[1]!, 10));
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      const parts = ctx.store.listFeatureArchitectureParts(feature.id).filter((part) => part.prUrl && part.status === "in_review");
+      const approved: string[] = [];
+      for (const part of parts) {
+        try {
+          const pr = await ctx.githubPulls.pullRequest(part.prUrl);
+          if (pr.merged) {
+            ctx.store.approveFeatureArchitecturePart(part.id);
+            approved.push(part.kind);
+          }
+        } catch {
+          // falha transitória; tenta na próxima sincronização
+        }
+      }
+      return json({ feature: ctx.store.getFeature(feature.id), parts: ctx.store.listFeatureArchitectureParts(feature.id), approved }, 200, headers);
     }
 
     const featurePrototypeMatch = pathname.match(/^\/api\/features\/(\d+)\/prototype$/);
@@ -3733,12 +3877,14 @@ export function startServer(baseConfig: AppConfig): {
     void syncPlanningApprovals(ctx);
     void syncMergedSpecPRs(ctx);
     void syncPrototypeMerges(ctx);
+    void syncArchitectureParts(ctx);
   }, 60_000);
   (planningTimer as { unref?: () => void }).unref?.();
   setTimeout(() => {
     void syncPlanningApprovals(ctx);
     void syncMergedSpecPRs(ctx);
     void syncPrototypeMerges(ctx);
+    void syncArchitectureParts(ctx);
   }, 2_000);
   const handler = createApp(ctx);
 

@@ -44,6 +44,21 @@ export interface Feature {
   updatedAt: string;
 }
 
+export type ArchitecturePartKind = "problem" | "solution" | "infrastructure";
+
+export interface FeatureArchitecturePart {
+  id: number;
+  featureId: number;
+  kind: ArchitecturePartKind;
+  content: string;
+  status: "draft" | "in_review" | "approved";
+  prUrl: string;
+  prBranch: string;
+  path: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface FeaturePrototypeRecord {
   id: number;
   featureId: number;
@@ -314,6 +329,19 @@ export class Store {
         created_at TEXT NOT NULL,
         PRIMARY KEY (conversation_id, feature_id)
       );
+      CREATE TABLE IF NOT EXISTS feature_architecture_parts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        feature_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        content TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'draft',
+        pr_url TEXT NOT NULL DEFAULT '',
+        pr_branch TEXT NOT NULL DEFAULT '',
+        path TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(feature_id, kind)
+      );
       CREATE TABLE IF NOT EXISTS feature_prototypes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         feature_id INTEGER NOT NULL,
@@ -517,6 +545,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS idx_tasks_feature ON tasks(feature_id);
       CREATE INDEX IF NOT EXISTS idx_plan_tasks_feature ON feature_plan_tasks(feature_id);
       CREATE INDEX IF NOT EXISTS idx_feature_prototypes_feature ON feature_prototypes(feature_id);
+      CREATE INDEX IF NOT EXISTS idx_feature_architecture_feature ON feature_architecture_parts(feature_id);
     `);
     const taskColumns = this.db
       .query<{ name: string }, []>("PRAGMA table_info(tasks)")
@@ -720,6 +749,75 @@ export class Store {
       .query("UPDATE features SET phase = ?, updated_at = ? WHERE id = ?")
       .run(phase, new Date().toISOString(), id);
     return this.getFeature(id);
+  }
+
+  upsertFeatureArchitecturePart(input: {
+    featureId: number;
+    kind: ArchitecturePartKind;
+    content: string;
+  }): FeatureArchitecturePart {
+    const now = new Date().toISOString();
+    this.db
+      .query(
+        `INSERT INTO feature_architecture_parts (feature_id, kind, content, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(feature_id, kind) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at`,
+      )
+      .run(input.featureId, input.kind, input.content, now, now);
+    return this.getFeatureArchitecturePart(input.featureId, input.kind)!;
+  }
+
+  getFeatureArchitecturePart(featureId: number, kind: ArchitecturePartKind): FeatureArchitecturePart | null {
+    return (
+      this.db
+        .query<FeatureArchitecturePart, [number, string]>(
+          `SELECT id, feature_id AS featureId, kind, content, status, pr_url AS prUrl,
+                  pr_branch AS prBranch, path, created_at AS createdAt, updated_at AS updatedAt
+           FROM feature_architecture_parts WHERE feature_id = ? AND kind = ?`,
+        )
+        .get(featureId, kind) ?? null
+    );
+  }
+
+  listFeatureArchitectureParts(featureId: number): FeatureArchitecturePart[] {
+    return this.db
+      .query<FeatureArchitecturePart, [number]>(
+        `SELECT id, feature_id AS featureId, kind, content, status, pr_url AS prUrl,
+                pr_branch AS prBranch, path, created_at AS createdAt, updated_at AS updatedAt
+         FROM feature_architecture_parts WHERE feature_id = ? ORDER BY id ASC`,
+      )
+      .all(featureId);
+  }
+
+  setFeatureArchitecturePr(
+    id: number,
+    input: { prUrl: string; prBranch: string; path: string; status: "in_review" | "draft" },
+  ): FeatureArchitecturePart | null {
+    this.db
+      .query(
+        "UPDATE feature_architecture_parts SET pr_url = ?, pr_branch = ?, path = ?, status = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(input.prUrl, input.prBranch, input.path, input.status, new Date().toISOString(), id);
+    return this.getFeatureArchitecturePartById(id);
+  }
+
+  approveFeatureArchitecturePart(id: number): FeatureArchitecturePart | null {
+    this.db
+      .query("UPDATE feature_architecture_parts SET status = 'approved', updated_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), id);
+    return this.getFeatureArchitecturePartById(id);
+  }
+
+  getFeatureArchitecturePartById(id: number): FeatureArchitecturePart | null {
+    return (
+      this.db
+        .query<FeatureArchitecturePart, [number]>(
+          `SELECT id, feature_id AS featureId, kind, content, status, pr_url AS prUrl,
+                  pr_branch AS prBranch, path, created_at AS createdAt, updated_at AS updatedAt
+           FROM feature_architecture_parts WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
   }
 
   addFeaturePrototype(input: {

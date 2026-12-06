@@ -211,7 +211,11 @@ alternativa escolhida e marcado como pronto após a escolha.
 2.50 A arquitetura da feature só começa depois do merge do PR do protótipo; a
 escolha marca o PR como pronto.
 
-2.51 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.51 A arquitetura publica problema, solução e infraestrutura em PRs separados,
+na ordem, e exige merge das três antes do planejamento. A consolidação ainda
+será ligada.
+
+2.52 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa

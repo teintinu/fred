@@ -14,6 +14,7 @@ import { WorkspaceService } from "../src/workspaces";
 import { LayaService } from "../src/laya";
 import { OpenHandsService } from "../src/openhands";
 import type { GitHubIssues } from "../src/github-issues";
+import type { GitHubPrototypePublisher } from "../src/github-prototype";
 
 let dir = "";
 let store: Store;
@@ -82,6 +83,16 @@ beforeAll(async () => {
         updatedAt: "2026-12-06T00:00:00Z",
       }),
     } as GitHubIssues,
+    githubPrototypes: {
+      publish: async (_input: unknown) => ({
+        prUrl: "https://github.com/teintinu/fred/pull/90",
+        branch: "architecture/test",
+        path: "docs/features/F-000/architecture/problem.txt",
+        note: "",
+      }),
+      updateFile: async () => undefined,
+      markReady: async () => undefined,
+    } as unknown as GitHubPrototypePublisher,
     throttle: new LoginThrottle(),
   });
   server = Bun.serve({
@@ -259,6 +270,68 @@ describe("servidor HTTP", () => {
     expect(((await skip.json()) as { code: string }).code).toBe("INVALID_TRANSITION");
   });
 
+  test("arquitetura exige ordem problema, solução e infraestrutura", async () => {
+    const created = await fetch(`${base}/api/features`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ title: "Feature com arquitetura" }),
+    });
+    const draft = ((await created.json()) as { feature: { id: number } }).feature;
+    await fetch(`${base}/api/features/${draft.id}/approve`, { method: "POST", headers: { cookie } });
+    await fetch(`${base}/api/features/${draft.id}/phase`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ phase: "arquitetura" }),
+    });
+    let workspaceId = 0;
+    if (!store.activeWorkspace()) {
+      const workspace = store.addWorkspace({
+        name: "Workspace arquitetura",
+        rootUrl: "https://github.com/teintinu/fred.git",
+        branch: "main",
+        path: join(dir, "workspace-architecture"),
+        status: "ready",
+      });
+      workspaceId = workspace.id;
+      store.setActiveWorkspace(workspace.id);
+    }
+
+    const solutionBefore = await fetch(`${base}/api/features/${draft.id}/architecture/solution`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ content: "Solução" }),
+    });
+    expect(solutionBefore.status).toBe(409);
+
+    const problem = await fetch(`${base}/api/features/${draft.id}/architecture/problem`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ content: "Problema aprovado" }),
+    });
+    expect(problem.status).toBe(201);
+    const problemPart = ((await problem.json()) as { part: { id: number; status: string } }).part;
+    expect(problemPart.status).toBe("in_review");
+    store.approveFeatureArchitecturePart(problemPart.id);
+
+    const solution = await fetch(`${base}/api/features/${draft.id}/architecture/solution`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ content: "Solução aprovada" }),
+    });
+    expect(solution.status).toBe(201);
+    store.approveFeatureArchitecturePart(((await solution.json()) as { part: { id: number } }).part.id);
+
+    const planning = await fetch(`${base}/api/features/${draft.id}/planning-issue`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ plan: "Plano", tasks: [{ title: "Tarefa", acceptance: "Aceite" }] }),
+    });
+    expect(planning.status).toBe(409);
+    expect(((await planning.json()) as { code: string }).code).toBe("ARCHITECTURE_PENDING");
+
+    if (workspaceId) store.deleteWorkspace(workspaceId);
+  });
+
   test("planejamento cria issue no GitHub e aprova a execução ao fechar", async () => {
     const created = await fetch(`${base}/api/features`, {
       method: "POST",
@@ -273,6 +346,15 @@ describe("servidor HTTP", () => {
       body: JSON.stringify({ phase: "arquitetura" }),
     });
     let planningWorkspaceId = 0;
+    for (const kind of ["problem", "solution", "infrastructure"] as const) {
+      const part = store.upsertFeatureArchitecturePart({
+        featureId: draft.id,
+        kind,
+        content: `Arquitetura de ${kind}.`,
+      });
+      store.approveFeatureArchitecturePart(part.id);
+    }
+
     if (!store.activeWorkspace()) {
       const workspace = store.addWorkspace({
         name: "Workspace GitHub",

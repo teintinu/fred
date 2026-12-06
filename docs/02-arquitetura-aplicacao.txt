@@ -346,6 +346,7 @@ do OpenHands configurado.
 | generated_prototypes | Protótipos gerados e caminho do HTML       |
 | feature_plan_tasks | Tarefas estruturadas do planejamento        |
 | feature_prototypes | Protótipo único com abas e escolha         |
+| feature_architecture_parts | Problema, solução e infraestrutura   |
 | conversation_features | Features originadas por uma conversa     |
 | workspaces   | Raiz Git, branch, clone, status e ativo           |
 | workspace_repos | Submódulos de cada workspace                   |
@@ -425,6 +426,8 @@ estado vazio; nenhum número é inventado.
 | /api/features/:id/prototype  | POST   | Criar protótipo com abas      |
 | /api/features/:id/prototype/choice | POST | Escolher alternativa     |
 | /api/features/:id/prototype/sync   | POST | Liberar após merge       |
+| /api/features/:id/architecture/:kind | POST | Publicar parte da arquitetura |
+| /api/features/:id/architecture/sync | POST | Aprovar partes mergeadas |
 | /api/feature-prototypes/:id/content | GET | Servir HTML em sandbox   |
 | /api/features/:id/phase      | POST   | Avançar ou corrigir a fase    |
 | /api/features/:id/planning-issue | POST | Criar issue de planejamento |
