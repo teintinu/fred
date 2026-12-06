@@ -74,7 +74,10 @@ proprio bloco prototype.
 5.3 Se nao existirem, o Fred cria os esqueletos e comeca as perguntas.
 
 5.4 A primeira fatia entrega shell, artefatos, editor somente leitura, threads,
-work items, renderizadores e criacao dos documentos iniciais.
+work items, propostas de edicao, renderizadores e criacao dos documentos
+iniciais.
+
+5.5 A raiz entrega o v2. O shell antigo fica em /legacy durante a transicao.
 
 6. FASES
 

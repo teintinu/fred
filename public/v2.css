@@ -123,3 +123,6 @@ button { cursor: pointer; }
 .v2-doc-list { display: flex; flex-direction: column; gap: 8px; align-items: center; margin-top: 18px; }
 .v2-doc-list .v2-chip { width: min(420px, 100%); text-align: left; }
 .v2-empty input { display: block; width: min(460px, 100%); margin: 8px auto; background: #06090c; border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 9px; }
+.v2-proposal { margin: 10px 0; padding: 9px; border: 1px solid rgba(124,247,160,.22); border-radius: 8px; background: rgba(124,247,160,.035); }
+.v2-proposal pre { margin: 4px 0 8px; padding: 6px; background: #06090c; border: 1px solid var(--line); border-radius: 5px; font-size: 9.5px; white-space: pre-wrap; max-height: 90px; overflow: auto; }
+.v2-proposal .v2-kicker { font-size: 8px; margin-top: 5px; }

@@ -127,6 +127,20 @@ function artifactName(id) {
 }
 
 function renderThread(thread) {
+  const proposals = (thread.proposals ?? [])
+    .filter((proposal) => proposal.status === "open")
+    .map(
+      (proposal) => `<div class="v2-proposal">
+        <div class="v2-thread-meta"><span>proposta de edição</span><span>#${proposal.id}</span></div>
+        <p class="v2-kicker">remover</p><pre>${escapeHtml(proposal.before || "(documento inteiro)")}</pre>
+        <p class="v2-kicker">aplicar</p><pre>${escapeHtml(proposal.after)}</pre>
+        <div class="v2-thread-actions">
+          <button class="v2-link" type="button" data-approve-proposal="${proposal.id}">Aprovar</button>
+          <button class="v2-link v2-danger" type="button" data-reject-proposal="${proposal.id}">Rejeitar</button>
+        </div>
+      </div>`,
+    )
+    .join("");
   const messages = (thread.messages ?? [])
     .map((message) => `<div class="v2-msg ${message.author}"><span class="v2-msg-author">${message.author === "po" ? "PO" : "PM"}</span>${escapeHtml(message.body)}</div>`)
     .join("");
@@ -135,6 +149,7 @@ function renderThread(thread) {
       <div class="v2-thread-meta"><span>${escapeHtml(thread.status)}</span><span>#${thread.id}</span></div>
       ${thread.quote ? `<blockquote>${escapeHtml(thread.quote)}</blockquote>` : ""}
       ${messages || '<p class="v2-loading">Aguardando o PM...</p>'}
+      ${proposals}
       <textarea data-reply="${thread.id}" rows="2" placeholder="Responder..."></textarea>
       <div class="v2-thread-actions">
         <button class="v2-link" type="button" data-send-reply="${thread.id}">Responder</button>
@@ -170,6 +185,12 @@ function renderSidebar() {
   });
   $$("[data-resolve]").forEach((button) => {
     button.addEventListener("click", () => void resolveThread(Number(button.getAttribute("data-resolve"))));
+  });
+  $$("[data-approve-proposal]").forEach((button) => {
+    button.addEventListener("click", () => void approveProposal(Number(button.getAttribute("data-approve-proposal"))));
+  });
+  $$("[data-reject-proposal]").forEach((button) => {
+    button.addEventListener("click", () => void rejectProposal(Number(button.getAttribute("data-reject-proposal"))));
   });
 }
 
@@ -239,6 +260,28 @@ async function sendReply(threadId) {
     textarea.value = "";
     await loadArtifact();
     await loadBootstrap();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function approveProposal(proposalId) {
+  try {
+    await api(`/api/v2/proposals/${proposalId}/approve`, { method: "POST" });
+    await loadArtifact();
+    await loadBootstrap();
+    toast("Alteração aplicada.");
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function rejectProposal(proposalId) {
+  try {
+    await api(`/api/v2/proposals/${proposalId}/reject`, { method: "POST" });
+    await loadArtifact();
+    await loadBootstrap();
+    toast("Proposta rejeitada e thread excluída.");
   } catch (error) {
     toast(error.message);
   }

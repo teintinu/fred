@@ -95,6 +95,7 @@ function threadView(store: V2Store, thread: ReturnType<V2Store["getThread"]>) {
     ...thread,
     messages: store.listMessages(thread.id),
     attachments: store.listAttachments(thread.id),
+    proposals: store.listProposals(thread.id),
   };
 }
 
@@ -130,27 +131,70 @@ async function processQueue(deps: V2Deps): Promise<void> {
         const response = await llm.complete({
           system: [
             "Você é o PM do Fred em uma revisão de documento.",
-            "Responda em português do Brasil, sem Markdown complexo e sem inventar decisões.",
+            "Responda em português do Brasil e sem inventar decisões.",
             "Leia o documento, o trecho selecionado, a conversa e os anexos.",
             "Responda ao PO com o que entendeu, o que propõe e o que precisa de decisão.",
-            "Não edite o documento diretamente; proponha mudanças.",
-            "Se a conversa estiver concluída, diga o que deve ser consolidado.",
+            "Não edite o documento diretamente; proponha uma substituição quando houver mudança.",
+            'Responda somente JSON: {"reply":"mensagem ao PO","proposal":{"before":"trecho exato do documento","after":"novo trecho"}|null}.',
+            "Use proposal somente quando a conversa pedir uma alteração concreta. O before precisa existir no documento.",
           ].join("\n"),
           messages: [{ role: "user", content: context.slice(0, 48_000) }],
         });
         if (thread) {
-          const body = response.trim() || "Li o comentário. O que você quer consolidar neste trecho?";
+          let reply = response.trim();
+          let proposal: { before: string; after: string } | null = null;
+          try {
+            const start = reply.indexOf("{");
+            const end = reply.lastIndexOf("}");
+            if (start >= 0 && end > start) {
+              const parsed = JSON.parse(reply.slice(start, end + 1)) as {
+                reply?: unknown;
+                proposal?: { before?: unknown; after?: unknown } | null;
+              };
+              if (typeof parsed.reply === "string" && parsed.reply.trim()) reply = parsed.reply.trim();
+              if (
+                parsed.proposal &&
+                typeof parsed.proposal.before === "string" &&
+                typeof parsed.proposal.after === "string" &&
+                parsed.proposal.after.trim()
+              ) {
+                proposal = { before: parsed.proposal.before, after: parsed.proposal.after };
+              }
+            }
+          } catch {
+            // mantém a resposta textual
+          }
+          const body = reply || "Li o comentário. O que você quer consolidar neste trecho?";
           deps.store.addMessage(thread.id, "pm", body);
-          deps.store.updateThreadStatus(thread.id, "waiting_po");
-          deps.store.createWorkItem({
-            workspaceId: workspace.id,
-            artifactId: item.artifactId,
-            threadId: thread.id,
-            kind: "review",
-            title: `Responder revisão: ${artifact?.title ?? "documento"}`,
-            assigned: "po",
-            priority: item.priority,
-          });
+          if (proposal && artifact) {
+            deps.store.createProposal({
+              threadId: thread.id,
+              artifactId: artifact.id,
+              before: proposal.before,
+              after: proposal.after,
+            });
+            deps.store.updateThreadStatus(thread.id, "waiting_po");
+            deps.store.createWorkItem({
+              workspaceId: workspace.id,
+              artifactId: item.artifactId,
+              threadId: thread.id,
+              kind: "proposal",
+              title: `Aprovar alteração em ${artifact.title}`,
+              assigned: "po",
+              priority: item.priority,
+            });
+          } else {
+            deps.store.updateThreadStatus(thread.id, "waiting_po");
+            deps.store.createWorkItem({
+              workspaceId: workspace.id,
+              artifactId: item.artifactId,
+              threadId: thread.id,
+              kind: "review",
+              title: `Responder revisão: ${artifact?.title ?? "documento"}`,
+              assigned: "po",
+              priority: item.priority,
+            });
+          }
         }
         deps.store.updateWorkItem(item.id, { status: "done" });
         deps.broadcast?.(["v2", "conversations"], { artifactId: item.artifactId });
@@ -294,6 +338,44 @@ export async function handleV2Request(request: Request, deps: V2Deps): Promise<R
     const thread = deps.store.getThread(Number(resolveMatch[1]));
     if (!thread) return json({ code: "NOT_FOUND", error: "Thread não encontrada." }, 404);
     deps.store.deleteThread(thread.id);
+    return json({ removed: true });
+  }
+
+  const proposalApproveMatch = path.match(/^\/api\/v2\/proposals\/(\d+)\/approve$/);
+  if (proposalApproveMatch && method === "POST") {
+    const proposal = deps.store.getProposal(Number(proposalApproveMatch[1]));
+    if (!proposal) return json({ code: "NOT_FOUND", error: "Proposta não encontrada." }, 404);
+    const artifact = deps.store.getArtifact(proposal.artifactId);
+    if (!artifact) return json({ code: "NOT_FOUND", error: "Documento não encontrado." }, 404);
+    const next = proposal.before
+      ? artifact.content.includes(proposal.before)
+        ? artifact.content.replace(proposal.before, proposal.after)
+        : null
+      : proposal.after;
+    if (next === null) {
+      return json({ code: "ANCHOR_LOST", error: "O trecho original não existe mais no documento." }, 409);
+    }
+    deps.store.updateArtifactContent(artifact.id, next);
+    deps.store.updateProposalStatus(proposal.id, "approved");
+    deps.store.addMessage(proposal.threadId, "pm", "Alteração aplicada ao documento.");
+    if (workspace) {
+      for (const item of deps.store.listWorkItems(workspace.id)) {
+        if (item.threadId === proposal.threadId && item.assigned === "po" && item.status === "queued") {
+          deps.store.updateWorkItem(item.id, { status: "done" });
+        }
+      }
+    }
+    deps.broadcast?.(["v2"], { artifactId: artifact.id });
+    return json({ artifact: artifactView(deps.store.getArtifact(artifact.id)!), thread: threadView(deps.store, deps.store.getThread(proposal.threadId)) });
+  }
+
+  const proposalRejectMatch = path.match(/^\/api\/v2\/proposals\/(\d+)\/reject$/);
+  if (proposalRejectMatch && method === "POST") {
+    const proposal = deps.store.getProposal(Number(proposalRejectMatch[1]));
+    if (!proposal) return json({ code: "NOT_FOUND", error: "Proposta não encontrada." }, 404);
+    deps.store.updateProposalStatus(proposal.id, "rejected");
+    deps.store.deleteThread(proposal.threadId);
+    deps.broadcast?.(["v2"], { artifactId: proposal.artifactId });
     return json({ removed: true });
   }
 

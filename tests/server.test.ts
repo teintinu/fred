@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { loadConfig } from "../src/config";
 import { Store } from "../src/store";
 import { createApp } from "../src/server";
+import { V2Store } from "../src/v2/store";
 import { buildCatalog } from "../src/providers/registry";
 import { LoginThrottle } from "../src/auth";
 import { SettingsService } from "../src/settings";
@@ -802,6 +803,36 @@ describe("servidor HTTP", () => {
       headers: { cookie },
     });
     expect(resolve.status).toBe(200);
+  });
+
+  test("proposta v2 aplica o diff aprovado no documento", async () => {
+    if (!cookie) cookie = await login();
+    const v2 = new V2Store(dir);
+    const workspaceId = store.activeWorkspace()?.id ?? 1;
+    const artifact = v2.createArtifact({
+      workspaceId,
+      path: `product/TEST-PROPOSAL-${Date.now()}.md`,
+      title: "Teste de proposta",
+      type: "prd",
+      content: "# Teste\n\n## Problema\n\nTexto antigo.\n",
+    });
+    const thread = v2.createThread({ artifactId: artifact.id, quote: "Texto antigo.", startOffset: 0, endOffset: 13 });
+    const proposal = v2.createProposal({
+      threadId: thread.id,
+      artifactId: artifact.id,
+      before: "Texto antigo.",
+      after: "Texto novo.",
+    });
+    const response = await fetch(`${base}/api/v2/proposals/${proposal.id}/approve`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    const responseBody = await response.json();
+    expect(response.status, JSON.stringify(responseBody)).toBe(200);
+    const payload = responseBody as { artifact: { content: string } };
+    expect(payload.artifact.content).toContain("Texto novo.");
+    expect(payload.artifact.content).not.toContain("Texto antigo.");
+    v2.close();
   });
 
   test("documento de produto pode ser editado e lido", async () => {

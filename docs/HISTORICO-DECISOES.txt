@@ -1398,4 +1398,13 @@ SPEC/PRD.
 
 99.5 Banco v2 vazio e fases antigas ocultas.
 
-99.6 A primeira fatia e entregue em /v2 enquanto a raiz antiga permanece.
+99.6 A raiz passa a entregar o v2; o shell antigo fica em /legacy.
+
+
+100. 2026-12-06 13:10, PROPOSTAS DE EDICAO
+
+100.1 O PM pode responder com uma proposta before/after.
+
+100.2 O PO aprova ou rejeita no documento; aprovar aplica a alteracao.
+
+100.3 Rejeitar exclui a thread e as tarefas locais.

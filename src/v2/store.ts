@@ -48,6 +48,16 @@ export interface V2WorkItem {
   updatedAt: string;
 }
 
+export interface V2Proposal {
+  id: number;
+  threadId: number;
+  artifactId: number;
+  before: string;
+  after: string;
+  status: "open" | "approved" | "rejected";
+  createdAt: string;
+}
+
 export interface V2Attachment {
   id: number;
   threadId: number;
@@ -111,6 +121,16 @@ export class V2Store {
         updated_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_v2_work_items_queue ON v2_work_items(assigned, status, priority);
+      CREATE TABLE IF NOT EXISTS v2_proposals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        thread_id INTEGER NOT NULL,
+        artifact_id INTEGER NOT NULL,
+        before TEXT NOT NULL,
+        after TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_v2_proposals_thread ON v2_proposals(thread_id);
       CREATE TABLE IF NOT EXISTS v2_attachments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         thread_id INTEGER NOT NULL,
@@ -334,7 +354,46 @@ export class V2Store {
       .get(Number(result.lastInsertRowid))!;
   }
 
+  createProposal(input: { threadId: number; artifactId: number; before: string; after: string }): V2Proposal {
+    const result = this.db
+      .query(
+        "INSERT INTO v2_proposals (thread_id, artifact_id, before, after, created_at) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(input.threadId, input.artifactId, input.before, input.after, new Date().toISOString());
+    return this.db
+      .query<V2Proposal, [number]>(
+        `SELECT id, thread_id AS threadId, artifact_id AS artifactId, before, after, status, created_at AS createdAt
+         FROM v2_proposals WHERE id = ?`,
+      )
+      .get(Number(result.lastInsertRowid))!;
+  }
+
+  getProposal(id: number): V2Proposal | null {
+    return (
+      this.db
+        .query<V2Proposal, [number]>(
+          `SELECT id, thread_id AS threadId, artifact_id AS artifactId, before, after, status, created_at AS createdAt
+           FROM v2_proposals WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  listProposals(threadId: number): V2Proposal[] {
+    return this.db
+      .query<V2Proposal, [number]>(
+        `SELECT id, thread_id AS threadId, artifact_id AS artifactId, before, after, status, created_at AS createdAt
+         FROM v2_proposals WHERE thread_id = ? ORDER BY id ASC`,
+      )
+      .all(threadId);
+  }
+
+  updateProposalStatus(id: number, status: V2Proposal["status"]): void {
+    this.db.query("UPDATE v2_proposals SET status = ? WHERE id = ?").run(status, id);
+  }
+
   deleteThread(id: number): void {
+    this.db.query("DELETE FROM v2_proposals WHERE thread_id = ?").run(id);
     this.db.query("DELETE FROM v2_messages WHERE thread_id = ?").run(id);
     this.db.query("DELETE FROM v2_attachments WHERE thread_id = ?").run(id);
     this.db.query("DELETE FROM v2_work_items WHERE thread_id = ?").run(id);

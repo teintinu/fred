@@ -1600,7 +1600,12 @@ export function createApp(ctx: AppContext, v2Store = new V2Store(ctx.config.data
 
     const authenticated = isAuthenticated(request, ctx.config);
 
-    if (pathname === "/v2" || pathname === "/v2.html") {
+    if (
+      pathname === "/" ||
+      pathname === "/index.html" ||
+      pathname === "/v2" ||
+      pathname === "/v2.html"
+    ) {
       if (!authenticated) return Response.redirect(new URL("/login", request.url), 302);
       const page = serveStatic(ctx, "/v2.html");
       const csp = page.headers.get("content-security-policy");
@@ -1649,7 +1654,7 @@ export function createApp(ctx: AppContext, v2Store = new V2Store(ctx.config.data
       return serveStatic(ctx, "/login.html");
     }
 
-    if (pathname === "/" || pathname === "/index.html") {
+    if (pathname === "/legacy" || pathname === "/legacy.html") {
       if (!authenticated) return Response.redirect(new URL("/login", request.url), 302);
       return serveStatic(ctx, "/index.html");
     }
