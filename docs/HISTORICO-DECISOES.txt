@@ -1208,3 +1208,14 @@ consolidation.lock.yaml e docs/architecture/index.html.
 83.3 O merge conclui a tarefa vinculada.
 
 83.4 Quando todas as tarefas terminam, a feature vai para deploy.
+
+
+84. 2026-12-06 14:50, JOBS AUTOMATICOS DO PLANEJAMENTO
+
+84.1 A aprovacao do planejamento inicia jobs das tarefas sem dependencia.
+
+84.2 O limite inicial e quatro jobs paralelos.
+
+84.3 Sem OpenHands, as tarefas ficam aguardando inicio manual.
+
+84.4 O job guarda a tarefa para concluir no merge.

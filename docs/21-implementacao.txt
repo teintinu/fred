@@ -117,3 +117,6 @@ configurado.
 
 10.6 O job guarda a tarefa; o merge conclui a tarefa e, quando todas terminam,
 move a feature para deploy.
+
+10.7 Ao aprovar o planejamento, ate quatro tarefas sem dependencia iniciam jobs
+automaticamente quando OpenHands esta configurado.

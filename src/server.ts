@@ -1025,6 +1025,7 @@ async function materializePlanning(
   const createdIssues: Array<{ taskId: number; number: number; url: string }> = [];
   const createdTasks: Array<{ id: number }> = [];
   const createdConversations: Array<{ id: number }> = [];
+  const autoStart: Array<{ taskId: number; conversationId: number }> = [];
   for (const task of planTasks) {
     if (task.githubIssueNumber > 0) continue;
     const child = await ctx.githubIssues.createIssue(workspace.rootUrl, {
@@ -1077,6 +1078,14 @@ async function materializePlanning(
     createdIssues.push({ taskId: task.id, number: child.number, url: child.url });
     createdTasks.push({ id: localTask.id });
     createdConversations.push({ id: conversation.id });
+    if (!task.dependsOn) autoStart.push({ taskId: localTask.id, conversationId: conversation.id });
+  }
+  let autoStarted = 0;
+  if (ctx.openhands.enabled) {
+    for (const item of autoStart.slice(0, 4)) {
+      const result = await startTaskImplementation(ctx, item.taskId, item.conversationId);
+      if (result.started) autoStarted += 1;
+    }
   }
   const updated = ctx.store.setFeaturePhase(feature.id, "implementacao");
   ctx.store.addEvent(
@@ -1090,10 +1099,56 @@ async function materializePlanning(
     issue,
     milestoneNumber,
     started: true,
+    autoStarted,
     issues: createdIssues,
     tasks: createdTasks,
     conversations: createdConversations,
   };
+}
+
+async function startTaskImplementation(
+  ctx: AppContext,
+  taskId: number,
+  conversationId: number,
+): Promise<{ started: boolean; error: string }> {
+  const task = ctx.store.getTask(taskId);
+  if (!task) return { started: false, error: "Tarefa não encontrada." };
+  const workspace = ctx.workspaces.active();
+  if (!workspace) return { started: false, error: "Nenhum workspace ativo." };
+  if (!ctx.openhands.enabled) return { started: false, error: "OpenHands não está configurado." };
+  ctx.store.updateTaskStatus(task.id, "progress");
+  try {
+    const started = await ctx.agentJobs.start({
+      conversationId,
+      workspaceId: workspace.id,
+      workspacePath: ctx.workspaces.activeRoot(),
+      baseBranch: workspace.branch || "main",
+      workspaceContext: buildWorkspaceContext(ctx.workspaces.activeRoot(), []),
+      pmReply: "Tarefa aprovada no planejamento; execute e devolva o PR com instruções de teste local.",
+      jobs: [
+        {
+          title: task.title,
+          brief: [
+            `Tarefa: ${task.title}`,
+            `Papel: ${task.role}`,
+            `Repositório: ${task.repo || workspace.name}`,
+            "Implemente apenas o escopo da tarefa, rode testes e build, e abra um PR vinculado à issue.",
+          ].join("\n"),
+          role: task.role,
+          deliverable: "PR com código, testes e instruções de teste local",
+          taskId: task.id,
+        },
+      ],
+    });
+    if (started.length === 0) {
+      ctx.store.updateTaskStatus(task.id, "blocked");
+      return { started: false, error: "Não foi possível iniciar o worktree ou o OpenHands." };
+    }
+    return { started: true, error: "" };
+  } catch (error) {
+    ctx.store.updateTaskStatus(task.id, "blocked");
+    return { started: false, error: (error as Error).message };
+  }
 }
 
 async function startImplementationFromPlanning(
