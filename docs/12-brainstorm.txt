@@ -201,3 +201,6 @@ draft é preservado até essa etapa.
 
 10.11 O PR da especificação é associado a cada feature vinculada. Quando o merge
 é detectado, a feature recebe F-NNN, fica ativa e inicia a prototipação.
+
+10.12 O PR do brainstorm também atualiza docs/features/INDEX.txt, preservando as
+linhas existentes e atualizando a linha da feature.

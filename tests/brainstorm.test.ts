@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BrainstormService, featureSpecPath } from "../src/brainstorm";
+import { BrainstormService, buildFeatureIndex, featureSpecPath } from "../src/brainstorm";
 import type { ConversationRecord } from "../src/store";
 
 const dirs: string[] = [];
@@ -18,6 +18,22 @@ describe("brainstorm", () => {
     expect(featureSpecPath({ id: 13, key: "", title: "Feature draft", summary: "" })).toBe(
       "docs/features/draft-13-feature-draft/spec.pt-BR.txt",
     );
+  });
+
+  test("índice de features preserva linhas e atualiza a feature", () => {
+    const existing = [
+      "INDICE DE FEATURES",
+      "ATUALIZADO EM: 2026-12-05T00:00:00.000Z",
+      "ID | CHAVE | TITULO | FASE | STATUS | CAMINHO",
+      "1 | F-001 | Antiga | prototipacao | active | docs/features/F-001-antiga/spec.pt-BR.txt",
+    ].join("\n");
+    const index = buildFeatureIndex(existing, [
+      { id: 1, key: "F-001", title: "Antiga", summary: "" },
+      { id: 2, key: "", title: "Nova feature", summary: "" },
+    ]);
+    expect(index).toContain("1 | F-001 | Antiga | brainstorm | active");
+    expect(index).toContain("2 | draft-2 | Nova feature | brainstorm | draft");
+    expect(index.split("\n").filter((line) => line.startsWith("1 |")).length).toBe(1);
   });
 
   test("mantém rascunho de especificação sem criar branch", () => {

@@ -1060,3 +1060,12 @@ feature_plan_tasks.
 
 70.4 O servidor sincroniza PRs de especificacao na inicializacao e a cada
 minuto.
+
+
+71. 2026-12-06 07:35, INDICE DE FEATURES NO BRAINSTORM
+
+71.1 O PR do brainstorm grava e atualiza docs/features/INDEX.txt.
+
+71.2 O indice preserva linhas existentes e evita duplicar a mesma feature.
+
+71.3 O indice usa ID, chave ou draft, titulo, fase, status e caminho.

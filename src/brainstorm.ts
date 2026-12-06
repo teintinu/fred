@@ -43,6 +43,40 @@ function slug(value: string): string {
     .slice(0, 48) || "brainstorm";
 }
 
+export function buildFeatureIndex(
+  existing: string,
+  features: BrainstormFeature[],
+): string {
+  const rows = new Map<string, string>();
+  for (const line of existing.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("INDICE") || trimmed.startsWith("ATUALIZADO") || trimmed.startsWith("ID |")) continue;
+    const id = trimmed.split("|")[0]?.trim() ?? "";
+    if (id) rows.set(id, trimmed);
+  }
+  for (const feature of features) {
+    const id = String(feature.id);
+    rows.set(
+      id,
+      [
+        id,
+        feature.key || `draft-${feature.id}`,
+        feature.title,
+        "brainstorm",
+        feature.key ? "active" : "draft",
+        featureSpecPath(feature),
+      ].join(" | "),
+    );
+  }
+  return [
+    "INDICE DE FEATURES",
+    `ATUALIZADO EM: ${new Date().toISOString()}`,
+    "ID | CHAVE | TITULO | FASE | STATUS | CAMINHO",
+    ...[...rows.entries()].sort(([a], [b]) => Number(a) - Number(b)).map(([, line]) => line),
+    "",
+  ].join("\n");
+}
+
 export function featureSpecPath(feature: BrainstormFeature): string {
   const folder = feature.key || `draft-${feature.id}`;
   return `docs/features/${folder}-${slug(feature.title)}/spec.pt-BR.txt`;
@@ -129,7 +163,6 @@ ${feature.summary ? `RESUMO: ${feature.summary}\n\n` : ""}${spec}`),
         }))
       : [{ path: `docs/brainstorm/${slug(input.conversation.title)}.txt`, content: spec }];
     const path = files[0]!.path;
-    const paths = files.map((file) => file.path);
     const branch = `brainstorm/${input.conversation.id}-${slug(input.conversation.title)}`;
     const api = github.apiUrl.replace(/\/+$/, "");
     const headers = {
@@ -159,7 +192,27 @@ ${feature.summary ? `RESUMO: ${feature.summary}\n\n` : ""}${spec}`),
       throw new Error(`GitHub não criou a branch do brainstorm (HTTP ${refResponse.status}): ${detail}`);
     }
 
-    for (const file of files) {
+    const indexPath = "docs/features/INDEX.txt";
+    const indexResponse = await fetch(
+      `${api}/repos/${repo.owner}/${repo.repo}/contents/${indexPath.split("/").map(encodeURIComponent).join("/")}?ref=main`,
+      { headers, signal: AbortSignal.timeout(15_000) },
+    );
+    let indexSha = "";
+    let existingIndex = "";
+    if (indexResponse.ok) {
+      const indexPayload = (await indexResponse.json()) as { content?: string; sha?: string };
+      indexSha = typeof indexPayload.sha === "string" ? indexPayload.sha : "";
+      if (typeof indexPayload.content === "string") {
+        existingIndex = Buffer.from(indexPayload.content.replace(/\n/g, ""), "base64").toString("utf8");
+      }
+    } else if (indexResponse.status !== 404) {
+      throw new Error(`GitHub não leu o índice de features (HTTP ${indexResponse.status}).`);
+    }
+    const filesWithIndex = features.length
+      ? [...files, { path: indexPath, content: buildFeatureIndex(existingIndex, features), sha: indexSha }]
+      : files;
+    const pathsWithIndex = filesWithIndex.map((file) => file.path);
+    for (const file of filesWithIndex) {
       const contentResponse = await fetch(
         `${api}/repos/${repo.owner}/${repo.repo}/contents/${file.path.split("/").map(encodeURIComponent).join("/")}`,
         {
@@ -169,6 +222,7 @@ ${feature.summary ? `RESUMO: ${feature.summary}\n\n` : ""}${spec}`),
             message: `brainstorm: ${input.conversation.title}`,
             content: Buffer.from(file.content, "utf8").toString("base64"),
             branch,
+            ...("sha" in file && file.sha ? { sha: file.sha } : {}),
           }),
           signal: AbortSignal.timeout(15_000),
         },
@@ -191,7 +245,7 @@ ${feature.summary ? `RESUMO: ${feature.summary}\n\n` : ""}${spec}`),
 Este PR contém apenas a especificação, não código de produto.
 Aprovação e merge são do PO ou do fluxo de review do Fred.
 
-Arquivos: ${paths.join(", ")}`),
+Arquivos: ${pathsWithIndex.join(", ")}`),
       }),
       signal: AbortSignal.timeout(20_000),
     });
@@ -201,6 +255,6 @@ Arquivos: ${paths.join(", ")}`),
     }
     const pr = (await prResponse.json()) as { html_url?: unknown };
     if (typeof pr.html_url !== "string") throw new Error("GitHub não devolveu a URL do PR.");
-    return { url: pr.html_url, branch, path, paths, spec };
+    return { url: pr.html_url, branch, path, paths: pathsWithIndex, spec };
   }
 }
