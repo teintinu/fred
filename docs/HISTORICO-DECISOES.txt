@@ -1048,3 +1048,15 @@ feature_plan_tasks.
 69.3 Sem feature vinculada, o comportamento antigo de docs/brainstorm e mantido.
 
 69.4 A identificacao F-NNN e o indice ficam para a ativacao.
+
+
+70. 2026-12-06 07:00, ATIVACAO APOS MERGE DA ESPECIFICACAO
+
+70.1 Cada feature vinculada guarda a URL do PR da especificacao.
+
+70.2 A ativacao le o PR, exige merge e atribui F-NNN.
+
+70.3 A feature ativa inicia a prototipacao.
+
+70.4 O servidor sincroniza PRs de especificacao na inicializacao e a cada
+minuto.

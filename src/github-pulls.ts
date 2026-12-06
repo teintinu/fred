@@ -10,6 +10,17 @@ export interface OpenPullRequest {
   dependsOn: number[];
 }
 
+export interface PullRequestState {
+  number: number;
+  url: string;
+  title: string;
+  state: "open" | "closed";
+  merged: boolean;
+  draft: boolean;
+  baseRef: string;
+  headRef: string;
+}
+
 export interface PullRequestSummary {
   configured: boolean;
   repo: string;
@@ -32,6 +43,45 @@ export class GitHubPullsService {
   constructor(
     private readonly config: () => { token: string; apiUrl: string },
   ) {}
+
+  async pullRequest(prUrl: string): Promise<PullRequestState> {
+    const match = prUrl.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:[/?#].*)?$/i);
+    if (!match) throw new Error("URL de PR inválida.");
+    const current = this.config();
+    if (!current.token) throw new Error("GitHub sem token.");
+    const response = await fetch(
+      `${current.apiUrl.replace(/\/+$/, "")}/repos/${match[1]}/${match[2]}/pulls/${match[3]}`,
+      {
+        headers: {
+          authorization: `Bearer ${current.token}`,
+          accept: "application/vnd.github+json",
+          "user-agent": "fred-app",
+        },
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (!response.ok) throw new Error(`GitHub recusou o PR (HTTP ${response.status}).`);
+    const row = (await response.json()) as {
+      number?: number;
+      html_url?: string;
+      title?: string;
+      state?: string;
+      merged?: boolean;
+      draft?: boolean;
+      base?: { ref?: string };
+      head?: { ref?: string };
+    };
+    return {
+      number: Number(row.number) || Number(match[3]),
+      url: row.html_url ?? prUrl,
+      title: row.title ?? "",
+      state: row.state === "closed" ? "closed" : "open",
+      merged: Boolean(row.merged),
+      draft: Boolean(row.draft),
+      baseRef: row.base?.ref ?? "",
+      headRef: row.head?.ref ?? "",
+    };
+  }
 
   async summary(rootUrl: string, branch: string): Promise<PullRequestSummary> {
     const repo = parseRepo(rootUrl);

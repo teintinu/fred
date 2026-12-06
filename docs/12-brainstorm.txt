@@ -198,3 +198,6 @@ docs/brainstorm/<slug>.txt.
 
 10.10 A identificação F-NNN e o índice entram na ativação posterior; o caminho
 draft é preservado até essa etapa.
+
+10.11 O PR da especificação é associado a cada feature vinculada. Quando o merge
+é detectado, a feature recebe F-NNN, fica ativa e inicia a prototipação.

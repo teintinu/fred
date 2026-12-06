@@ -825,6 +825,43 @@ async function testIntegration(
   return { ok: false, detail: "Capacidade desconhecida." };
 }
 
+const specActivations = new Set<number>();
+
+async function activateFeatureFromSpec(ctx: AppContext, feature: Feature): Promise<Feature> {
+  if (!feature.specPrUrl) throw new Error("A feature não tem PR de especificação.");
+  if (feature.status !== "draft") return feature;
+  if (specActivations.has(feature.id)) throw new Error("A ativação desta feature já está em andamento.");
+  specActivations.add(feature.id);
+  try {
+    const pr = await ctx.githubPulls.pullRequest(feature.specPrUrl);
+    if (!pr.merged) throw new Error("O PR de especificação ainda não foi mergeado.");
+    const updated = ctx.store.approveFeature(feature.id);
+    if (!updated) throw new Error("Feature não encontrada.");
+    ctx.store.addEvent(
+      "brainstorm",
+      `Feature ativada: ${updated.key}`,
+      `${updated.title} · ${pr.url}`,
+    );
+    broadcastLive(["kanban", "features", "conversations"]);
+    return updated;
+  } finally {
+    specActivations.delete(feature.id);
+  }
+}
+
+async function syncMergedSpecPRs(ctx: AppContext): Promise<void> {
+  const features = ctx.store
+    .listFeatures()
+    .filter((feature) => feature.status === "draft" && feature.specPrUrl);
+  for (const feature of features) {
+    try {
+      await activateFeatureFromSpec(ctx, feature);
+    } catch {
+      // PR aberto, credencial ausente ou falha transitória
+    }
+  }
+}
+
 const planningStarts = new Set<number>();
 
 async function materializePlanning(
@@ -1995,6 +2032,10 @@ export function createApp(ctx: AppContext) {
           llm: activeLlm?.descriptor.available ? activeLlm : null,
           features: ctx.store.listFeaturesForConversation(conversation.id),
         });
+        const linkedFeatures = ctx.store.listFeaturesForConversation(conversation.id);
+        for (const linked of linkedFeatures) {
+          ctx.store.setFeatureSpecPr(linked.id, result.url);
+        }
         const updated = ctx.store.updateConversation(conversation.id, {
           status: "pr",
           prUrl: result.url,
@@ -3216,6 +3257,19 @@ export function createApp(ctx: AppContext) {
       }
     }
 
+    const activateFeatureMatch = pathname.match(/^\/api\/features\/(\d+)\/activate$/);
+    if (activateFeatureMatch && method === "POST") {
+      const id = Number.parseInt(activateFeatureMatch[1]!, 10);
+      const feature = ctx.store.getFeature(id);
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      try {
+        const activated = await activateFeatureFromSpec(ctx, feature);
+        return json({ feature: activated, features: ctx.store.listFeatures() }, 200, headers);
+      } catch (error) {
+        return json({ code: "ACTIVATION_FAILED", error: (error as Error).message }, 409, headers);
+      }
+    }
+
     const approveFeatureMatch = pathname.match(/^\/api\/features\/(\d+)\/approve$/);
     if (approveFeatureMatch && method === "POST") {
       const id = Number.parseInt(approveFeatureMatch[1]!, 10);
@@ -3467,10 +3521,12 @@ export function startServer(baseConfig: AppConfig): {
   agentJobs.resumeRunning();
   const planningTimer = setInterval(() => {
     void syncPlanningApprovals(ctx);
+    void syncMergedSpecPRs(ctx);
   }, 60_000);
   (planningTimer as { unref?: () => void }).unref?.();
   setTimeout(() => {
     void syncPlanningApprovals(ctx);
+    void syncMergedSpecPRs(ctx);
   }, 2_000);
   const handler = createApp(ctx);
 

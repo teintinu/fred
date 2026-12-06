@@ -1301,6 +1301,7 @@ function renderSidebar() {
               <div>
                 <strong>${escapeHtml(feature.title)}</strong>
                 <small>${escapeHtml(feature.key || "rascunho")} · ${escapeHtml(feature.phase)} · ${escapeHtml(feature.repo)}</small>
+                ${feature.specPrUrl ? `<small><a href="${escapeHtml(feature.specPrUrl)}" target="_blank" rel="noreferrer noopener">PR da especificação</a></small>` : ""}
                 ${feature.planningIssueUrl ? `<small><a href="${escapeHtml(feature.planningIssueUrl)}" target="_blank" rel="noreferrer noopener">planejamento</a></small>` : ""}
               </div>
             </li>
@@ -2152,6 +2153,7 @@ function renderKanbanCanvas() {
                         <strong>${escapeHtml(feature.title)}</strong>
                         <span class="stage-pill">${escapeHtml(feature.phase)}</span>
                         <small>${escapeHtml(feature.key || "rascunho")} · ${escapeHtml(feature.repo)} · ${escapeHtml(feature.flag)}</small>
+                        ${feature.specPrUrl ? `<a href="${escapeHtml(feature.specPrUrl)}" target="_blank" rel="noreferrer noopener">PR da especificação</a>` : ""}
                         ${feature.planningIssueUrl ? `<a href="${escapeHtml(feature.planningIssueUrl)}" target="_blank" rel="noreferrer noopener">issue de planejamento</a>` : ""}
                       </div>
                       <button class="btn ghost" type="button" data-prioritize="${feature.id}">Priorizar</button>

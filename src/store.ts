@@ -38,6 +38,7 @@ export interface Feature {
   planningIssueNumber: number;
   planningIssueUrl: string;
   milestoneNumber: number;
+  specPrUrl: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -504,6 +505,9 @@ export class Store {
     if (!featureColumns.includes("created_at")) {
       this.db.exec("ALTER TABLE features ADD COLUMN created_at TEXT NOT NULL DEFAULT '';");
     }
+    if (!featureColumns.includes("spec_pr_url")) {
+      this.db.exec("ALTER TABLE features ADD COLUMN spec_pr_url TEXT NOT NULL DEFAULT '';");
+    }
     if (!featureColumns.includes("planning_issue_number")) {
       this.db.exec("ALTER TABLE features ADD COLUMN planning_issue_number INTEGER NOT NULL DEFAULT 0;");
     }
@@ -759,6 +763,15 @@ export class Store {
       .all(conversationId);
   }
 
+  setFeatureSpecPr(id: number, prUrl: string): Feature | null {
+    const feature = this.getFeature(id);
+    if (!feature) return null;
+    this.db
+      .query("UPDATE features SET spec_pr_url = ?, updated_at = ? WHERE id = ?")
+      .run(prUrl, new Date().toISOString(), id);
+    return this.getFeature(id);
+  }
+
   setFeaturePlanning(
     id: number,
     input: { issueNumber: number; issueUrl: string; milestoneNumber?: number },
@@ -802,7 +815,8 @@ export class Store {
       .query<Feature, []>(
         `SELECT id, feature_key AS key, title, summary, stage, phase, status, position, repo, flag,
                 planning_issue_number AS planningIssueNumber, planning_issue_url AS planningIssueUrl,
-                milestone_number AS milestoneNumber, created_at AS createdAt, updated_at AS updatedAt
+                milestone_number AS milestoneNumber, spec_pr_url AS specPrUrl,
+                created_at AS createdAt, updated_at AS updatedAt
          FROM features ORDER BY position ASC, id ASC`,
       )
       .all();
@@ -814,7 +828,8 @@ export class Store {
         .query<Feature, [number]>(
           `SELECT id, feature_key AS key, title, summary, stage, phase, status, position, repo, flag,
                   planning_issue_number AS planningIssueNumber, planning_issue_url AS planningIssueUrl,
-                  milestone_number AS milestoneNumber, created_at AS createdAt, updated_at AS updatedAt
+                  milestone_number AS milestoneNumber, spec_pr_url AS specPrUrl,
+                  created_at AS createdAt, updated_at AS updatedAt
            FROM features WHERE id = ?`,
         )
         .get(id) ?? null
