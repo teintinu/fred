@@ -456,3 +456,8 @@ arquitetura, planejamento, implementação, deploy e concluída.
 9.11 A fase da feature avança uma etapa por vez. Retornar a uma fase anterior é
 permitido; pular etapas para frente é recusado. A mudança de fase só vale para
 feature ativa.
+
+
+5.12 A fundação do protótipo da feature está implementada: um único HTML com
+abas A, B e C, seletor de cenário, seletor de persona e escolha registrada. A
+publicação em PR e a remoção das alternativas rejeitadas ainda serão ligadas.

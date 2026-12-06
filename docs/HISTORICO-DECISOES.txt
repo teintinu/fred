@@ -1069,3 +1069,15 @@ minuto.
 71.2 O indice preserva linhas existentes e evita duplicar a mesma feature.
 
 71.3 O indice usa ID, chave ou draft, titulo, fase, status e caminho.
+
+
+72. 2026-12-06 08:00, PROTOTIPO DA FEATURE
+
+72.1 A fundacao gera um unico HTML com abas A, B e C.
+
+72.2 O HTML tem seletores de cenario e persona.
+
+72.3 A escolha da alternativa fica registrada e avanca a feature para
+arquitetura.
+
+72.4 O HTML e servido em sandbox, sem recursos externos.

@@ -15,6 +15,7 @@ import { Store } from "./store";
 import { SettingsService, SETTINGS_FIELDS } from "./settings";
 import { AttachmentService } from "./attachments";
 import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
+import { FeaturePrototypeService } from "./feature-prototypes";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
 import type { Feature, FeaturePhase, TaskStatus } from "./store";
 import { canTransitionFeaturePhase, FEATURE_PHASES } from "./feature-lifecycle";
@@ -81,6 +82,7 @@ export interface AppContext {
   catalog: ProviderCatalog;
   attachments: AttachmentService;
   prototypes: PrototypeService;
+  featurePrototypes?: FeaturePrototypeService;
   workspaces: WorkspaceService;
   laya: LayaService;
   openhands: OpenHandsService;
@@ -3314,6 +3316,93 @@ export function createApp(ctx: AppContext) {
       return json({ feature, features: ctx.store.listFeatures() }, 200, headers);
     }
 
+    const featurePrototypeMatch = pathname.match(/^\/api\/features\/(\d+)\/prototype$/);
+    if (featurePrototypeMatch && method === "GET") {
+      const feature = ctx.store.getFeature(Number.parseInt(featurePrototypeMatch[1]!, 10));
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (!ctx.featurePrototypes) return json({ code: "NO_PROTOTYPES", error: "Protótipos de feature indisponíveis." }, 409, headers);
+      return json({ feature, prototype: ctx.featurePrototypes.latest(feature.id) }, 200, headers);
+    }
+
+    if (featurePrototypeMatch && method === "POST") {
+      const feature = ctx.store.getFeature(Number.parseInt(featurePrototypeMatch[1]!, 10));
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (feature.status !== "active") {
+        return json({ code: "FEATURE_DRAFT", error: "A feature ainda está em draft." }, 409, headers);
+      }
+      if (feature.phase !== "prototipacao") {
+        return json({ code: "WRONG_PHASE", error: "O protótipo pertence à fase de prototipação." }, 409, headers);
+      }
+      if (!ctx.featurePrototypes) return json({ code: "NO_PROTOTYPES", error: "Protótipos de feature indisponíveis." }, 409, headers);
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const variants = Array.isArray(body.variants)
+        ? body.variants.slice(0, 3).map((raw) => {
+            const variant = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+            return {
+              title: typeof variant.title === "string" ? variant.title : "",
+              description: typeof variant.description === "string" ? variant.description : "",
+              action: typeof variant.action === "string" ? variant.action : "",
+            };
+          })
+        : [];
+      const scenarios = Array.isArray(body.scenarios)
+        ? body.scenarios.filter((item): item is string => typeof item === "string").slice(0, 12)
+        : [];
+      const personas = Array.isArray(body.personas)
+        ? body.personas.filter((item): item is string => typeof item === "string").slice(0, 12)
+        : [];
+      const prototype = ctx.featurePrototypes.create(feature.id, {
+        title: typeof body.title === "string" ? body.title : feature.title,
+        variants,
+        scenarios,
+        personas,
+      });
+      ctx.store.addEvent("prototype", `Protótipo da feature: ${feature.key}`, prototype.url);
+      broadcastLive(["kanban", "features", "prototype"]);
+      return json({ feature, prototype }, 201, headers);
+    }
+
+    const featurePrototypeChoiceMatch = pathname.match(/^\/api\/features\/(\d+)\/prototype\/choice$/);
+    if (featurePrototypeChoiceMatch && method === "POST") {
+      const feature = ctx.store.getFeature(Number.parseInt(featurePrototypeChoiceMatch[1]!, 10));
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (!ctx.featurePrototypes) return json({ code: "NO_PROTOTYPES", error: "Protótipos de feature indisponíveis." }, 409, headers);
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const variant = typeof body.variant === "string" ? body.variant : "";
+      const prototype = ctx.featurePrototypes.choose(feature.id, variant);
+      if (!prototype) return json({ code: "NO_PROTOTYPE", error: "Nenhum protótipo ou variante inválida." }, 409, headers);
+      ctx.store.setFeaturePhase(feature.id, "arquitetura");
+      ctx.store.addEvent("prototype", `Protótipo escolhido: ${feature.key}`, `Alternativa ${prototype.chosenVariant}`);
+      broadcastLive(["kanban", "features", "prototype"]);
+      return json({ feature: ctx.store.getFeature(feature.id), prototype }, 200, headers);
+    }
+
+    const featurePrototypeContentMatch = pathname.match(/^\/api\/feature-prototypes\/(\d+)\/content$/);
+    if (featurePrototypeContentMatch && method === "GET") {
+      if (!ctx.featurePrototypes) return json({ code: "NO_PROTOTYPES", error: "Protótipos de feature indisponíveis." }, 409, headers);
+      const content = ctx.featurePrototypes.content(Number.parseInt(featurePrototypeContentMatch[1]!, 10));
+      if (!content) return json({ code: "NOT_FOUND", error: "Protótipo não encontrado." }, 404, headers);
+      return new Response(content.html, {
+        headers: {
+          ...securityHeaders(ctx.config),
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "content-security-policy":
+            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+        },
+      });
+    }
+
     const priorityMatch = pathname.match(/^\/api\/features\/(\d+)\/priority$/);
     if (priorityMatch && method === "POST") {
       const id = Number.parseInt(priorityMatch[1]!, 10);
@@ -3457,6 +3546,7 @@ export function startServer(baseConfig: AppConfig): {
   const catalog = buildCatalog(config);
   const attachments = new AttachmentService(store, config);
   const prototypes = new PrototypeService(store, config.dataDir);
+  const featurePrototypes = new FeaturePrototypeService(store, config.dataDir);
   const workspaces = new WorkspaceService(store, config);
   const laya = new LayaService(config);
   const openhands = new OpenHandsService(config);
@@ -3508,6 +3598,7 @@ export function startServer(baseConfig: AppConfig): {
     catalog,
     attachments,
     prototypes,
+    featurePrototypes,
     workspaces,
     laya,
     openhands,

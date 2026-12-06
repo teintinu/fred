@@ -202,7 +202,10 @@ campo feature_id da conversa; todas aguardam o merge da especificação.
 2.47 O PR do brainstorm grava uma especificação por feature vinculada em
 docs/features, mantendo o caminho draft até a ativação.
 
-2.48 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.48 O protótipo da feature nasce como um único HTML com abas, cenários,
+personas e escolha registrada.
+
+2.49 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa

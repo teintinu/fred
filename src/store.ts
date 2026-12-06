@@ -43,6 +43,19 @@ export interface Feature {
   updatedAt: string;
 }
 
+export interface FeaturePrototypeRecord {
+  id: number;
+  featureId: number;
+  title: string;
+  path: string;
+  status: "draft" | "chosen" | "approved";
+  chosenVariant: string;
+  scenarios: string;
+  personas: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface FeaturePlanTask {
   id: number;
   featureId: number;
@@ -297,6 +310,18 @@ export class Store {
         created_at TEXT NOT NULL,
         PRIMARY KEY (conversation_id, feature_id)
       );
+      CREATE TABLE IF NOT EXISTS feature_prototypes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        feature_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        path TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'draft',
+        chosen_variant TEXT NOT NULL DEFAULT '',
+        scenarios TEXT NOT NULL DEFAULT '[]',
+        personas TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS feature_plan_tasks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         feature_id INTEGER NOT NULL,
@@ -484,6 +509,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS idx_features_position ON features(position);
       CREATE INDEX IF NOT EXISTS idx_tasks_feature ON tasks(feature_id);
       CREATE INDEX IF NOT EXISTS idx_plan_tasks_feature ON feature_plan_tasks(feature_id);
+      CREATE INDEX IF NOT EXISTS idx_feature_prototypes_feature ON feature_prototypes(feature_id);
     `);
     const taskColumns = this.db
       .query<{ name: string }, []>("PRAGMA table_info(tasks)")
@@ -671,6 +697,56 @@ export class Store {
       .query("UPDATE features SET phase = ?, updated_at = ? WHERE id = ?")
       .run(phase, new Date().toISOString(), id);
     return this.getFeature(id);
+  }
+
+  addFeaturePrototype(input: {
+    featureId: number;
+    title: string;
+    path: string;
+    scenarios: string;
+    personas: string;
+  }): FeaturePrototypeRecord {
+    const now = new Date().toISOString();
+    const result = this.db
+      .query(
+        `INSERT INTO feature_prototypes (feature_id, title, path, scenarios, personas, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(input.featureId, input.title, input.path, input.scenarios, input.personas, now, now);
+    return this.getFeaturePrototype(Number(result.lastInsertRowid))!;
+  }
+
+  getFeaturePrototype(id: number): FeaturePrototypeRecord | null {
+    return (
+      this.db
+        .query<FeaturePrototypeRecord, [number]>(
+          `SELECT id, feature_id AS featureId, title, path, status, chosen_variant AS chosenVariant,
+                  scenarios, personas, created_at AS createdAt, updated_at AS updatedAt
+           FROM feature_prototypes WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
+  }
+
+  latestFeaturePrototype(featureId: number): FeaturePrototypeRecord | null {
+    return (
+      this.db
+        .query<FeaturePrototypeRecord, [number]>(
+          `SELECT id, feature_id AS featureId, title, path, status, chosen_variant AS chosenVariant,
+                  scenarios, personas, created_at AS createdAt, updated_at AS updatedAt
+           FROM feature_prototypes WHERE feature_id = ? ORDER BY id DESC LIMIT 1`,
+        )
+        .get(featureId) ?? null
+    );
+  }
+
+  chooseFeaturePrototype(featureId: number, variant: string): FeaturePrototypeRecord | null {
+    const prototype = this.latestFeaturePrototype(featureId);
+    if (!prototype) return null;
+    this.db
+      .query("UPDATE feature_prototypes SET status = 'chosen', chosen_variant = ?, updated_at = ? WHERE id = ?")
+      .run(variant, new Date().toISOString(), prototype.id);
+    return this.getFeaturePrototype(prototype.id);
   }
 
   replaceFeaturePlanTasks(
