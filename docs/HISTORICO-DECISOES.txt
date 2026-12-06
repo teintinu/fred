@@ -1164,3 +1164,14 @@ consolidation.lock.yaml e docs/architecture/index.html.
 79.3 A homologacao pode ser aprovada ou rejeitada com nota.
 
 79.4 A promocao manual preserva features e origem, sem rollout automatico.
+
+
+80. 2026-12-06 12:50, FEATURE NO DEPLOY
+
+80.1 Release alfa com a chave da feature move a fase para deploy.
+
+80.2 Homologacao aprovada de producao move a feature para concluida.
+
+80.3 A release guarda as chaves das features e a origem.
+
+80.4 O rollout continua manual e fora das rotas.

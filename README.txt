@@ -227,7 +227,10 @@ Fred remove branch e worktree do job.
 2.55 Releases guardam tag, ambiente, features, origem e homologação; a
 promoção manual não executa rollout.
 
-2.56 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.56 Release alfa move a feature para deploy; homologação de produção conclui a
+feature.
+
+2.57 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa

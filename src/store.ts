@@ -1141,6 +1141,21 @@ export class Store {
       .all();
   }
 
+  findFeatureByKey(key: string): Feature | null {
+    return (
+      this.db
+        .query<Feature, [string]>(
+          `SELECT id, feature_key AS key, title, summary, stage, phase, status, position, repo, flag,
+                  planning_issue_number AS planningIssueNumber, planning_issue_url AS planningIssueUrl,
+                  milestone_number AS milestoneNumber, spec_pr_url AS specPrUrl,
+                  prototype_pr_url AS prototypePrUrl, consolidation_pr_url AS consolidationPrUrl,
+                  consolidation_status AS consolidationStatus, created_at AS createdAt, updated_at AS updatedAt
+           FROM features WHERE feature_key = ?`,
+        )
+        .get(key) ?? null
+    );
+  }
+
   getFeature(id: number): Feature | null {
     return (
       this.db

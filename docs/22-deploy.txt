@@ -125,4 +125,7 @@ origem e observação.
 
 10.4 Nenhuma rota executa rollout; o deploy continua manual.
 
-10.5 A sincronização de versão com a fase da feature ainda será ligada.
+10.5 Release alfa com a chave da feature move a feature de implementação para
+deploy.
+
+10.6 Homologação aprovada de release de produção move a feature para concluída.

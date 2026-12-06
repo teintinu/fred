@@ -3916,8 +3916,18 @@ export function createApp(ctx: AppContext) {
         sourceTag: typeof body.sourceTag === "string" ? body.sourceTag.slice(0, 120) : "",
         note: typeof body.note === "string" ? body.note.slice(0, 2_000) : "",
       });
-      broadcastLive(["kanban", "versions"]);
-      return json({ version, approvalRequired: env !== "alfa", message: "Release registrada; nenhum rollout automático foi iniciado por esta rota." }, 201, headers);
+      const moved: string[] = [];
+      if (env === "alfa") {
+        for (const key of features) {
+          const feature = ctx.store.findFeatureByKey(key);
+          if (feature && feature.phase === "implementacao") {
+            ctx.store.setFeaturePhase(feature.id, "deploy");
+            moved.push(feature.key);
+          }
+        }
+      }
+      broadcastLive(["kanban", "versions", "features"]);
+      return json({ version, moved, approvalRequired: env !== "alfa", message: "Release registrada; nenhum rollout automático foi iniciado por esta rota." }, 201, headers);
     }
 
     const homologateVersionMatch = pathname.match(/^\/api\/deploy\/versions\/(\d+)\/homologate$/);
@@ -3936,8 +3946,18 @@ export function createApp(ctx: AppContext) {
         typeof body.note === "string" ? body.note : "",
       );
       if (!version) return json({ code: "NOT_FOUND", error: "Release não encontrada." }, 404, headers);
-      broadcastLive(["kanban", "versions"]);
-      return json({ version }, 200, headers);
+      const completed: string[] = [];
+      if (decision === "approved" && version.env === "producao") {
+        for (const key of version.features) {
+          const feature = ctx.store.findFeatureByKey(key);
+          if (feature && feature.phase === "deploy") {
+            ctx.store.setFeaturePhase(feature.id, "concluida");
+            completed.push(feature.key);
+          }
+        }
+      }
+      broadcastLive(["kanban", "versions", "features"]);
+      return json({ version, completed }, 200, headers);
     }
 
     if (pathname === "/api/deploy/promote" && method === "POST") {

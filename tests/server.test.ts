@@ -201,6 +201,41 @@ describe("servidor HTTP", () => {
     expect(payload.providers.active.voice).toBe("gemini-live");
   });
 
+  test("release alfa move a feature para deploy e produção conclui", async () => {
+    const feature = store.createFeature({ title: "Feature de deploy", stage: "desenvolvimento" });
+    const alpha = await fetch(`${base}/api/deploy/releases`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        tag: "v0.9.0-alpha.1",
+        env: "alfa",
+        features: [feature.key],
+        sourceTag: "v0.9.0-alpha.1",
+      }),
+    });
+    expect(alpha.status).toBe(201);
+    const alphaPayload = (await alpha.json()) as { moved: string[] };
+    expect(alphaPayload.moved).toContain(feature.key);
+    expect(store.getFeature(feature.id)?.phase).toBe("deploy");
+
+    const prod = await fetch(`${base}/api/deploy/releases`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ tag: "v0.9.0", env: "producao", features: [feature.key] }),
+    });
+    expect(prod.status).toBe(201);
+    const prodVersion = ((await prod.json()) as { version: { id: number } }).version;
+    const homologated = await fetch(`${base}/api/deploy/versions/${prodVersion.id}/homologate`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ decision: "approved", note: "Produção validada" }),
+    });
+    expect(homologated.status).toBe(200);
+    const homologatedPayload = (await homologated.json()) as { completed: string[] };
+    expect(homologatedPayload.completed).toContain(feature.key);
+    expect(store.getFeature(feature.id)?.phase).toBe("concluida");
+  });
+
   test("promoção de versão exige aprovação e não faz rollout", async () => {
     const response = await fetch(`${base}/api/deploy/promote`, {
       method: "POST",
