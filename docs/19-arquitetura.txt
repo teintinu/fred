@@ -1,0 +1,185 @@
+1. OBJETIVO
+
+1.1 Definir a fase de arquitetura depois da prototipação e antes do
+planejamento.
+
+1.2 A arquitetura é sequencial:
+
+a) Arquitetura do Problema;
+b) Arquitetura da Solução;
+c) Arquitetura da Infraestrutura;
+d) Consolidação da feature.
+
+1.3 A consolidação do workspace é uma visão global gerada em lote e não bloqueia
+o planejamento de cada feature.
+
+2. ARQUITETURA DO PROBLEMA
+
+2.1 Formaliza o problema, sem escolher tecnologia.
+
+2.2 Registra atores, personas, capacidades, contextos, fronteiras, escopo, fora
+de escopo, restrições de negócio, métricas, riscos e dúvidas.
+
+2.3 Pode registrar restrições técnicas em linguagem de negócio, como tempo
+máximo, volume, disponibilidade e necessidade de computação distribuída. O
+detalhamento fica na infraestrutura.
+
+2.4 Lista repositórios impactados e candidatos a novos repositórios. A decisão
+final de criar ou dividir repositório fica na solução.
+
+2.5 Se a conversa mudar o escopo de negócio, o PO decide se volta ao brainstorm
+e à especificação.
+
+2.6 O artefato fica em docs/features/F-.../architecture/problem.txt e pode ter
+SVGs explicativos.
+
+3. ARQUITETURA DA SOLUÇÃO
+
+3.1 Define como o problema será resolvido.
+
+3.2 Produz:
+
+a) contextos e fronteiras;
+b) entidades, value objects, regras e casos de uso;
+c) portas e adaptadores;
+d) contratos, APIs e eventos;
+e) modelo lógico de dados;
+f) plano de repositórios e linguagens;
+g) dependências e deploy units;
+h) estratégia de testes;
+i) fronteiras de segurança;
+j) SVGs explicativos.
+
+3.3 O domínio fica em features/F-.../domain/<contexto>/ com entities.ts,
+value-objects.ts, use-cases.ts, ports.ts e errors.ts.
+
+3.4 O domínio é documentação normativa em TypeScript, compilável e testável.
+Pode usar interfaces, funções e classes. Não importa aplicação, banco, HTTP,
+framework ou infraestrutura.
+
+3.5 Os testes ficam em features/F-.../tests/ e usam um único projeto Bun no
+workspace, com dados fake, tabelas, cenários e personas. Não usa Gherkin.
+
+3.6 O PR da solução exige bun test e typecheck verdes.
+
+3.7 O plano de repositórios decide caso a caso. Critérios: contexto, coesão,
+linguagem, deploy, reutilização e custo. Preferir repositórios pequenos, uma
+linguagem por repositório e deploy independente.
+
+3.8 O modelo lógico de dados fica na solução; schema físico, índices, migrações,
+retenção, backup e restauração ficam na infraestrutura.
+
+4. ARQUITETURA DA INFRAESTRUTURA
+
+4.1 Define onde e como a solução roda.
+
+4.2 Produz:
+
+a) topologia;
+b) ambientes local, alfa, beta e produção;
+c) schema físico, migrações e dados;
+d) segurança, segredos e rede;
+e) observabilidade e alertas;
+f) capacidade e escala;
+g) backup, restauração e rollback;
+h) CI/CD, tags e deploy;
+i) requisitos não funcionais detalhados;
+j) critérios de homologação;
+k) SVGs de containers, blocos, deploy e topologia.
+
+4.3 Alfa recebe deploy automático após merge e homologação manual.
+
+4.4 Beta recebe deploy manual por features escolhidas ou por tudo que está na
+alfa, respeitando flags e dependências.
+
+4.5 Produção recebe deploy manual depois da homologação de beta.
+
+4.6 A homologação é manual, com checklist, evidências e aprovação do PO.
+
+5. CONSOLIDAÇÃO DA FEATURE
+
+5.1 É o quarto passo da arquitetura.
+
+5.2 Produz em docs/features/F-.../architecture:
+
+a) index.html com problema, solução e infraestrutura;
+b) dependencies.svg da feature;
+c) architecture.yaml;
+d) atualização do índice da feature.
+
+5.3 O index.html tem abas, gráficos, tooltips, link para o protótipo aprovado e
+link para os documentos.
+
+5.4 A consolidação da feature gera pendência e aprovação. O merge libera o
+planejamento daquela feature.
+
+6. CONSOLIDAÇÃO DO WORKSPACE
+
+6.1 Produz a visão geral de todas as features:
+
+a) workspace-deps.yaml na raiz;
+b) dependencies.svg;
+c) docs/architecture/index.html;
+d) consolidation.lock.yaml.
+
+6.2 É gerada a partir dos fragmentos architecture.yaml de cada feature.
+
+6.3 O workspace-deps.yaml, o SVG e o HTML são gerados; não são editados à mão.
+
+6.4 Em conflito, os arquivos gerados são descartados e o consolidador roda de
+novo usando os fragmentos das features.
+
+6.5 O consolidador valida IDs, dependências, ciclos e conflitos semânticos. Se
+dois fragmentos definirem o mesmo repositório de forma incompatível, ele falha e
+pede decisão do arquiteto e do PO.
+
+6.6 A consolidação do workspace pode rodar em lote e não bloqueia o planejamento
+de cada feature.
+
+7. PRS E APROVAÇÃO
+
+7.1 Cada etapa da arquitetura tem PR próprio, sem draft.
+
+7.2 Cada PR tem pendência e conversa próprias.
+
+7.3 O merge só acontece depois da aprovação na conversa.
+
+7.4 O merge do problema abre o PR da solução. O merge da solução abre o PR da
+infraestrutura. O merge da infraestrutura abre o PR da consolidação da feature.
+
+7.5 O merge da consolidação da feature libera o planejamento da feature.
+
+8. AGENTES
+
+8.1 PM coordena.
+
+8.2 Arquiteto lidera problema e solução.
+
+8.3 SRE lidera infraestrutura.
+
+8.4 DBA cuida de dados físicos e migrações.
+
+8.5 DE cuida de dados e pipelines.
+
+8.6 SecOps cuida de segurança.
+
+8.7 QA cuida de testabilidade e homologação.
+
+8.8 OpenHands produz os artefatos, sem conversa com o PO.
+
+9. O QUE O PO VÊ
+
+9.1 Uma pendência por etapa.
+
+9.2 Conversa para discutir, pedir mudança e aprovar.
+
+9.3 Na consolidação, vê o HTML com problema, solução e infraestrutura, os
+gráficos e o link do protótipo.
+
+9.4 A aprovação na conversa libera o merge e a próxima etapa.
+
+10. ESTADO ATUAL
+
+10.1 A fase ainda não está implementada no código.
+
+10.2 Os documentos desta fase são a referência para a implementação.

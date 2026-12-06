@@ -173,7 +173,11 @@ documentação é de features, com especificação consolidada e histórico sepa
 e o índice fica em docs/features/INDEX.txt. Ao concluir, o Fred abre um PR draft
 a partir de main; o merge libera a prototipação.
 
-2.40 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.40 A arquitetura segue problema, solução, infraestrutura e consolidação da
+feature. A consolidação do workspace gera YAML, SVG e HTML a partir dos
+fragmentos das features e não bloqueia o planejamento individual.
+
+2.41 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa

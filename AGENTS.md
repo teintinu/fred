@@ -355,6 +355,21 @@ f) O DeepSeek Harness é avaliado como cérebro/planejador alternativo, atrás d
    mesma porta de execução; não substitui o OpenHands nesta fase.
 g) Qualidade do agente é a prioridade; custo é a segunda.
 
+3.36 Arquitetura.
+
+a) A arquitetura é sequencial: problema, solução, infraestrutura e consolidação
+   da feature.
+b) O problema formaliza o que será resolvido; a solução define como; a
+   infraestrutura define onde e como roda.
+c) A solução inclui domínio em TypeScript, testes em Bun, portas, contratos,
+   modelo lógico de dados, repositórios e workspace-deps.yaml.
+d) A consolidação da feature gera index.html, dependencies.svg e
+   architecture.yaml; o merge libera o planejamento da feature.
+e) A consolidação do workspace é gerada em lote a partir dos fragmentos das
+   features e não bloqueia o planejamento individual.
+f) Cada etapa tem PR e pendência próprios. O PR não precisa de draft; o merge
+   ocorre depois da aprovação na conversa.
+
 3.35 Brainstorm e especificação.
 
 a) O brainstorm não cria feature no início. A feature nasce quando o valor de
@@ -497,6 +512,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   | + 15-conversas-por-workspace.txt Conversas, status e remoção
   | + 16-papeis-dos-agentes.txt Papéis, avatares e tooltips
   | + 17-tarefas-delegadas.txt Tarefas paralelas, worktrees e agent_jobs
+  | + 19-arquitetura.txt Fases de arquitetura, consolidação e PRs
   + rascunhos/                     Material legado, leitura só sob pedido
   + src/
   | + config.ts                    Leitura de ambiente e defaults
