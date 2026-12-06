@@ -368,6 +368,35 @@ describe("servidor HTTP", () => {
     if (workspaceId) store.deleteWorkspace(workspaceId);
   });
 
+  test("visão do ciclo de vida agrega artefatos da feature", async () => {
+    const feature = store.createFeature({ title: "Feature com ciclo", stage: "arquitetura" });
+    for (const kind of ["problem", "solution", "infrastructure"] as const) {
+      const part = store.upsertFeatureArchitecturePart({
+        featureId: feature.id,
+        kind,
+        content: `Conteúdo ${kind}`,
+      });
+      store.approveFeatureArchitecturePart(part.id);
+    }
+    store.setFeatureConsolidation(feature.id, {
+      prUrl: "https://github.com/teintinu/fred/pull/70",
+      status: "approved",
+    });
+    store.createTask({ title: "Tarefa do ciclo", featureId: feature.id, status: "done" });
+    const response = await fetch(`${base}/api/features/${feature.id}/lifecycle`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as {
+      architecture: unknown[];
+      gates: { architectureApproved: boolean; consolidated: boolean; implementationComplete: boolean };
+      implementation: { done: number; total: number };
+    };
+    expect(payload.architecture).toHaveLength(3);
+    expect(payload.gates.architectureApproved).toBe(true);
+    expect(payload.gates.consolidated).toBe(true);
+    expect(payload.gates.implementationComplete).toBe(true);
+    expect(payload.implementation.done).toBe(1);
+  });
+
   test("consolidação gera HTML, YAML e SVG em PR", async () => {
     const created = await fetch(`${base}/api/features`, {
       method: "POST",

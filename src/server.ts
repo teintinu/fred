@@ -3841,6 +3841,50 @@ export function createApp(ctx: AppContext) {
       return json({ feature: ctx.store.getFeature(feature.id), parts: ctx.store.listFeatureArchitectureParts(feature.id), approved }, 200, headers);
     }
 
+    const featureLifecycleMatch = pathname.match(/^\/api\/features\/(\d+)\/lifecycle$/);
+    if (featureLifecycleMatch && method === "GET") {
+      const feature = ctx.store.getFeature(Number.parseInt(featureLifecycleMatch[1]!, 10));
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      const architecture = ctx.store.listFeatureArchitectureParts(feature.id);
+      const tasks = ctx.store.listTasksByFeature(feature.id);
+      const releases = ctx.store
+        .listVersions()
+        .filter((version) => feature.key && version.features.includes(feature.key));
+      return json(
+        {
+          feature,
+          spec: { prUrl: feature.specPrUrl },
+          prototype: ctx.featurePrototypes?.latest(feature.id) ?? null,
+          architecture,
+          consolidation: {
+            prUrl: feature.consolidationPrUrl,
+            status: feature.consolidationStatus,
+          },
+          planning: {
+            issueNumber: feature.planningIssueNumber,
+            issueUrl: feature.planningIssueUrl,
+            milestoneNumber: feature.milestoneNumber,
+          },
+          implementation: {
+            tasks,
+            done: tasks.filter((task) => task.status === "done").length,
+            total: tasks.length,
+          },
+          releases,
+          gates: {
+            specMerged: feature.status === "active",
+            prototypeChosen: ctx.featurePrototypes?.latest(feature.id)?.status === "chosen",
+            architectureApproved: architectureApproved(ctx.store, feature.id),
+            consolidated: architectureConsolidated(feature),
+            planningApproved: feature.phase !== "planejamento" && feature.phase !== "arquitetura",
+            implementationComplete: tasks.length > 0 && tasks.every((task) => task.status === "done"),
+          },
+        },
+        200,
+        headers,
+      );
+    }
+
     const featurePrototypeMatch = pathname.match(/^\/api\/features\/(\d+)\/prototype$/);
     if (featurePrototypeMatch && method === "GET") {
       const feature = ctx.store.getFeature(Number.parseInt(featurePrototypeMatch[1]!, 10));

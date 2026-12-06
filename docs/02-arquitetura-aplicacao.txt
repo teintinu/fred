@@ -427,6 +427,7 @@ estado vazio; nenhum número é inventado.
 | /api/conversations/:id/features | POST | Criar feature draft vinculada |
 | /api/features/:id/approve    | POST   | Atribuir F-NNN e ativar       |
 | /api/features/:id/activate   | POST   | Ativar após merge da spec     |
+| /api/features/:id/lifecycle  | GET    | Visão do ciclo da feature     |
 | /api/features/:id/prototype  | GET    | Ler o protótipo mais recente  |
 | /api/features/:id/prototype  | POST   | Criar protótipo com abas      |
 | /api/features/:id/prototype/choice | POST | Escolher alternativa     |

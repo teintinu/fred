@@ -1219,3 +1219,10 @@ consolidation.lock.yaml e docs/architecture/index.html.
 84.3 Sem OpenHands, as tarefas ficam aguardando inicio manual.
 
 84.4 O job guarda a tarefa para concluir no merge.
+
+
+85. 2026-12-06 15:20, VISAO DO CICLO
+
+85.1 A rota de ciclo agrega os artefatos e portoes da feature.
+
+85.2 A visao inclui tarefas, releases e estados de aprovacao.
