@@ -228,7 +228,8 @@ d) O ícone ao lado da aba Conversa e o popover mostram o estado: brainstorm
 e) Uma conversa de brainstorm continua no assunto dela. Depois da primeira
    mensagem, a fala não abre canvas nem vira comando operacional; o PM responde
    com o histórico e sem ações. Para outro assunto, abra outra conversa.
-f) O PM separa features claras automaticamente e as mostra em árvore à esquerda.
+f) O PM mapeia features, capacidades e hipóteses automaticamente e as mostra em
+   árvore à esquerda, sem exigir valor de negócio fechado.
 g) Cada feature abre uma conversa própria com entendimento completo e continua
    como brainstorm de ideias, críticas, recomendações e sugestões.
 h) A árvore permite conversar, confirmar e abrir o PR da feature, revisar o PR,
@@ -454,9 +455,9 @@ b) Toda feature, capacidade ou hipótese percebida aparece na árvore, mesmo sem
    limite artificial de três.
 b.1) O PM não pede para cortar, abandonar ou adiar escopo. Se o PO quer tudo, o
    escopo completo é válido; o PM organiza dependências, riscos e sequência.
-c) O brainstorm não cria feature no início. A feature nasce quando o valor de
-   negócio fica claro, e pode ser alterada, dividida ou removida durante a
-   conversa.
+c) A feature draft nasce quando uma capacidade ou hipótese é percebida, não
+   quando o valor de negócio já está fechado. Ela pode ser alterada, dividida
+   ou removida durante a conversa; confirmação é uma decisão posterior.
 d) Uma conversa pode terminar com nenhuma, uma ou várias features. Sem feature,
    não há arquivo em docs/.
 e) A feature fica draft até o merge. O índice docs/features/INDEX.txt registra a
@@ -510,7 +511,8 @@ a) Em brainstorm, refactor, arquitetura, documentação, skills, bug ou análise
 b) O contexto é limitado e não inclui segredos; documentação, skills e estrutura
    bastam para decidir sem pedir checkout, anexos ou arquivos ao PO.
 c) O PM organiza por áreas nomeadas, não por números; decide o que a
-   documentação permite e faz no máximo uma pergunta de alto valor.
+   documentação permite. Faz pergunta apenas quando ela desbloqueia o próximo
+   passo e não pede priorização nem corte de escopo.
 d) Skills locais seguem .agents/skills/nome/SKILL.md. O Fred inclui as skills
    encontradas no contexto.
 

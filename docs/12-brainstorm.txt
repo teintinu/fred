@@ -211,9 +211,9 @@ mensagem, o Fred não interpreta a fala como comando de canvas, kanban, diff ou
 configurador. A resposta vem do PM com o histórico da conversa e sem ações.
 
 
-10.14 Depois de cada resposta de brainstorm, o PM tenta separar features claras
-automaticamente. A extração usa o histórico, a mensagem atual e a resposta, sem
-criar feature para saudação, comando ou ideia vaga.
+10.14 Depois de cada resposta de brainstorm, o PM mapeia features, capacidades e
+hipóteses automaticamente. A extração usa o histórico, a mensagem atual, a
+resposta e títulos/listas da especificação, sem exigir valor de negócio fechado.
 
 10.15 As features identificadas aparecem em uma árvore à esquerda da conversa.
 A árvore mostra título, identificação e fase.
