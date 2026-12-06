@@ -145,6 +145,16 @@
       <div id="canvas-body" class="canvas-body"></div>
     </aside>
 
+    <button id="comment-trigger" class="comment-trigger hidden" type="button">Comentar trecho</button>
+    <div id="comment-popover" class="comment-popover hidden" role="dialog" aria-label="Comentário do trecho">
+      <div class="comment-popover-head">
+        <div><span class="comment-kicker">comentário</span><strong id="comment-title">Trecho selecionado</strong></div>
+        <button id="comment-close" class="btn icon ghost" type="button" aria-label="Fechar comentário">×</button>
+      </div>
+      <blockquote id="comment-quote"></blockquote>
+      <textarea id="comment-textarea" rows="1" placeholder="Escreva o comentário. Vazio remove o comentário."></textarea>
+      <p class="comment-hint">Salvo automaticamente neste dispositivo. O comentário segue na próxima mensagem.</p>
+    </div>
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
     <noscript>O Fred precisa de JavaScript para o modo voz e para o palco visual.</noscript>

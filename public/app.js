@@ -88,6 +88,11 @@ const state = {
   topicsDone: new Set(),
   uploadPhase: "brainstorm",
   uploading: false,
+  annotations: [],
+  annotationsConversationId: null,
+  commentSelection: null,
+  commentEditingId: null,
+  commentTimer: 0,
 };
 
 const canvasEl = $("#canvas");
@@ -997,6 +1002,230 @@ function drawOrb(time) {
   }
 }
 
+function annotationStorageKey(conversationId = state.currentConversationId) {
+  return `fred.comments.${conversationId ?? "draft"}`;
+}
+
+function ensureAnnotationsLoaded() {
+  const key = String(state.currentConversationId ?? "draft");
+  if (state.annotationsConversationId === key) return;
+  state.annotationsConversationId = key;
+  state.annotations = [];
+  try {
+    const parsed = JSON.parse(safeStorageGet(annotationStorageKey()) ?? "[]");
+    if (Array.isArray(parsed)) {
+      state.annotations = parsed.filter(
+        (annotation) =>
+          annotation &&
+          typeof annotation.id === "string" &&
+          typeof annotation.messageId === "string" &&
+          typeof annotation.selectedText === "string" &&
+          typeof annotation.comment === "string" &&
+          Number.isInteger(annotation.start) &&
+          Number.isInteger(annotation.end) &&
+          annotation.end > annotation.start,
+      );
+    }
+  } catch {
+    state.annotations = [];
+  }
+}
+
+function persistAnnotations() {
+  safeStorageSet(annotationStorageKey(), JSON.stringify(state.annotations));
+}
+
+function annotationsForMessage(messageId) {
+  return state.annotations
+    .filter((annotation) => annotation.messageId === messageId)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+}
+
+function buildAnnotatedContent(message) {
+  const content = String(message.content ?? "");
+  const annotations = annotationsForMessage(String(message.id));
+  if (annotations.length === 0) return escapeHtml(content);
+  let cursor = 0;
+  let html = "";
+  for (const annotation of annotations) {
+    const start = Math.max(0, Math.min(annotation.start, content.length));
+    const end = Math.max(start, Math.min(annotation.end, content.length));
+    if (start < cursor || end <= start) continue;
+    html += escapeHtml(content.slice(cursor, start));
+    const selected = escapeHtml(content.slice(start, end));
+    const title = escapeHtml(annotation.comment || "Comentário");
+    html += `<mark class="comment-highlight" data-comment-id="${escapeHtml(annotation.id)}" data-comment-message="${escapeHtml(String(message.id))}" tabindex="0" title="${title}">${selected}</mark>`;
+    cursor = end;
+  }
+  html += escapeHtml(content.slice(cursor));
+  return html;
+}
+
+function pendingAnnotations() {
+  return state.annotations.filter((annotation) => !annotation.sentAt);
+}
+
+function markAnnotationsSent(ids) {
+  if (!ids.length) return;
+  const at = new Date().toISOString();
+  for (const annotation of state.annotations) {
+    if (ids.includes(annotation.id)) annotation.sentAt = at;
+  }
+  persistAnnotations();
+}
+
+function annotationMessageIdFromRange(range) {
+  const startElement =
+    range.startContainer.nodeType === Node.ELEMENT_NODE
+      ? range.startContainer
+      : range.startContainer.parentElement;
+  const endElement =
+    range.endContainer.nodeType === Node.ELEMENT_NODE
+      ? range.endContainer
+      : range.endContainer.parentElement;
+  const startParagraph = startElement?.closest?.("p[data-message-id]");
+  const endParagraph = endElement?.closest?.("p[data-message-id]");
+  if (!startParagraph || startParagraph !== endParagraph) return null;
+  return startParagraph;
+}
+
+function textOffsetInParagraph(paragraph, node, offset) {
+  const range = document.createRange();
+  range.selectNodeContents(paragraph);
+  range.setEnd(node, offset);
+  return range.toString().length;
+}
+
+function hideCommentTrigger() {
+  $("#comment-trigger")?.classList.add("hidden");
+}
+
+function positionCommentPopover(rect) {
+  const popover = $("#comment-popover");
+  if (!popover) return;
+  const width = Math.min(430, window.innerWidth - 24);
+  const left = Math.min(Math.max(12, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 12);
+  const top = Math.min(Math.max(12, rect.bottom + 8), window.innerHeight - 260);
+  popover.style.left = `${left}px`;
+  popover.style.top = `${top}px`;
+  popover.style.width = `${width}px`;
+}
+
+function resizeCommentTextarea() {
+  const textarea = $("#comment-textarea");
+  if (!textarea) return;
+  textarea.style.height = "auto";
+  textarea.style.height = `${Math.min(Math.max(textarea.scrollHeight, 42), 280)}px`;
+}
+
+function closeCommentPopover(save = true) {
+  const popover = $("#comment-popover");
+  if (!popover || popover.classList.contains("hidden")) return;
+  if (save) commitCommentDraft();
+  clearTimeout(state.commentTimer);
+  state.commentTimer = 0;
+  popover.classList.add("hidden");
+  state.commentSelection = null;
+  state.commentEditingId = null;
+  hideCommentTrigger();
+}
+
+function removeAnnotation(id) {
+  state.annotations = state.annotations.filter((annotation) => annotation.id !== id);
+  persistAnnotations();
+  renderMessages();
+}
+
+function commitCommentDraft() {
+  const textarea = $("#comment-textarea");
+  const selection = state.commentSelection;
+  if (!textarea || !selection) return;
+  const comment = textarea.value.trim().slice(0, 4_000);
+  if (!comment) {
+    if (state.commentEditingId) removeAnnotation(state.commentEditingId);
+    return;
+  }
+  const existing = state.commentEditingId
+    ? state.annotations.find((annotation) => annotation.id === state.commentEditingId)
+    : null;
+  if (existing) {
+    existing.comment = comment;
+    existing.sentAt = "";
+    existing.updatedAt = new Date().toISOString();
+  } else {
+    const id = globalThis.crypto?.randomUUID?.() ?? `comment-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    state.annotations.push({
+      id,
+      messageId: String(selection.messageId),
+      start: selection.start,
+      end: selection.end,
+      selectedText: selection.selectedText,
+      comment,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      sentAt: "",
+    });
+    state.commentEditingId = id;
+  }
+  persistAnnotations();
+  renderMessages();
+}
+
+function openCommentComposer(selection, existing = null) {
+  ensureAnnotationsLoaded();
+  state.commentSelection = selection;
+  state.commentEditingId = existing?.id ?? null;
+  const popover = $("#comment-popover");
+  const textarea = $("#comment-textarea");
+  if (!popover || !textarea) return;
+  $("#comment-title").textContent = existing ? "Editar comentário" : "Comentar trecho";
+  $("#comment-quote").textContent = selection.selectedText.slice(0, 500);
+  textarea.value = existing?.comment ?? "";
+  popover.classList.remove("hidden");
+  hideCommentTrigger();
+  positionCommentPopover(selection.rect);
+  resizeCommentTextarea();
+  textarea.focus();
+}
+
+function selectionCommentHandler() {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || !selection.rangeCount) {
+    hideCommentTrigger();
+    return;
+  }
+  const range = selection.getRangeAt(0);
+  const paragraph = annotationMessageIdFromRange(range);
+  if (!paragraph) {
+    hideCommentTrigger();
+    return;
+  }
+  const selectedText = selection.toString().replace(/\s+/g, " ").trim();
+  if (!selectedText) {
+    hideCommentTrigger();
+    return;
+  }
+  const start = textOffsetInParagraph(paragraph, range.startContainer, range.startOffset);
+  const end = textOffsetInParagraph(paragraph, range.endContainer, range.endOffset);
+  if (end <= start) {
+    hideCommentTrigger();
+    return;
+  }
+  const rect = range.getBoundingClientRect();
+  state.commentSelection = {
+    messageId: paragraph.dataset.messageId,
+    start,
+    end,
+    selectedText: paragraph.textContent.slice(start, end),
+    rect,
+  };
+  const trigger = $("#comment-trigger");
+  if (!trigger) return;
+  trigger.style.left = `${Math.min(Math.max(80, rect.left + rect.width / 2), window.innerWidth - 80)}px`;
+  trigger.style.top = `${Math.max(44, rect.top - 8)}px`;
+  trigger.classList.remove("hidden");
+}
+
 function animateOrb(time) {
   drawOrb(time);
   requestAnimationFrame(animateOrb);
@@ -1006,6 +1235,7 @@ function animateOrb(time) {
 
 function addMessage(role, content, meta = "", agentRole = "") {
   state.messages.push({
+    id: `local-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     role,
     content,
     meta,
@@ -1031,6 +1261,7 @@ function roleInfo(id) {
 function renderMessages() {
   const container = $("#messages");
   if (!container) return;
+  ensureAnnotationsLoaded();
   const thinkingHtml = state.thinking ? renderThinkingMessage() : "";
   container.innerHTML = state.messages
     .map((message) => {
@@ -1045,7 +1276,7 @@ function renderMessages() {
         <article class="message ${isUser ? "user" : "assistant"} role-${role.id}">
           <div class="message-avatar role-${role.id}" title="${escapeHtml(tip)}" data-tip="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">${escapeHtml(role.prefix)}</div>
           <div class="message-body">
-            <p>${escapeHtml(message.content)}</p>
+            <p data-message-id="${escapeHtml(String(message.id))}">${buildAnnotatedContent(message)}</p>
             ${meta ? `<div class="message-meta">${escapeHtml(meta)}</div>` : ""}
           </div>
         </article>
@@ -1194,10 +1425,16 @@ async function handleCommandInternal(text) {
         attachmentIds,
         mode,
         conversationId: state.currentConversationId,
+        annotations: pendingAnnotations().map((annotation) => ({
+          messageId: annotation.messageId,
+          selectedText: annotation.selectedText,
+          comment: annotation.comment,
+        })),
       }),
       signal: abort.signal,
     });
     state.commandAbort = null;
+    markAnnotationsSent(pendingAnnotations().map((annotation) => annotation.id));
     await stopThinking(1150);
     if (attachmentIds.length) {
       state.selectedAttachments.clear();
@@ -3704,7 +3941,60 @@ async function registerServiceWorker() {
 
 /* --------------------------------- eventos ------------------------------- */
 
+function setupCommentListeners() {
+  const messages = $("#messages");
+  messages?.addEventListener("mouseup", () => window.setTimeout(selectionCommentHandler, 0));
+  messages?.addEventListener("touchend", () => window.setTimeout(selectionCommentHandler, 0));
+  messages?.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest("mark.comment-highlight") : null;
+    if (!target) return;
+    const id = target.getAttribute("data-comment-id");
+    const annotation = state.annotations.find((item) => item.id === id);
+    if (!annotation) return;
+    const rect = target.getBoundingClientRect();
+    openCommentComposer(
+      {
+        messageId: annotation.messageId,
+        start: annotation.start,
+        end: annotation.end,
+        selectedText: annotation.selectedText,
+        rect,
+      },
+      annotation,
+    );
+  });
+  $("#comment-trigger")?.addEventListener("mousedown", (event) => event.preventDefault());
+  $("#comment-trigger")?.addEventListener("click", () => {
+    if (!state.commentSelection) return;
+    openCommentComposer(state.commentSelection);
+  });
+  $("#comment-close")?.addEventListener("click", () => closeCommentPopover(true));
+  $("#comment-textarea")?.addEventListener("input", () => {
+    resizeCommentTextarea();
+    clearTimeout(state.commentTimer);
+    state.commentTimer = window.setTimeout(() => commitCommentDraft(), 350);
+  });
+  $("#comment-textarea")?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeCommentPopover(true);
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      closeCommentPopover(true);
+    }
+  });
+  document.addEventListener("mousedown", (event) => {
+    const popover = $("#comment-popover");
+    if (!popover || popover.classList.contains("hidden")) return;
+    if (popover.contains(event.target) || event.target.closest?.("#comment-trigger, mark.comment-highlight")) return;
+    closeCommentPopover(true);
+  });
+  window.addEventListener("scroll", hideCommentTrigger, true);
+}
+
 function setupEventListeners() {
+  setupCommentListeners();
   $("#mode-button").addEventListener("click", () => setMode(state.mode === "voice" ? "text" : "voice"));
   $("#open-settings").addEventListener("click", () => openCanvas("settings"));
   $("#attach-voice").addEventListener("click", () => openCanvas("attachments"));
@@ -3763,7 +4053,9 @@ function setupEventListeners() {
   scrim.addEventListener("click", closeCanvas);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      if (document.getElementById("token-tip")?.classList.contains("open")) {
+      if (!$("#comment-popover")?.classList.contains("hidden")) {
+        closeCommentPopover(true);
+      } else if (document.getElementById("token-tip")?.classList.contains("open")) {
         hideTokenTip();
       } else if (state.listening) {
         interrupt("Fala cancelada.");
@@ -3895,7 +4187,13 @@ function restoreMessages() {
   try {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      state.messages = parsed.slice(-40).filter((message) => message && typeof message.content === "string");
+      state.messages = parsed
+        .slice(-40)
+        .filter((message) => message && typeof message.content === "string")
+        .map((message, index) => ({
+          ...message,
+          id: String(message.id ?? `local-${message.at ?? index}-${index}`),
+        }));
       renderMessages();
     }
   } catch {
@@ -3941,7 +4239,8 @@ function currentConversationRole() {
 }
 
 function conversationToMessages(list) {
-  return (list ?? []).slice(-40).map((message) => ({
+  return (list ?? []).slice(-40).map((message, index) => ({
+    id: String(message.id ?? `server-${message.createdAt ?? index}-${index}`),
     role: message.role === "user" ? "user" : "assistant",
     agentRole: message.agentRole || (message.role === "user" ? "" : "pm"),
     content: message.content,
@@ -4331,7 +4630,13 @@ async function recordConversation(user, assistant, intent, mode, agentRole = "pm
       await loadConversations(true);
       return result;
     }
-    state.currentConversationId = result.conversation?.id ?? conversationId;
+    const nextConversationId = result.conversation?.id ?? conversationId;
+    if (state.annotationsConversationId === "draft" && nextConversationId) {
+      safeStorageSet(`fred.comments.${nextConversationId}`, JSON.stringify(state.annotations));
+      safeStorageRemove(annotationStorageKey());
+      state.annotationsConversationId = String(nextConversationId);
+    }
+    state.currentConversationId = nextConversationId;
     state.conversations = result.conversations ?? state.conversations;
     if (result.messages) {
       state.messages = conversationToMessages(result.messages);

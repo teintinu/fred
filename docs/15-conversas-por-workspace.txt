@@ -79,3 +79,26 @@ modo e intenção.
 
 5.3 O estado expõe conversations do workspace ativo; as mensagens são carregadas
 por conversa em GET /api/conversations/:id.
+
+
+12. COMENTÁRIOS DE TRECHO
+
+12.1 O PO pode selecionar um trecho de qualquer mensagem da conversa, inclusive
+mensagens próprias e antigas.
+
+12.2 Ao selecionar, aparece a ação Comentar trecho. O comentário fica em um
+popover com textarea de altura dinâmica.
+
+12.3 O trecho comentado recebe destaque. Passar o mouse mostra o comentário;
+clicar abre a edição.
+
+12.4 Textarea vazio remove o comentário. Texto preenchido é salvo
+automaticamente.
+
+12.5 Os comentários ficam no localStorage por conversa e não são perdidos ao
+recarregar.
+
+12.6 Comentários pendentes são enviados com a próxima mensagem da conversa.
+
+12.7 O servidor inclui o trecho, o comentário e a mensagem original no contexto
+do LLM, para interpretar o comentário dentro da conversa onde ele foi feito.

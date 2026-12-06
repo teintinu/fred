@@ -133,6 +133,7 @@ async function brainstormChatReply(
   text: string,
   history: Array<{ role: string; content: string }>,
   attachmentText: string,
+  annotations: Array<{ messageContent: string; selectedText: string; comment: string }> = [],
 ): Promise<CommandResult> {
   const active = activeProviders(ctx);
   const llm = findProvider(ctx.catalog.llm, active.llm);
@@ -156,6 +157,9 @@ async function brainstormChatReply(
         "Responda em português do Brasil, em texto direto, sem Markdown.",
         "Mantenha o assunto e o contexto desta conversa. Não abra canvas, não liste comandos e não proponha mudar de assunto.",
         "Aprofunde a ideia, organize o que já foi decidido, aponte riscos e faça no máximo uma pergunta de alto valor.",
+        annotations.length
+          ? `O PO comentou trechos desta mesma conversa. Use a mensagem original e o histórico para interpretar:\n${annotations.map((item) => `- Trecho: "${item.selectedText}"\n  Comentário: "${item.comment}"\n  Mensagem original: "${item.messageContent.slice(0, 1000)}"`).join("\n")}`
+          : "",
         "Se o PO pedir algo operacional, diga que esta conversa é de brainstorm e que a ação deve ser feita em uma conversa própria.",
         "Responda em até 1.800 caracteres.",
       ].join("\n"),
@@ -3229,6 +3233,24 @@ export function createApp(ctx: AppContext) {
         const pullText = ctx.githubPulls.formatForPrompt(pullSummary);
         workspaceContext = workspaceContext ? `${workspaceContext}\n\n${pullText}` : pullText;
       }
+      const rawAnnotations = Array.isArray(body.annotations) ? body.annotations.slice(0, 30) : [];
+      const annotationRecords = rawAnnotations
+        .map((raw) => {
+          const item = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+          const messageId = typeof item.messageId === "string" || typeof item.messageId === "number" ? String(item.messageId) : "";
+          const selectedText = typeof item.selectedText === "string" ? item.selectedText.trim().slice(0, 2_000) : "";
+          const comment = typeof item.comment === "string" ? item.comment.trim().slice(0, 3_000) : "";
+          if (!messageId || !selectedText || !comment) return null;
+          const original = history.find((message) => String(message.id) === messageId);
+          return {
+            messageId,
+            messageRole: original?.role === "user" ? "PO" : original?.role === "assistant" ? "Fred" : "conversa",
+            messageContent: original?.content ?? "",
+            selectedText,
+            comment,
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => Boolean(item));
       const commandDeps = {
         store: ctx.store,
         llm: llm?.descriptor.available ? llm : findProvider(ctx.catalog.llm, "offline"),
@@ -3251,6 +3273,7 @@ export function createApp(ctx: AppContext) {
           text,
           history.map((message) => ({ role: message.role, content: message.content })),
           attachmentContext.text,
+          annotationRecords,
         );
         ctx.store.addEvent("brainstorm", "Continuação do brainstorm", text.slice(0, 180));
         return json(reply, 200, headers);

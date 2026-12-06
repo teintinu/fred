@@ -33,6 +33,14 @@ export interface CommandResult {
   delegationError?: string;
 }
 
+export interface MessageAnnotationContext {
+  messageId: string;
+  messageRole: string;
+  messageContent: string;
+  selectedText: string;
+  comment: string;
+}
+
 export interface CommandDeps {
   store: Store;
   llm: LlmProvider | null;
@@ -42,6 +50,7 @@ export interface CommandDeps {
   conversation?: { title: string; kind: string };
   history?: ConversationContextMessage[];
   workspaceContext?: string;
+  annotations?: MessageAnnotationContext[];
 }
 
 export function normalize(text: string): string {
@@ -369,6 +378,11 @@ export async function handleCommand(input: string, deps: CommandDeps): Promise<C
       const reply = await deps.llm.complete({
         system:
           `Você é o PM sênior do Fred, copiloto de um PO de software. Responda em português do Brasil, com análise e decisão, sem inventar ações executadas.
+
+${deps.annotations?.length ? `COMENTÁRIOS DO PO SOBRE TRECHOS DESTA CONVERSA (use o histórico e a mensagem original para interpretar; responda ao comentário):
+${deps.annotations.map((item) => `- Mensagem ${item.messageId} (${item.messageRole}): "${item.messageContent.slice(0, 1200)}"
+  Trecho: "${item.selectedText}"
+  Comentário: "${item.comment}"`).join("\n")}` : ""}
 
 ${deps.workspaceContext ? `CONTEXTO DO WORKSPACE E DOCUMENTAÇÃO JÁ LIDOS PELO FRED:
 ${deps.workspaceContext}` : `Workspace ativo: ${deps.workspace ? `${deps.workspace.name} (${deps.workspace.branch || "branch padrão"})` : "nenhum"}.`}

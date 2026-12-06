@@ -1263,3 +1263,16 @@ resolvidas.
 88.2 Depois da primeira mensagem, o PM responde com o historico e sem acoes.
 
 88.3 Canvas, kanban, diff e configurador exigem outra conversa.
+
+
+89. 2026-12-06 17:20, COMENTARIOS DE TRECHO
+
+89.1 Trechos de mensagens podem receber comentario.
+
+89.2 O trecho fica destacado e o comentario abre em popover.
+
+89.3 Textarea vazio remove; texto preenchido salva automaticamente.
+
+89.4 Os comentarios ficam no localStorage por conversa.
+
+89.5 Comentarios pendentes seguem na proxima mensagem com o contexto da conversa.

@@ -360,6 +360,15 @@ f) O DeepSeek Harness é avaliado como cérebro/planejador alternativo, atrás d
    mesma porta de execução; não substitui o OpenHands nesta fase.
 g) Qualidade do agente é a prioridade; custo é a segunda.
 
+3.40 Comentários de trecho.
+
+a) O PO pode selecionar trechos de mensagens próprias e antigas.
+b) O trecho comentado ganha destaque e o comentário abre em popover.
+c) Textarea vazio remove; texto preenchido salva automaticamente.
+d) Os comentários ficam no localStorage por conversa.
+e) Comentários pendentes seguem com a próxima mensagem.
+f) O LLM recebe o trecho, o comentário e a mensagem original no contexto.
+
 3.39 Deploy.
 
 a) Alfa e automatico apos merge; beta e producao sao pedidos manuais do PO.
