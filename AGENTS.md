@@ -509,7 +509,8 @@ b) Criar tarefa com conversationId marca ticket; URL de PR ou review marca PR.
 c) Tarefa concluída, PR mergeado, pendências concluídas ou pedido explícito do
    PO removem a conversa automaticamente.
 d) A lista mostra ticket e PR; o cabeçalho mostra o estágio atual e o ícone
-   abre o popover com tipo, andamento, GitHub e execução interna.
+   abre um popover enxuto com tipo, título, estado, papel, ticket, PR e ações.
+   Workspace, GitHub e execução ficam no painel do workspace.
 
 3.29 Papéis dos agentes.
 

@@ -122,3 +122,20 @@ f) não fecha PRs já abertos, e avisa sobre eles.
 
 13.4 Depois de excluída, a conversa não altera mais nada. As alterações locais
 são descartadas.
+
+
+14. POPOVER ENXUTO
+
+14.1 O popover da conversa mostra apenas:
+
+a) tipo e título limpo da conversa;
+b) estado;
+c) papel do agente;
+d) ticket e PR quando existirem;
+e) ações de diff, excluir, revisar, criar feature e concluir brainstorm.
+
+14.2 Workspace, GitHub, OpenHands e execução ficam no painel do workspace, não
+em cada conversa.
+
+14.3 O título é limpo de Markdown, cabeçalhos e quebras de linha antes de
+aparecer na lista, no cabeçalho e no popover.

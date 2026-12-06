@@ -113,6 +113,26 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
+function displayConversationTitle(value) {
+  const first = String(value ?? "")
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((line) => line.trim())
+    .find(Boolean) ?? "";
+  const heading = first.replace(/^#{1,6}\s*/, "").split(/\s+#{1,6}\s+/)[0] ?? first;
+  const clean = heading
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^[\s>*+-]+/, "")
+    .replace(/^\d+[.)]\s+/, "")
+    .replace(/[`*_~]/g, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/[.,;:!?]+$/, "")
+    .trim();
+  return clean || "Nova conversa";
+}
+
 function safeStorageGet(key) {
   try {
     return localStorage.getItem(key);
@@ -4627,32 +4647,10 @@ function renderConversationPopover(conversation) {
   }
   const meta = conversationStatusMeta(conversation);
   const role = roleInfo(conversation.agentRole || "pm");
-  const auth = state.data?.auth;
-  const github = auth?.githubLogin
-    ? `@${auth.githubLogin} · ${(auth.githubScopes ?? []).length} escopos`
-    : state.data?.providers?.active?.scm === "github"
-      ? "GitHub configurado"
-      : "GitHub não conectado";
-  const openhands = state.openhandsStatus
-    ? state.openhandsStatus.ok
-      ? `Conectado · ${state.openhandsStatus.detail ?? ""}`
-      : `Indisponível · ${state.openhandsStatus.detail ?? "sem resposta"}`
-    : "Consultando...";
-  const workspace = state.activeWorkspace?.name ?? "sem workspace";
   const kind = (conversation.kind || "brainstorm") === "brainstorm" ? "Brainstorm" : "Trabalho";
-  const jobs = Array.isArray(state.currentJobs) ? state.currentJobs : [];
-  const jobsRunning = jobs.filter((job) => job.status === "running" || job.status === "queued").length;
-  const jobsDone = jobs.filter((job) => job.status === "done").length;
-  const execution = jobs.length
-    ? `${jobsDone} de ${jobs.length} concluídas${jobsRunning ? ` · ${jobsRunning} em execução` : ""}`
-    : conversation.status === "working" && conversation.openhandsConversationId
-      ? "Agente interno executando"
-      : conversation.openhandsConversationId
-        ? "Agente interno vinculado; resultado volta nesta conversa"
-        : "Ainda não iniciada";
   popover.innerHTML = `
     <header class="conversation-popover-head">
-      <div><strong>${escapeHtml(kind)}</strong><small>${escapeHtml(conversation.title)}</small></div>
+      <div><strong>${escapeHtml(kind)}</strong><small>${escapeHtml(displayConversationTitle(conversation.title))}</small></div>
       <div class="conversation-popover-actions">
         <button id="conversation-diff" class="btn icon ghost" type="button" title="Ver alterações desta conversa" aria-label="Ver alterações">Δ</button>
         <button id="conversation-delete" class="btn icon ghost danger" type="button" title="Excluir conversa" aria-label="Excluir conversa">🗑</button>
@@ -4663,19 +4661,16 @@ function renderConversationPopover(conversation) {
       <span class="conversation-popover-icon">${escapeHtml(meta.icon)}</span>
       <strong>${escapeHtml(meta.label)}</strong>
     </div>
-    <dl class="conversation-popover-list">
+    <dl class="conversation-popover-list compact">
       <div><dt>Papel</dt><dd>${escapeHtml(role.prefix)} · ${escapeHtml(role.name)}</dd></div>
-      <div><dt>Workspace</dt><dd>${escapeHtml(workspace)}</dd></div>
-      <div><dt>GitHub</dt><dd>${escapeHtml(github)}</dd></div>
-      <div><dt>OpenHands</dt><dd>${escapeHtml(openhands)}</dd></div>
-      <div><dt>Execução</dt><dd>${escapeHtml(execution)}</dd></div>
       ${conversation.ticketId ? `<div><dt>Ticket</dt><dd>#${conversation.ticketId} · ${escapeHtml(conversation.ticketTitle || "")}</dd></div>` : ""}
       ${conversation.prUrl ? `<div><dt>PR</dt><dd><a href="${escapeHtml(conversation.prUrl)}" target="_blank" rel="noreferrer noopener">${escapeHtml(conversation.prUrl)}</a></dd></div>` : ""}
     </dl>
-    <p class="hint">${kind === "Brainstorm" ? "A conversa começa como brainstorm; comandos operacionais na primeira mensagem mudam o tipo." : "Conversa de trabalho iniciada por um comando operacional."}</p>
-    ${conversation.prUrl ? `<button class="btn accent" type="button" id="conversation-review">Revisar PR no Fred</button>` : ""}
-    <button class="btn ghost" type="button" id="conversation-create-feature">Criar feature draft</button>
-    ${conversation.kind === "brainstorm" && !conversation.prUrl ? `<button class="btn ghost" type="button" id="conversation-conclude">Concluir brainstorm e abrir PR</button>` : ""}
+    <div class="conversation-popover-actions-row">
+      ${conversation.prUrl ? `<button class="btn accent" type="button" id="conversation-review">Revisar PR</button>` : ""}
+      <button class="btn ghost" type="button" id="conversation-create-feature">Nova feature</button>
+      ${conversation.kind === "brainstorm" && !conversation.prUrl ? `<button class="btn ghost" type="button" id="conversation-conclude">Concluir brainstorm</button>` : ""}
+    </div>
   `;
   popover.classList.remove("hidden");
   $("#conversation-popover-close")?.addEventListener("click", () => toggleConversationPopover(false));
@@ -4686,7 +4681,7 @@ function renderConversationPopover(conversation) {
     startReview(0, conversation.prUrl);
   });
   $("#conversation-create-feature")?.addEventListener("click", async () => {
-    const title = window.prompt("Título da feature draft", conversation.title);
+    const title = window.prompt("Título da feature draft", displayConversationTitle(conversation.title));
     if (!title?.trim()) return;
     try {
       await api(`/api/conversations/${conversation.id}/features`, {
@@ -4777,7 +4772,7 @@ function renderConversationList() {
             <li class="${conversation.id === state.currentConversationId ? "active" : ""}" data-conversation="${conversation.id}" role="button" tabindex="0">
               <span class="conversation-status ${conversation.status === "working" ? "working" : ""}" aria-label="${conversation.status === "working" ? "trabalhando" : "ociosa"}"></span>
               <span class="conversation-role role-${escapeHtml(conversation.agentRole || "pm")}">${escapeHtml(roleInfo(conversation.agentRole || "pm").prefix)}</span>
-              <span class="conversation-title">${escapeHtml(conversation.title)}</span>
+              <span class="conversation-title">${escapeHtml(displayConversationTitle(conversation.title))}</span>
               ${conversation.status === "ticket" ? `<span class="conversation-stage ticket">ticket${conversation.ticketId ? ` #${conversation.ticketId}` : ""}</span>` : ""}
               ${conversation.status === "pr" ? `<span class="conversation-stage pr">PR${conversation.prUrl ? ` · ${escapeHtml(conversation.prUrl.split("/").pop() || "")}` : ""}</span>` : ""}
             </li>
@@ -4789,7 +4784,7 @@ function renderConversationList() {
   const title = $("#thread-title");
   if (title) {
     const role = roleInfo(current?.agentRole || "pm");
-    title.textContent = current ? `${role.prefix} · ${current.title}` : "Conversa com o agente";
+    title.textContent = current ? `${role.prefix} · ${displayConversationTitle(current.title)}` : "Conversa com o agente";
   }
   const stage = $("#thread-stage");
   if (stage) {

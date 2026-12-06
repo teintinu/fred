@@ -1313,3 +1313,12 @@ recomendacoes e sugestoes.
 draft; features ativas permanecem.
 
 92.4 PRs abertos nao sao fechados e geram aviso.
+
+
+93. 2026-12-06 20:00, POPOVER DE CONVERSA ENXUTO
+
+93.1 O popover deixa de repetir workspace, GitHub, OpenHands e execucao.
+
+93.2 Ficam tipo, titulo, estado, papel, ticket, PR e acoes.
+
+93.3 O titulo e limpo de Markdown e cabecalhos antes de aparecer.

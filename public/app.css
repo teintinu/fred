@@ -3254,3 +3254,14 @@ mark.comment-highlight:focus {
   font-size: 11.5px;
   line-height: 1.5;
 }
+
+.conversation-popover-list.compact {
+  gap: 4px;
+  margin-top: 6px;
+}
+.conversation-popover-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}

@@ -55,6 +55,7 @@ import { consolidateUtterance } from "./conversation";
 import { configSummary, guideFor, keyForProvider, parseConfigIntent } from "./config-assistant";
 import { AGENT_ROLES, detectAgentRole } from "./roles";
 import { detectConversationKind, isCommandLike } from "./conversation-kind";
+import { conversationTitleFromText } from "./conversation-title";
 import { buildWorkspaceContext, needsWorkspaceContext } from "./workspace-context";
 import { OpenHandsBridge } from "./openhands-bridge";
 import { AgentJobRunner, planAgentJobs } from "./agent-jobs";
@@ -2811,7 +2812,7 @@ ${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: $
         );
       }
       if (before === 0 || conversation.title === "Nova conversa") {
-        const title = user.replace(/\s+/g, " ").trim().slice(0, 62);
+        const title = conversationTitleFromText(user);
         ctx.store.updateConversation(conversation.id, { title });
       }
       const kind = before === 0 ? detectConversationKind(user) : conversation.kind;
