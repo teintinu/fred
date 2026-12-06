@@ -568,6 +568,21 @@ export class Store {
         intent TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS product_briefs (
+        conversation_id INTEGER PRIMARY KEY,
+        auto_json TEXT NOT NULL DEFAULT '{}',
+        manual_json TEXT NOT NULL DEFAULT '{}',
+        version INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS product_brief_versions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        content_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_product_brief_versions_conversation ON product_brief_versions(conversation_id);
       CREATE TABLE IF NOT EXISTS brainstorm_sessions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         title TEXT NOT NULL,
@@ -1855,6 +1870,62 @@ export class Store {
       .all(sessionId);
   }
 
+  getProductBrief(conversationId: number): {
+    autoJson: string;
+    manualJson: string;
+    version: number;
+    updatedAt: string;
+  } | null {
+    return (
+      this.db
+        .query<{ autoJson: string; manualJson: string; version: number; updatedAt: string }, [number]>(
+          `SELECT auto_json AS autoJson, manual_json AS manualJson, version, updated_at AS updatedAt
+           FROM product_briefs WHERE conversation_id = ?`,
+        )
+        .get(conversationId) ?? null
+    );
+  }
+
+  saveProductBriefAuto(conversationId: number, json: string): void {
+    const now = new Date().toISOString();
+    this.db
+      .query(
+        `INSERT INTO product_briefs (conversation_id, auto_json, version, updated_at)
+         VALUES (?, ?, 1, ?)
+         ON CONFLICT(conversation_id) DO UPDATE SET
+           auto_json = excluded.auto_json,
+           version = product_briefs.version + 1,
+           updated_at = excluded.updated_at`,
+      )
+      .run(conversationId, json, now);
+    this.db
+      .query(
+        `INSERT INTO product_brief_versions (conversation_id, source, content_json, created_at)
+         VALUES (?, 'auto', ?, ?)`,
+      )
+      .run(conversationId, json, now);
+  }
+
+  saveProductBriefManual(conversationId: number, json: string): void {
+    const now = new Date().toISOString();
+    this.db
+      .query(
+        `INSERT INTO product_briefs (conversation_id, manual_json, version, updated_at)
+         VALUES (?, ?, 1, ?)
+         ON CONFLICT(conversation_id) DO UPDATE SET
+           manual_json = excluded.manual_json,
+           version = product_briefs.version + 1,
+           updated_at = excluded.updated_at`,
+      )
+      .run(conversationId, json, now);
+    this.db
+      .query(
+        `INSERT INTO product_brief_versions (conversation_id, source, content_json, created_at)
+         VALUES (?, 'manual', ?, ?)`,
+      )
+      .run(conversationId, json, now);
+  }
+
   createConversation(workspaceId: number, title = "Nova conversa"): ConversationRecord {
     const now = new Date().toISOString();
     const result = this.db
@@ -1957,6 +2028,8 @@ export class Store {
     this.db.query("DELETE FROM conversation_messages WHERE conversation_id = ?").run(id);
     this.db.query("DELETE FROM agent_jobs WHERE conversation_id = ?").run(id);
     this.db.query("DELETE FROM conversation_features WHERE conversation_id = ?").run(id);
+    this.db.query("DELETE FROM product_briefs WHERE conversation_id = ?").run(id);
+    this.db.query("DELETE FROM product_brief_versions WHERE conversation_id = ?").run(id);
     const result = this.db.query("DELETE FROM conversations WHERE id = ?").run(id);
     return result.changes > 0;
   }

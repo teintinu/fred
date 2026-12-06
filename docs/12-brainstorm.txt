@@ -285,3 +285,29 @@ quando o PO pedir.
 
 11.5 A conversa da feature continua exploratoria: entendimento, alternativas,
 ideias, criticas, riscos, recomendacoes e sugestoes.
+
+
+15. DOCUMENTO DE PRODUTO
+
+15.1 Todo brainstorm mantém um documento de produto vivo, separado das
+features. O documento reúne nome do produto, resumo, visão, objetivos, perfis e
+papéis, problemas, soluções possíveis, regras, leitura técnica, restrições,
+métricas, riscos, pesquisas, pontos em aberto, decisões, glossário e próximos
+passos.
+
+15.2 O documento é atualizado automaticamente ao fim de cada resposta do
+brainstorm, a partir da conversa e das features mapeadas.
+
+15.3 O PO pode abrir Documento no popover da conversa, editar cada seção, salvar
+e copiar o texto. A edição manual prevalece sobre a atualização automática.
+
+15.4 Atualizar do brainstorm regenera a parte automática sem apagar a edição
+manual.
+
+15.5 O documento é a base do SPEC/PRD usado em prototipação, arquitetura,
+planejamento e implementação. Concluir um brainstorm usa esse documento para
+gerar a especificação do PR; cada PR de feature usa o documento e os detalhes
+da feature.
+
+15.6 O documento não substitui o histórico da conversa nem as features: ele é o
+artefato consolidável para as próximas fases.

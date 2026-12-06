@@ -56,6 +56,13 @@ import { configSummary, guideFor, keyForProvider, parseConfigIntent } from "./co
 import { AGENT_ROLES, detectAgentRole } from "./roles";
 import { detectConversationKind, isCommandLike } from "./conversation-kind";
 import { conversationTitleFromText } from "./conversation-title";
+import {
+  emptyBrief,
+  generateProductBrief,
+  mergeBrief,
+  normalizeBrief,
+  renderBriefText,
+} from "./product-brief";
 import { buildWorkspaceContext, needsWorkspaceContext } from "./workspace-context";
 import { OpenHandsBridge } from "./openhands-bridge";
 import { AgentJobRunner, planAgentJobs } from "./agent-jobs";
@@ -173,6 +180,53 @@ async function autoExtractFeatures(
   }
   if (created.length > 0) broadcastLive(["kanban", "features", "conversations"]);
   return created;
+}
+
+function effectiveBrief(ctx: AppContext, conversationId: number) {
+  const row = ctx.store.getProductBrief(conversationId);
+  let auto = emptyBrief();
+  let manual = emptyBrief();
+  try {
+    if (row?.autoJson) auto = normalizeBrief(JSON.parse(row.autoJson));
+    if (row?.manualJson) manual = normalizeBrief(JSON.parse(row.manualJson));
+  } catch {
+    // JSON inválido é tratado como vazio
+  }
+  return {
+    brief: mergeBrief(auto, manual),
+    auto,
+    manual,
+    version: row?.version ?? 0,
+    updatedAt: row?.updatedAt ?? "",
+  };
+}
+
+async function autoUpdateProductBrief(
+  ctx: AppContext,
+  conversation: { id: number; title: string },
+  text: string,
+  reply: string,
+  history: Array<{ role: string; content: string }>,
+  llm: ReturnType<typeof findProvider> | null,
+): Promise<void> {
+  const current = effectiveBrief(ctx, conversation.id);
+  const features = ctx.store
+    .listFeaturesForConversation(conversation.id)
+    .map((feature) => ({ title: feature.title, summary: feature.summary }));
+  const brief = await generateProductBrief({
+    llm,
+    title: conversation.title,
+    history: history.slice(-20).map((message) => ({
+      role: message.role === "user" ? "user" : "assistant",
+      content: message.content,
+    })),
+    text,
+    reply,
+    features,
+    previous: current.brief,
+  });
+  ctx.store.saveProductBriefAuto(conversation.id, JSON.stringify(brief));
+  broadcastLive(["conversations"], { conversationId: conversation.id });
 }
 
 async function brainstormChatReply(
@@ -2407,11 +2461,17 @@ export function createApp(ctx: AppContext) {
             headers,
           );
         }
+        const brief = effectiveBrief(ctx, conversation.id).brief;
+        const briefText = renderBriefText(
+          brief,
+          pendingFeatures.map((feature) => ({ title: feature.title, summary: feature.summary, details: feature.details })),
+        );
         const result = await ctx.brainstorm.conclude({
           conversation,
           workspaceRootUrl: active.rootUrl,
           llm: activeLlm?.descriptor.available ? activeLlm : null,
           features: pendingFeatures,
+          briefText,
         });
         for (const linked of pendingFeatures) {
           ctx.store.setFeatureSpecPr(linked.id, result.url);
@@ -2611,6 +2671,73 @@ ${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: $
         201,
         headers,
       );
+    }
+
+    const briefMatch = pathname.match(/^\/api\/conversations\/(\d+)\/brief$/);
+    if (briefMatch && method === "GET") {
+      const conversationId = Number.parseInt(briefMatch[1]!, 10);
+      const conversation = ctx.store.getConversation(conversationId);
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      const state = effectiveBrief(ctx, conversationId);
+      return json(
+        {
+          brief: state.brief,
+          features: ctx.store.listFeaturesForConversation(conversationId),
+          version: state.version,
+          updatedAt: state.updatedAt,
+        },
+        200,
+        headers,
+      );
+    }
+
+    if (briefMatch && method === "PUT") {
+      const conversationId = Number.parseInt(briefMatch[1]!, 10);
+      const conversation = ctx.store.getConversation(conversationId);
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const sections = normalizeBrief(body.sections);
+      ctx.store.saveProductBriefManual(conversationId, JSON.stringify(sections));
+      ctx.store.addEvent("brainstorm", "Documento de produto editado", conversation.title);
+      broadcastLive(["conversations"], { conversationId });
+      return json({ brief: effectiveBrief(ctx, conversationId).brief }, 200, headers);
+    }
+
+    const briefRefreshMatch = pathname.match(/^\/api\/conversations\/(\d+)\/brief\/refresh$/);
+    if (briefRefreshMatch && method === "POST") {
+      const conversationId = Number.parseInt(briefRefreshMatch[1]!, 10);
+      const conversation = ctx.store.getConversation(conversationId);
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      const active = activeProviders(ctx);
+      const llm = findProvider(ctx.catalog.llm, active.llm);
+      const current = effectiveBrief(ctx, conversationId);
+      const messages = ctx.store.listConversationMessages(80, conversationId);
+      const lastUser = [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
+      const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant")?.content ?? "";
+      const brief = await generateProductBrief({
+        llm: llm?.descriptor.available ? llm : null,
+        title: conversation.title,
+        history: messages.map((message) => ({
+          role: message.role === "user" ? "user" : "assistant",
+          content: message.content,
+        })),
+        text: lastUser,
+        reply: lastAssistant,
+        features: ctx.store.listFeaturesForConversation(conversationId).map((feature) => ({
+          title: feature.title,
+          summary: feature.summary,
+        })),
+        previous: current.brief,
+      });
+      ctx.store.saveProductBriefAuto(conversationId, JSON.stringify(brief));
+      ctx.store.addEvent("brainstorm", "Documento de produto atualizado", conversation.title);
+      broadcastLive(["conversations"], { conversationId });
+      return json({ brief: effectiveBrief(ctx, conversationId).brief }, 200, headers);
     }
 
     const conversationDiffMatch = pathname.match(/^\/api\/conversations\/(\d+)\/diff$/);
@@ -3497,6 +3624,7 @@ ${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: $
           feature,
         );
         const createdFeatures = await autoExtractFeatures(ctx, conversation, text, reply.reply, history, llm);
+        await autoUpdateProductBrief(ctx, conversation, text, reply.reply, history, llm);
         if (createdFeatures.length > 0) {
           reply.reply += `\n\nSeparei na árvore: ${createdFeatures.join("; ")}.`;
           reply.speech = reply.reply;
@@ -3583,6 +3711,7 @@ ${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: $
       }
       if (conversation?.kind === "brainstorm" && (history.length > 0 || !isCommandLike(text))) {
         const createdFeatures = await autoExtractFeatures(ctx, conversation, text, outcome.reply, history, llm);
+        await autoUpdateProductBrief(ctx, conversation, text, outcome.reply, history, llm);
         if (createdFeatures.length > 0) {
           outcome = {
             ...outcome,
@@ -3893,11 +4022,16 @@ ${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: $
       const activeLlm = findProvider(ctx.catalog.llm, activeProviders(ctx).llm);
       ctx.brainstorm.updateDraft(source, ctx.store.listConversationMessages(80, source.id));
       try {
+        const brief = effectiveBrief(ctx, source.id).brief;
+        const briefText = renderBriefText(brief, [
+          { title: feature.title, summary: feature.summary, details: feature.details },
+        ]);
         const result = await ctx.brainstorm.conclude({
           conversation: source,
           workspaceRootUrl: workspace.rootUrl,
           llm: activeLlm?.descriptor.available ? activeLlm : null,
           features: [feature],
+          briefText,
         });
         const updated = ctx.store.setFeatureSpecPr(feature.id, result.url);
         ctx.store.addConversationMessage({

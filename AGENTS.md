@@ -370,6 +370,18 @@ f) O DeepSeek Harness é avaliado como cérebro/planejador alternativo, atrás d
    mesma porta de execução; não substitui o OpenHands nesta fase.
 g) Qualidade do agente é a prioridade; custo é a segunda.
 
+3.42 Documento de produto do brainstorm.
+
+a) Todo brainstorm mantém um documento vivo com nome, resumo, visão, objetivos,
+   papéis, problemas, soluções possíveis, regras, leitura técnica, restrições,
+   métricas, riscos, pesquisas, pontos em aberto, decisões, glossário e próximos
+   passos.
+b) O documento é atualizado automaticamente após cada resposta e pode ser
+   editado no popover em Documento. A edição manual prevalece.
+c) Concluir o brainstorm usa o documento para gerar o SPEC/PRD; cada PR de
+   feature usa o documento e os detalhes da feature.
+d) O documento não substitui as features nem o histórico da conversa.
+
 3.41 Diff e exclusão de conversa.
 
 a) O popover lista as alterações da conversa, incluindo worktrees, features e
@@ -664,6 +676,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
 /api/review/:id/merge, /api/config/json, /api/config-assistant,
 /api/laya/proxy, /api/roles, /api/conversations, /api/conversations/:id,
 /api/conversations/:id/status, /api/conversations/:id/resolve,
+/api/conversations/:id/brief, /api/conversations/:id/brief/refresh,
 /api/conversations/:id/openhands,
 /api/tasks,
 /api/tasks/:id/status, /api/tasks/:id (DELETE).
@@ -678,7 +691,8 @@ lista de ações. O cliente nunca inventa ação; ele executa a lista.
 
 7.1 SQLite em DATA_DIR/fred.db com WAL. Tabelas: settings, features, tasks,
 events, versions, attachments, generated_prototypes, workspaces e
-workspace_repos, brainstorm_sessions, brainstorm_notes, conversations,
+workspace_repos, product_briefs, product_brief_versions, brainstorm_sessions,
+brainstorm_notes, conversations,
 conversation_messages, pending_sessions, review_sessions, review_files e
 review_notes. conversations tem agent_role, openhands_conversation_id, openhands_url e
 openhands_updated_at; conversation_messages tem conversation_id e agent_role.

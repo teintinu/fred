@@ -760,6 +760,29 @@ describe("servidor HTTP", () => {
     store.deleteConversation(conversation.id);
   });
 
+  test("documento de produto pode ser editado e lido", async () => {
+    if (!cookie) cookie = await login();
+    const conversation = store.createConversation(store.activeWorkspace()?.id ?? 1, "Documento editável");
+    const saved = await fetch(`${base}/api/conversations/${conversation.id}/brief`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        sections: {
+          productName: "Pêquáb",
+          summary: "Plataforma de mobilidade",
+          rules: "Menores só acompanhados por responsável.",
+        },
+      }),
+    });
+    expect(saved.status).toBe(200);
+    const read = await fetch(`${base}/api/conversations/${conversation.id}/brief`, { headers: { cookie } });
+    expect(read.status).toBe(200);
+    const payload = (await read.json()) as { brief: Record<string, string> };
+    expect(payload.brief.productName).toBe("Pêquáb");
+    expect(payload.brief.rules).toContain("Menores");
+    store.deleteConversation(conversation.id);
+  });
+
   test("brainstorm mantém o papel PM mesmo com conteúdo de segurança", async () => {
     if (!cookie) cookie = await login();
     const response = await fetch(`${base}/api/conversation`, {

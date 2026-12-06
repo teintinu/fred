@@ -1370,3 +1370,17 @@ concluir.
 97.3 O brainstorm usa PM; mencao a seguranca ou infraestrutura nao troca o papel.
 
 97.4 A extracao tem fallback estrutural por titulos e listas da especificacao.
+
+
+98. 2026-12-06 23:10, DOCUMENTO DE PRODUTO
+
+98.1 Todo brainstorm passa a manter um documento estruturado de produto, alem
+das features.
+
+98.2 O documento e atualizado automaticamente e pode ser editado no canvas.
+
+98.3 A edicao manual prevalece; atualizar do brainstorm regenera apenas a parte
+automatica.
+
+98.4 Concluir brainstorm e abrir PR de feature usam o documento como base do
+SPEC/PRD.

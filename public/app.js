@@ -1716,6 +1716,7 @@ async function checkOpenHands() {
 
 const CANVAS_TITLES = {
   diff: "O que mudou",
+  brief: "Documento do produto",
   chart: "Gráfico",
   kanban: "Kanban",
   prototype: "Protótipo",
@@ -1806,6 +1807,7 @@ function renderCanvas() {
   const type = state.canvas;
   if (!type) return;
   if (type === "diff") return renderDiffCanvas();
+  if (type === "brief") return renderBriefCanvas();
   if (type === "chart") return renderChartCanvas();
   if (type === "kanban") return renderKanbanCanvas();
   if (type === "prototype") return renderPrototypeCanvas();
@@ -1823,6 +1825,121 @@ function renderCanvas() {
   if (type === "help") return renderHelpCanvas();
   if (type === "openhands") return renderOpenHandsCanvas();
   if (type === "write") return renderWriteCanvas();
+}
+
+const BRIEF_SECTIONS = [
+  ["productName", "Nome do produto", "Nome, marca ou codinome."],
+  ["summary", "Resumo", "O que é o produto em poucas linhas."],
+  ["vision", "Visão", "O futuro que o produto quer criar."],
+  ["objectives", "Objetivos", "Resultados de negócio e de usuário."],
+  ["roles", "Perfis e papéis", "Quem usa, quem opera e quem decide."],
+  ["problems", "Problemas", "Dores e oportunidades observadas."],
+  ["solutions", "Soluções possíveis", "Alternativas, hipóteses e caminhos."],
+  ["rules", "Regras de negócio", "Regras, permissões e restrições."],
+  ["technicalNotes", "Leitura técnica", "Arquitetura, dados, integrações e riscos técnicos."],
+  ["constraints", "Restrições", "Técnicas, legais, de custo e de prazo."],
+  ["metrics", "Métricas de sucesso", "Como saber se está funcionando."],
+  ["risks", "Riscos", "O que pode dar errado."],
+  ["research", "Pesquisas e estudos", "O que precisa ser investigado nas próximas fases."],
+  ["openQuestions", "Pontos em aberto", "Dúvidas que ainda não têm resposta."],
+  ["decisions", "Decisões", "Escolhas já feitas pelo PO."],
+  ["glossary", "Glossário", "Termos próprios do produto."],
+  ["nextSteps", "Próximos passos", "O que fazer depois do brainstorm."],
+];
+
+function briefText(data) {
+  const lines = ["DOCUMENTO DE PRODUTO", ""];
+  for (const [id, label] of BRIEF_SECTIONS) {
+    const value = String(data.brief?.[id] ?? "").trim();
+    if (value) lines.push(label.toUpperCase(), value, "");
+  }
+  if (data.features?.length) {
+    lines.push("FEATURES MAPEADAS");
+    data.features.forEach((feature) => lines.push(`- ${feature.title}: ${feature.summary || ""}`));
+    lines.push("");
+  }
+  return lines.join("\n").trim();
+}
+
+function paintBriefCanvas(data) {
+  const sections = data.brief ?? {};
+  canvasBody.innerHTML = `
+    <div class="brief-head">
+      <p class="source-tag">Documento vivo do brainstorm · versão ${data.version ?? 0}</p>
+      <p class="hint">Editável. O Fred atualiza automaticamente, mas o que você salvar aqui prevalece.</p>
+      <div class="brief-toolbar">
+        <button class="btn ghost" type="button" id="brief-refresh">Atualizar do brainstorm</button>
+        <button class="btn ghost" type="button" id="brief-copy">Copiar texto</button>
+      </div>
+    </div>
+    <div class="brief-grid">
+      ${BRIEF_SECTIONS.map(([id, label, hint]) => `
+        <label class="brief-field">
+          <span>${label}</span>
+          <small>${hint}</small>
+          <textarea data-brief="${id}" rows="2">${escapeHtml(sections[id] ?? "")}</textarea>
+        </label>
+      `).join("")}
+    </div>
+    ${data.features?.length ? `<section class="brief-features"><h3>Features mapeadas</h3>${data.features.map((feature) => `<p><strong>${escapeHtml(feature.title)}</strong> · ${escapeHtml(feature.summary || "")}</p>`).join("")}</section>` : ""}
+    <div class="brief-actions">
+      <button class="btn" type="button" id="brief-save">Salvar documento</button>
+    </div>
+  `;
+  $$("[data-brief]", canvasBody).forEach((textarea) => {
+    textarea.addEventListener("input", () => {
+      textarea.style.height = "auto";
+      textarea.style.height = `${Math.min(Math.max(textarea.scrollHeight, 54), 250)}px`;
+    });
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(Math.max(textarea.scrollHeight, 54), 250)}px`;
+  });
+  $("#brief-refresh")?.addEventListener("click", async () => {
+    try {
+      const id = state.canvasPayload.conversationId ?? state.currentConversationId;
+      await api(`/api/conversations/${id}/brief/refresh`, { method: "POST" });
+      await renderBriefCanvas();
+      toast("Documento atualizado a partir do brainstorm.");
+    } catch (error) {
+      toast(error.message);
+    }
+  });
+  $("#brief-copy")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(briefText(data));
+      toast("Documento copiado.");
+    } catch {
+      toast("Não foi possível copiar o documento.");
+    }
+  });
+  $("#brief-save")?.addEventListener("click", async () => {
+    const sections = Object.fromEntries($$("[data-brief]", canvasBody).map((field) => [field.getAttribute("data-brief"), field.value]));
+    try {
+      const id = state.canvasPayload.conversationId ?? state.currentConversationId;
+      await api(`/api/conversations/${id}/brief`, {
+        method: "PUT",
+        body: JSON.stringify({ sections }),
+      });
+      toast("Documento salvo.");
+    } catch (error) {
+      toast(error.message);
+    }
+  });
+}
+
+async function renderBriefCanvas() {
+  canvasBody.innerHTML = `<p class="source-tag">carregando documento...</p>`;
+  const id = state.canvasPayload.conversationId ?? state.currentConversationId;
+  if (!id) {
+    canvasBody.innerHTML = `<div class="empty-state"><h2>Nenhuma conversa aberta</h2><p>Abra um brainstorm para editar o documento do produto.</p></div>`;
+    return;
+  }
+  try {
+    const data = await api(`/api/conversations/${id}/brief`);
+    paintBriefCanvas(data);
+  } catch (error) {
+    canvasBody.innerHTML = `<p class="source-tag">falha ao carregar documento: ${escapeHtml(error.message)}</p>`;
+  }
 }
 
 async function renderDiffCanvas() {
@@ -4693,12 +4810,17 @@ function renderConversationPopover(conversation) {
       ${conversation.prUrl ? `<div><dt>PR</dt><dd><a href="${escapeHtml(conversation.prUrl)}" target="_blank" rel="noreferrer noopener">${escapeHtml(conversation.prUrl)}</a></dd></div>` : ""}
     </dl>
     <div class="conversation-popover-actions-row">
+      <button class="btn ghost" type="button" id="conversation-brief">Documento</button>
       ${conversation.prUrl ? `<button class="btn accent" type="button" id="conversation-review">Revisar PR</button>` : ""}
       ${conversation.kind === "brainstorm" && !conversation.prUrl ? `<button class="btn ghost" type="button" id="conversation-conclude">Concluir brainstorm</button>` : ""}
     </div>
   `;
   popover.classList.remove("hidden");
   $("#conversation-popover-close")?.addEventListener("click", () => toggleConversationPopover(false));
+  $("#conversation-brief")?.addEventListener("click", () => {
+    toggleConversationPopover(false);
+    openCanvas("brief", { conversationId: conversation.id });
+  });
   $("#conversation-diff")?.addEventListener("click", () => void showConversationDiff(conversation.id));
   $("#conversation-delete")?.addEventListener("click", () => void deleteConversation(conversation.id));
   $("#conversation-review")?.addEventListener("click", () => {

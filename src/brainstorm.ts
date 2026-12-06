@@ -128,6 +128,7 @@ A consolidar quando o PO concluir o brainstorm.
     workspaceRootUrl: string;
     llm: LlmProvider | null;
     features?: BrainstormFeature[];
+    briefText?: string;
   }): Promise<ConcludedBrainstorm> {
     const github = this.github();
     if (!github.token) throw new Error("GitHub sem token para abrir o PR da especificação.");
@@ -138,12 +139,13 @@ A consolidar quando o PO concluir o brainstorm.
     if (!draft.trim()) throw new Error("Não há rascunho de especificação para concluir.");
 
     let spec = draft;
+    const source = [input.briefText?.trim(), draft].filter(Boolean).join("\n\nTRANSCRICAO DO BRAINSTORM:\n");
     if (input.llm) {
       try {
         spec = await input.llm.complete({
           system:
-            "Transforme o brainstorm abaixo em uma especificação em texto plano, em português do Brasil, sem Markdown. Use as seções: PROBLEMA, OBJETIVO, ESCOPO, FORA DE ESCOPO, DECISOES, CRITERIOS DE ACEITE, RISCOS e PONTOS EM ABERTO. Não invente decisão que não esteja no texto.",
-          messages: [{ role: "user", content: draft.slice(0, 24_000) }],
+            "Transforme o documento de produto e o brainstorm abaixo em uma especificação em texto plano, em português do Brasil, sem Markdown. Use as seções: PROBLEMA, OBJETIVO, ESCOPO, FORA DE ESCOPO, PERFIS, REGRAS, DECISOES, CRITERIOS DE ACEITE, RISCOS, PESQUISAS e PONTOS EM ABERTO. Não invente decisão que não esteja no texto.",
+          messages: [{ role: "user", content: source.slice(0, 32_000) }],
         });
       } catch {
         // mantém o rascunho

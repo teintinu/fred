@@ -47,4 +47,10 @@ description: Conduzir brainstorm exploratório, descobrir features e consolidar 
     branch a partir de main, traduz as linhas alteradas quando houver segundo
     idioma e abre o PR em draft. O PR é um artefato de especificação.
 
-11. O agente nunca aprova nem faz merge do próprio PR.
+11. O brainstorm mantém um documento de produto vivo com nome, resumo, visão,
+    objetivos, papéis, problemas, soluções possíveis, regras, leitura técnica,
+    restrições, métricas, riscos, pesquisas, dúvidas, decisões, glossário e
+    próximos passos. O documento é atualizado automaticamente e pode ser editado
+    pelo PO; a edição manual prevalece.
+
+12. O agente nunca aprova nem faz merge do próprio PR.
