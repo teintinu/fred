@@ -955,3 +955,22 @@ automaticamente.
 
 62.7 Arquiteto, QA, Backend e Frontend entram como papeis; o desenvolvimento vem
 por skills.
+
+
+63. 2026-12-06 03:35, REVISAO DO DEPLOY
+
+63.1 Alfa e automatico apos merge; beta e producao sao pedidos manuais.
+
+63.2 Beta recebe tudo homologado e elegivel em alfa ou apenas features
+escolhidas.
+
+63.3 Producao usa o mesmo artefato homologado em beta, sem rebuild.
+
+63.4 Homologacao e manual, com pendencia, conversa, checklist e evidencias.
+
+63.5 Feature reprovada gera bloqueio; a conversa pode faze-la voltar a qualquer
+fase.
+
+63.6 Rollback automatico em falha de smoke test e manual por pedido do PO.
+
+63.7 O PO sempre ve o plano e confirma antes de beta e producao.

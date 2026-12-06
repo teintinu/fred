@@ -355,6 +355,18 @@ f) O DeepSeek Harness é avaliado como cérebro/planejador alternativo, atrás d
    mesma porta de execução; não substitui o OpenHands nesta fase.
 g) Qualidade do agente é a prioridade; custo é a segunda.
 
+3.39 Deploy.
+
+a) Alfa e automatico apos merge; beta e producao sao pedidos manuais do PO.
+b) Beta pode receber tudo homologado e elegivel em alfa ou apenas features
+   escolhidas.
+c) Producao usa o mesmo artefato homologado em beta, sem rebuild.
+d) A homologacao e manual, com pendencia, conversa, checklist e evidencias.
+e) Feature reprovada gera bloqueio; a conversa pode faze-la voltar a qualquer
+   fase.
+f) Ha rollback automatico em falha de smoke test e manual por pedido do PO.
+g) O PO sempre ve o plano e confirma antes de beta e producao.
+
 3.38 Implementação.
 
 a) Um PR por issue, uma branch por issue e um worktree isolado.
@@ -545,6 +557,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   | + 19-arquitetura.txt Fases de arquitetura, consolidação e PRs
   | + 20-planejamento.txt Planejamento no GitHub, tarefas e aprovação
   | + 21-implementacao.txt PRs, branches, worktrees e skills
+  | + 22-deploy.txt Alfa, beta, producao, homologacao e rollback
   + rascunhos/                     Material legado, leitura só sob pedido
   + src/
   | + config.ts                    Leitura de ambiente e defaults
