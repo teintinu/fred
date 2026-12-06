@@ -1142,3 +1142,14 @@ consolidation.lock.yaml e docs/architecture/index.html.
 77.3 O merge e sincronizado e o status fica guardado por workspace.
 
 77.4 A consolidacao global nao bloqueia o planejamento individual.
+
+
+78. 2026-12-06 11:40, TESTE LOCAL E LIMPEZA DE PR
+
+78.1 O template do PR de implementacao inclui Como testar localmente.
+
+78.2 O resultado do agente e incluido no PR para orientar o teste local.
+
+78.3 O Fred sincroniza PRs mergeados e remove branch/worktree do job.
+
+78.4 A aprovacao de PR continua sendo do PO no GitHub ou no review do Fred.

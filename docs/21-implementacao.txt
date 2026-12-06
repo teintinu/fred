@@ -103,6 +103,10 @@ banco, testes, build, deploy, GitHub Actions e observabilidade.
 
 10. ESTADO ATUAL
 
-10.1 A fase ainda não está implementada no código.
+10.1 O template de PR inclui a seção Como testar localmente.
 
-10.2 Este documento é a referência para a implementação.
+10.2 O PR criado pelo Fred carrega o resultado do agente e os comandos informados.
+
+10.3 O Fred detecta PR mergeado e remove branch/worktree do job.
+
+10.4 A aprovação de PR ainda depende do GitHub e do fluxo de review.

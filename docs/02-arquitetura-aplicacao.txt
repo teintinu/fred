@@ -349,6 +349,7 @@ do OpenHands configurado.
 | feature_architecture_parts | Problema, solução e infraestrutura   |
 | consolidação da feature | index.html, YAML e SVG derivados       |
 | workspace_consolidations | PR e status da consolidação global   |
+| agent_jobs | Tarefas delegadas, PR, worktree e limpeza  |
 | conversation_features | Features originadas por uma conversa     |
 | workspaces   | Raiz Git, branch, clone, status e ativo           |
 | workspace_repos | Submódulos de cada workspace                   |

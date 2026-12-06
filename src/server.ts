@@ -18,6 +18,7 @@ import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml
 import { FeaturePrototypeService } from "./feature-prototypes";
 import { GitHubPrototypePublisher, slugify } from "./github-prototype";
 import { buildArchitectureYaml, buildConsolidationHtml, buildDependenciesSvg } from "./architecture-consolidation";
+import { cleanupMergedAgentPRs } from "./pr-cleanup";
 import {
   buildConsolidationLock,
   buildWorkspaceArchitectureHtml,
@@ -4101,6 +4102,7 @@ export function startServer(baseConfig: AppConfig): {
     void syncArchitectureParts(ctx);
     void syncArchitectureConsolidations(ctx);
     void syncWorkspaceConsolidations(ctx);
+    void cleanupMergedAgentPRs(store, githubPulls);
   }, 60_000);
   (planningTimer as { unref?: () => void }).unref?.();
   setTimeout(() => {
@@ -4110,7 +4112,8 @@ export function startServer(baseConfig: AppConfig): {
     void syncArchitectureParts(ctx);
     void syncArchitectureConsolidations(ctx);
     void syncWorkspaceConsolidations(ctx);
-  }, 2_000);
+    void cleanupMergedAgentPRs(store, githubPulls);
+  }, 5_000);
   const handler = createApp(ctx);
 
   const server = Bun.serve({

@@ -201,6 +201,7 @@ async function createPullRequest(input: {
   role: string;
   token: string;
   apiUrl: string;
+  result: string;
 }): Promise<{ url: string; note: string }> {
   const remote = runGit(input.rootPath, ["remote", "get-url", "origin"]);
   if (!remote.ok) return { url: "", note: "Repositório remoto não encontrado." };
@@ -252,6 +253,11 @@ async function createPullRequest(input: {
     `Entregável: ${input.deliverable || "resultado da tarefa"}.`,
     "Trabalho executado em worktree isolado. Este PR não foi aprovado nem mergeado pelo agente.",
     "A aprovação é do PO ou do fluxo de review do Fred.",
+    "",
+    "## Como testar localmente",
+    input.result.trim()
+      ? input.result.trim().slice(0, 4_000)
+      : "Execute os testes e o build do repositório no worktree deste PR e confirme os critérios de aceite da tarefa.",
   ].join("\n\n");
   const response = await fetch(
     `${input.apiUrl.replace(/\/+$/, "")}/repos/${parsed.owner}/${parsed.repo}/pulls`,
@@ -331,6 +337,7 @@ export class AgentJobRunner {
           `Contexto do projeto:\n${input.workspaceContext.slice(0, 12_000)}`,
           "Trabalhe apenas neste worktree. Preserve comportamento, rode testes e build aplicáveis. Você pode criar branch, commit e PR; nunca aprove, faça merge, crie tag ou faça deploy.",
           "Ao terminar, responda com o que mudou, evidências de teste, caminho do worktree e pendências.",
+          "Inclua uma seção Como testar localmente com comandos de instalação, teste e build.",
         ].join("\n\n");
         const created = await this.openhands.createConversation(prompt, undefined, worktreePath, true);
         this.store.updateAgentJob(job.id, {
@@ -445,6 +452,7 @@ export class AgentJobRunner {
               role: current.role,
               token: github.token,
               apiUrl: github.apiUrl || "https://api.github.com",
+              result: finalResult,
             });
             if (opened.url) {
               prUrl = opened.url;
