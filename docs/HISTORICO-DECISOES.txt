@@ -1335,3 +1335,13 @@ automatica.
 
 94.4 Concluir brainstorm abre especificacao em PR e nao exclui a conversa;
 excluir descarta as alteracoes.
+
+
+95. 2026-12-06 21:00, CONCLUIR VERSUS EXCLUIR
+
+95.1 Concluir brainstorm cria PR apenas das features que ainda nao tem PR
+individual.
+
+95.2 Se todas ja tem PR, a conversa apenas informa; nao cria PR duplicado.
+
+95.3 Excluir a conversa descarta alteracoes e nao e a mesma acao de concluir.

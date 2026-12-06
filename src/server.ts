@@ -2384,14 +2384,27 @@ export function createApp(ctx: AppContext) {
       const activeLlm = findProvider(ctx.catalog.llm, activeProviders(ctx).llm);
       ctx.brainstorm.updateDraft(conversation, ctx.store.listConversationMessages(80, conversation.id));
       try {
+        const linkedFeatures = ctx.store.listFeaturesForConversation(conversation.id);
+        const pendingFeatures = linkedFeatures.filter((feature) => !feature.specPrUrl);
+        if (linkedFeatures.length > 0 && pendingFeatures.length === 0) {
+          return json(
+            {
+              conversation,
+              prUrl: "",
+              reused: true,
+              message: "Todas as features já têm PR de especificação. Use a árvore para revisar cada uma.",
+            },
+            200,
+            headers,
+          );
+        }
         const result = await ctx.brainstorm.conclude({
           conversation,
           workspaceRootUrl: active.rootUrl,
           llm: activeLlm?.descriptor.available ? activeLlm : null,
-          features: ctx.store.listFeaturesForConversation(conversation.id),
+          features: pendingFeatures,
         });
-        const linkedFeatures = ctx.store.listFeaturesForConversation(conversation.id);
-        for (const linked of linkedFeatures) {
+        for (const linked of pendingFeatures) {
           ctx.store.setFeatureSpecPr(linked.id, result.url);
         }
         const updated = ctx.store.updateConversation(conversation.id, {

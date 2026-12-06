@@ -2088,13 +2088,17 @@ async function concludeBrainstorm(conversationId = state.currentConversationId) 
   if (!conversationId) return;
   try {
     const result = await api(`/api/conversations/${conversationId}/conclude`, { method: "POST" });
-    state.conversations = state.conversations.map((conversation) =>
-      conversation.id === conversationId
-        ? { ...conversation, status: "pr", prUrl: result.prUrl }
-        : conversation,
-    );
-    renderConversationList();
-    toast(`Especificação enviada em PR draft: ${result.prUrl}`);
+    if (result.prUrl) {
+      state.conversations = state.conversations.map((conversation) =>
+        conversation.id === conversationId
+          ? { ...conversation, status: "pr", prUrl: result.prUrl }
+          : conversation,
+      );
+      renderConversationList();
+      toast(`Especificação enviada em PR draft: ${result.prUrl}`);
+    } else {
+      toast(result.message ?? "Todas as features já têm PR de especificação.");
+    }
     await refreshCurrentConversation();
   } catch (error) {
     toast(`Falha ao concluir brainstorm: ${error.body?.error ?? error.message}`);

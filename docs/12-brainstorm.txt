@@ -253,5 +253,7 @@ d) fechar, adiar, reabrir ou excluir a feature.
 feature segue para prototipação depois do merge da especificação, sem encerrar
 o brainstorm das demais.
 
-10.23 Concluir o brainstorm cria a especificação e o PR; não exclui a conversa.
-Excluir a conversa descarta mensagens, tarefas, worktrees e features draft.
+10.23 Concluir o brainstorm cria a especificação e o PR apenas para as features
+que ainda não têm PR individual; não exclui a conversa. Se todas já têm PR, a
+conclusão apenas informa isso. Excluir a conversa descarta mensagens, tarefas,
+worktrees e features draft.
