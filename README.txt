@@ -189,7 +189,10 @@ remove branch/worktree após o merge.
 por pedido manual e producao por pedido manual. Beta e producao usam o mesmo
 artefato imutavel.
 
-2.44 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.44 A fundação do ciclo de vida registra feature draft, identificação F-NNN,
+fase e vínculo com a conversa. As fases seguintes evoluem sobre essa base.
+
+2.45 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa

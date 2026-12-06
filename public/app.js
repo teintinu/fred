@@ -1300,7 +1300,7 @@ function renderSidebar() {
             <li data-feature="${feature.id}" role="button" tabindex="0">
               <div>
                 <strong>${escapeHtml(feature.title)}</strong>
-                <small>${escapeHtml(feature.stage)} · ${escapeHtml(feature.repo)}</small>
+                <small>${escapeHtml(feature.key || "rascunho")} · ${escapeHtml(feature.phase)} · ${escapeHtml(feature.repo)}</small>
               </div>
             </li>
           `,
@@ -2135,6 +2135,10 @@ function renderKanbanCanvas() {
     canvasBody.innerHTML = `
       ${tabs}
       <p class="source-tag">workspace: ${escapeHtml(activeWorkspace?.name ?? "nenhum")}</p>
+      <div class="task-create">
+        <input id="new-feature-title" placeholder="Título da feature draft..." aria-label="Título da nova feature" />
+        <button class="btn ghost" type="button" id="create-feature">Criar feature</button>
+      </div>
       ${
         features.length
           ? `<ol class="queue">
@@ -2145,8 +2149,8 @@ function renderKanbanCanvas() {
                       <span class="pos">${String(feature.position).padStart(2, "0")}</span>
                       <div class="q-title">
                         <strong>${escapeHtml(feature.title)}</strong>
-                        <span class="stage-pill">${escapeHtml(feature.stage)}</span>
-                        <small>${escapeHtml(feature.repo)} · ${escapeHtml(feature.flag)}</small>
+                        <span class="stage-pill">${escapeHtml(feature.phase)}</span>
+                        <small>${escapeHtml(feature.key || "rascunho")} · ${escapeHtml(feature.repo)} · ${escapeHtml(feature.flag)}</small>
                       </div>
                       <button class="btn ghost" type="button" data-prioritize="${feature.id}">Priorizar</button>
                     </li>
@@ -2163,6 +2167,21 @@ function renderKanbanCanvas() {
       <p class="chart-note">A posição 1 recebe alocação máxima de workers. Priorizar aqui é a mesma ação do comando de voz.</p>
     `;
     $("#kanban-settings")?.addEventListener("click", () => openCanvas("workspaces"));
+    $("#create-feature")?.addEventListener("click", async () => {
+      const input = $("#new-feature-title");
+      const title = input?.value.trim() ?? "";
+      if (!title) {
+        toast("Informe o título da feature.");
+        return;
+      }
+      try {
+        await api("/api/features", { method: "POST", body: JSON.stringify({ title }) });
+        await refreshState();
+        renderCanvas();
+      } catch (error) {
+        toast(error.message);
+      }
+    });
   } else {
     canvasBody.innerHTML = `
       ${tabs}

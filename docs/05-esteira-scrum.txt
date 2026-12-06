@@ -446,3 +446,8 @@ são removidos após o merge.
 
 9.9 O deploy esta detalhado em docs/22-deploy.txt. Alfa e automatico; beta e
 producao sao pedidos manuais; homologacao e manual e gera pendencia.
+
+
+9.10 A fundação do ciclo de vida está implementada: a feature nasce draft, recebe
+identificação F-NNN na aprovação e avança por brainstorm, prototipação,
+arquitetura, planejamento, implementação, deploy e concluída.

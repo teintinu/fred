@@ -974,3 +974,18 @@ fase.
 63.6 Rollback automatico em falha de smoke test e manual por pedido do PO.
 
 63.7 O PO sempre ve o plano e confirma antes de beta e producao.
+
+
+64. 2026-12-06 04:05, FUNDACAO DO CICLO DE VIDA
+
+64.1 A tabela features passa a guardar feature_key, phase, status e created_at.
+
+64.2 A feature nasce draft, sem identificacao. A aprovacao atribui F-NNN e
+inicia a prototipacao.
+
+64.3 A conversa guarda feature_id para vincular a feature em descoberta.
+
+64.4 Entram as rotas de criacao, aprovacao, mudanca de fase e listagem de
+features.
+
+64.5 O kanban mostra identificacao, fase e status draft.

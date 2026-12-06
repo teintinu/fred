@@ -62,14 +62,18 @@ entrega apenas para a sessão autenticada.
 3.1 Feature.
 
 a) id: inteiro estável.
-b) title: nome curto em português.
-c) summary: uma frase de valor.
-d) stage: backlog, brainstorm, prototipacao, arquitetura, pronto-squad,
+b) key: identificação F-NNN, vazia enquanto a feature está em draft.
+c) title: nome curto em português.
+d) summary: uma frase de valor.
+e) stage: backlog, brainstorm, prototipacao, arquitetura, pronto-squad,
    desenvolvimento, homologacao ou producao.
-e) position: ordem oficial da fila, começando em um.
-f) repo: repositório alvo.
-g) flag: feature flag associada.
-h) updatedAt: instante da última mudança.
+f) phase: brainstorm, prototipacao, arquitetura, planejamento, implementacao,
+   deploy ou concluida.
+g) status: draft, active ou archived.
+h) position: ordem oficial da fila, começando em um.
+i) repo: repositório alvo.
+j) flag: feature flag associada.
+k) createdAt e updatedAt: instantes de criação e da última mudança.
 
 3.2 Task.
 
@@ -327,7 +331,7 @@ do OpenHands configurado.
 | Tabela      | Uso                                                 |
 +-------------+-----------------------------------------------------+
 | settings    | Provedor ativo por capacidade e preferências        |
-| features    | Portfólio priorizado                               |
+| features    | Portfólio, identificação, fase e status             |
 | tasks       | Tarefas técnicas por feature                        |
 | events      | Trilha de auditoria visível                         |
 | versions    | Tags e status de promoção                           |
@@ -401,6 +405,10 @@ estado vazio; nenhum número é inventado.
 | /api/diff                    | GET    | Diff do workspace ativo       |
 | /api/metrics                 | GET    | Métricas                      |
 | /api/command                 | POST   | Interpretar comando           |
+| /api/features                | GET    | Listar features               |
+| /api/features                | POST   | Criar feature em draft        |
+| /api/features/:id/approve    | POST   | Atribuir F-NNN e ativar       |
+| /api/features/:id/phase      | POST   | Avançar ou corrigir a fase    |
 | /api/features/:id/priority   | POST   | Mover feature para o topo     |
 | /api/versions                | GET    | Listar versões                |
 | /api/deploy/promote          | POST   | Registrar promoção            |

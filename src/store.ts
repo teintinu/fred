@@ -13,14 +13,29 @@ export type FeatureStage =
 
 export type TaskStatus = "blocked" | "todo" | "progress" | "review" | "testing" | "done";
 
+export type FeaturePhase =
+  | "brainstorm"
+  | "prototipacao"
+  | "arquitetura"
+  | "planejamento"
+  | "implementacao"
+  | "deploy"
+  | "concluida";
+
+export type FeatureStatus = "draft" | "active" | "archived";
+
 export interface Feature {
   id: number;
+  key: string;
   title: string;
   summary: string;
   stage: FeatureStage;
+  phase: FeaturePhase;
+  status: FeatureStatus;
   position: number;
   repo: string;
   flag: string;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -120,6 +135,7 @@ export interface ReviewNoteRecord {
 export interface ConversationRecord {
   id: number;
   workspaceId: number;
+  featureId: number;
   title: string;
   status: "idle" | "working" | "ticket" | "pr" | "resolved";
   kind: "brainstorm" | "task";
@@ -427,6 +443,25 @@ export class Store {
       .query<{ name: string }, []>("PRAGMA table_info(tasks)")
       .all()
       .map((column) => column.name);
+    const featureColumns = this.db
+      .query<{ name: string }, []>("PRAGMA table_info(features)")
+      .all()
+      .map((column) => column.name);
+    if (!featureColumns.includes("feature_key")) {
+      this.db.exec("ALTER TABLE features ADD COLUMN feature_key TEXT NOT NULL DEFAULT '';");
+    }
+    if (!featureColumns.includes("phase")) {
+      this.db.exec("ALTER TABLE features ADD COLUMN phase TEXT NOT NULL DEFAULT 'brainstorm';");
+    }
+    if (!featureColumns.includes("status")) {
+      this.db.exec("ALTER TABLE features ADD COLUMN status TEXT NOT NULL DEFAULT 'active';");
+    }
+    if (!featureColumns.includes("created_at")) {
+      this.db.exec("ALTER TABLE features ADD COLUMN created_at TEXT NOT NULL DEFAULT '';");
+    }
+    this.db.exec(
+      "UPDATE features SET feature_key = 'F-' || printf('%03d', id) WHERE feature_key = '' AND status = 'active';",
+    );
     if (!taskColumns.includes("workspace_id")) {
       this.db.exec("ALTER TABLE tasks ADD COLUMN workspace_id INTEGER NOT NULL DEFAULT 0;");
     }
@@ -450,6 +485,9 @@ export class Store {
       .query<{ name: string }, []>("PRAGMA table_info(conversations)")
       .all()
       .map((column) => column.name);
+    if (!conversationColumns.includes("feature_id")) {
+      this.db.exec("ALTER TABLE conversations ADD COLUMN feature_id INTEGER NOT NULL DEFAULT 0;");
+    }
     if (!conversationColumns.includes("agent_role")) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN agent_role TEXT NOT NULL DEFAULT 'pm';");
     }
@@ -509,6 +547,17 @@ export class Store {
     repo?: string;
     flag?: string;
   }): Feature {
+    const feature = this.createDraftFeature(input);
+    return this.approveFeature(feature.id, input.stage ?? "backlog")!;
+  }
+
+  createDraftFeature(input: {
+    title: string;
+    summary?: string;
+    stage?: FeatureStage;
+    repo?: string;
+    flag?: string;
+  }): Feature {
     const now = new Date().toISOString();
     const row = this.db
       .query<{ next: number }, []>("SELECT COALESCE(MAX(position), 0) + 1 AS next FROM features")
@@ -516,8 +565,8 @@ export class Store {
     const position = row?.next ?? 1;
     const result = this.db
       .query(
-        `INSERT INTO features (title, summary, stage, position, repo, flag, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO features (feature_key, title, summary, stage, phase, status, position, repo, flag, created_at, updated_at)
+         VALUES ('', ?, ?, ?, 'brainstorm', 'draft', ?, ?, ?, ?, ?)`,
       )
       .run(
         input.title,
@@ -527,14 +576,59 @@ export class Store {
         input.repo ?? "",
         input.flag ?? "",
         now,
+        now,
       );
     return this.getFeature(Number(result.lastInsertRowid))!;
+  }
+
+  approveFeature(id: number, stage: FeatureStage = "prototipacao"): Feature | null {
+    const feature = this.getFeature(id);
+    if (!feature) return null;
+    const now = new Date().toISOString();
+    const key = feature.key || `F-${String(feature.id).padStart(3, "0")}`;
+    const phase =
+      stage === "desenvolvimento"
+        ? "implementacao"
+        : stage === "homologacao"
+          ? "deploy"
+          : stage === "producao"
+            ? "concluida"
+            : stage === "arquitetura"
+              ? "arquitetura"
+              : stage === "prototipacao"
+                ? "prototipacao"
+                : "brainstorm";
+    this.db
+      .query(
+        `UPDATE features SET feature_key = ?, status = 'active', phase = ?, stage = ?, updated_at = ? WHERE id = ?`,
+      )
+      .run(key, phase, stage, now, id);
+    return this.getFeature(id);
+  }
+
+  setFeaturePhase(id: number, phase: FeaturePhase): Feature | null {
+    const feature = this.getFeature(id);
+    if (!feature) return null;
+    this.db
+      .query("UPDATE features SET phase = ?, updated_at = ? WHERE id = ?")
+      .run(phase, new Date().toISOString(), id);
+    return this.getFeature(id);
+  }
+
+  setFeatureStatus(id: number, status: FeatureStatus): Feature | null {
+    const feature = this.getFeature(id);
+    if (!feature) return null;
+    this.db
+      .query("UPDATE features SET status = ?, updated_at = ? WHERE id = ?")
+      .run(status, new Date().toISOString(), id);
+    return this.getFeature(id);
   }
 
   listFeatures(): Feature[] {
     return this.db
       .query<Feature, []>(
-        `SELECT id, title, summary, stage, position, repo, flag, updated_at AS updatedAt
+        `SELECT id, feature_key AS key, title, summary, stage, phase, status, position, repo, flag,
+                created_at AS createdAt, updated_at AS updatedAt
          FROM features ORDER BY position ASC, id ASC`,
       )
       .all();
@@ -544,7 +638,8 @@ export class Store {
     return (
       this.db
         .query<Feature, [number]>(
-          `SELECT id, title, summary, stage, position, repo, flag, updated_at AS updatedAt
+          `SELECT id, feature_key AS key, title, summary, stage, phase, status, position, repo, flag,
+                  created_at AS createdAt, updated_at AS updatedAt
            FROM features WHERE id = ?`,
         )
         .get(id) ?? null
@@ -975,8 +1070,8 @@ export class Store {
     const now = new Date().toISOString();
     const result = this.db
       .query(
-        `INSERT INTO conversations (workspace_id, title, status, agent_role, created_at, updated_at)
-         VALUES (?, ?, 'idle', 'pm', ?, ?)`,
+        `INSERT INTO conversations (workspace_id, feature_id, title, status, agent_role, created_at, updated_at)
+         VALUES (?, 0, ?, 'idle', 'pm', ?, ?)`,
       )
       .run(workspaceId, title.slice(0, 120), now, now);
     return this.getConversation(Number(result.lastInsertRowid))!;
@@ -986,7 +1081,7 @@ export class Store {
     return (
       this.db
         .query<ConversationRecord, [number]>(
-          `SELECT id, workspace_id AS workspaceId, title, status, kind, agent_role AS agentRole,
+          `SELECT id, workspace_id AS workspaceId, feature_id AS featureId, title, status, kind, agent_role AS agentRole,
                   ticket_id AS ticketId, ticket_title AS ticketTitle, pr_url AS prUrl,
                   openhands_conversation_id AS openhandsConversationId,
                   openhands_url AS openhandsUrl, openhands_updated_at AS openhandsUpdatedAt,
@@ -1000,7 +1095,7 @@ export class Store {
   listConversations(workspaceId: number): ConversationRecord[] {
     return this.db
       .query<ConversationRecord, [number]>(
-        `SELECT id, workspace_id AS workspaceId, title, status, kind, agent_role AS agentRole,
+        `SELECT id, workspace_id AS workspaceId, feature_id AS featureId, title, status, kind, agent_role AS agentRole,
                 ticket_id AS ticketId, ticket_title AS ticketTitle, pr_url AS prUrl,
                 openhands_conversation_id AS openhandsConversationId,
                 openhands_url AS openhandsUrl, openhands_updated_at AS openhandsUpdatedAt,
@@ -1015,7 +1110,7 @@ export class Store {
     return (
       this.db
         .query<ConversationRecord, [number]>(
-          `SELECT id, workspace_id AS workspaceId, title, status, kind, agent_role AS agentRole,
+          `SELECT id, workspace_id AS workspaceId, feature_id AS featureId, title, status, kind, agent_role AS agentRole,
                   ticket_id AS ticketId, ticket_title AS ticketTitle, pr_url AS prUrl,
                   openhands_conversation_id AS openhandsConversationId,
                   openhands_url AS openhandsUrl, openhands_updated_at AS openhandsUpdatedAt,
@@ -1031,6 +1126,7 @@ export class Store {
     id: number,
     input: {
       title?: string;
+      featureId?: number;
       status?: "idle" | "working" | "ticket" | "pr" | "resolved";
       kind?: "brainstorm" | "task";
       agentRole?: string;
@@ -1046,12 +1142,13 @@ export class Store {
     if (!conversation) return null;
     this.db
       .query(
-        `UPDATE conversations SET title = ?, status = ?, kind = ?, agent_role = ?, ticket_id = ?,
+        `UPDATE conversations SET title = ?, feature_id = ?, status = ?, kind = ?, agent_role = ?, ticket_id = ?,
                 ticket_title = ?, pr_url = ?, openhands_conversation_id = ?, openhands_url = ?,
                 openhands_updated_at = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         input.title ?? conversation.title,
+        input.featureId ?? conversation.featureId,
         input.status ?? conversation.status,
         input.kind ?? conversation.kind,
         input.agentRole ?? conversation.agentRole,

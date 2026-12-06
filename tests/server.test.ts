@@ -176,6 +176,44 @@ describe("servidor HTTP", () => {
     expect(first.id).not.toBe(second.id);
   });
 
+  test("feature nasce draft, recebe identificação e avança de fase", async () => {
+    const created = await fetch(`${base}/api/features`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ title: "Feature via API", summary: "Criada no teste" }),
+    });
+    expect(created.status).toBe(201);
+    const draft = ((await created.json()) as { feature: { id: number; key: string; status: string; phase: string } }).feature;
+    expect(draft.key).toBe("");
+    expect(draft.status).toBe("draft");
+    expect(draft.phase).toBe("brainstorm");
+
+    const approved = await fetch(`${base}/api/features/${draft.id}/approve`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(approved.status).toBe(200);
+    const active = ((await approved.json()) as { feature: { key: string; status: string; phase: string } }).feature;
+    expect(active.key).toBe(`F-${String(draft.id).padStart(3, "0")}`);
+    expect(active.status).toBe("active");
+    expect(active.phase).toBe("prototipacao");
+
+    const moved = await fetch(`${base}/api/features/${draft.id}/phase`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ phase: "arquitetura" }),
+    });
+    expect(moved.status).toBe(200);
+    expect(((await moved.json()) as { feature: { phase: string } }).feature.phase).toBe("arquitetura");
+
+    const invalid = await fetch(`${base}/api/features/${draft.id}/phase`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ phase: "inventada" }),
+    });
+    expect(invalid.status).toBe(400);
+  });
+
   test("verificação de sessão para o OpenHands e renovação do cookie", async () => {
     const without = await fetch(`${base}/api/auth/verify`);
     expect(without.status).toBe(401);

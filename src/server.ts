@@ -16,7 +16,7 @@ import { SettingsService, SETTINGS_FIELDS } from "./settings";
 import { AttachmentService } from "./attachments";
 import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
-import type { TaskStatus } from "./store";
+import type { FeaturePhase, TaskStatus } from "./store";
 import {
   artifactCriteria,
   GitHubReview,
@@ -2864,6 +2864,75 @@ export function createApp(ctx: AppContext) {
         );
       }
       return json(outcome, 200, headers);
+    }
+
+    if (pathname === "/api/features" && method === "GET") {
+      return json({ features: ctx.store.listFeatures() }, 200, headers);
+    }
+
+    if (pathname === "/api/features" && method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const title = typeof body.title === "string" ? body.title.trim() : "";
+      if (!title) {
+        return json({ code: "INVALID_FEATURE", error: "Informe o título da feature." }, 400, headers);
+      }
+      const feature = ctx.store.createDraftFeature({
+        title: title.slice(0, 160),
+        summary: typeof body.summary === "string" ? body.summary.slice(0, 4_000) : "",
+        repo: typeof body.repo === "string" ? body.repo.slice(0, 200) : "",
+        flag: typeof body.flag === "string" ? body.flag.slice(0, 120) : "",
+      });
+      const conversationId = Number(body.conversationId);
+      if (Number.isInteger(conversationId) && conversationId > 0) {
+        ctx.store.updateConversation(conversationId, { featureId: feature.id });
+      }
+      ctx.store.addEvent("kanban", `Feature draft criada: ${feature.title}`, "Aguardando merge da especificação para receber identificação e fase.");
+      broadcastLive(["kanban", "features"]);
+      return json({ feature, features: ctx.store.listFeatures() }, 201, headers);
+    }
+
+    const approveFeatureMatch = pathname.match(/^\/api\/features\/(\d+)\/approve$/);
+    if (approveFeatureMatch && method === "POST") {
+      const id = Number.parseInt(approveFeatureMatch[1]!, 10);
+      const feature = ctx.store.approveFeature(id);
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      ctx.store.addEvent("kanban", `Feature aprovada: ${feature.key}`, feature.title);
+      broadcastLive(["kanban", "features"]);
+      return json({ feature, features: ctx.store.listFeatures() }, 200, headers);
+    }
+
+    const featurePhaseMatch = pathname.match(/^\/api\/features\/(\d+)\/phase$/);
+    if (featurePhaseMatch && method === "POST") {
+      const id = Number.parseInt(featurePhaseMatch[1]!, 10);
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const phases: FeaturePhase[] = [
+        "brainstorm",
+        "prototipacao",
+        "arquitetura",
+        "planejamento",
+        "implementacao",
+        "deploy",
+        "concluida",
+      ];
+      const phase = typeof body.phase === "string" ? (body.phase as FeaturePhase) : null;
+      if (!phase || !phases.includes(phase)) {
+        return json({ code: "INVALID_PHASE", error: "Fase inválida." }, 400, headers);
+      }
+      const feature = ctx.store.setFeaturePhase(id, phase);
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      ctx.store.addEvent("kanban", `Fase alterada: ${feature.key}`, `${feature.title} -> ${phase}`);
+      broadcastLive(["kanban", "features"]);
+      return json({ feature, features: ctx.store.listFeatures() }, 200, headers);
     }
 
     const priorityMatch = pathname.match(/^\/api\/features\/(\d+)\/priority$/);
