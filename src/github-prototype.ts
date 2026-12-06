@@ -64,6 +64,7 @@ export class GitHubPrototypePublisher {
     branch: string;
     title: string;
     body: string;
+    draft?: boolean;
   }): Promise<PublishedPrototype> {
     const repo = parseRepo(input.rootUrl);
     if (!repo) throw new Error("O workspace ativo não aponta para um repositório GitHub.");
@@ -121,7 +122,7 @@ export class GitHubPrototypePublisher {
         title: input.title,
         head: input.branch,
         base: "main",
-        draft: true,
+        draft: input.draft ?? true,
         body: input.body,
       },
     });
@@ -160,6 +161,41 @@ export class GitHubPrototypePublisher {
       },
     );
     if (!put.ok) throw new Error(`GitHub não atualizou o protótipo (HTTP ${put.status}).`);
+  }
+
+  async putFile(input: {
+    rootUrl: string;
+    path: string;
+    html: string;
+    branch: string;
+    message: string;
+  }): Promise<void> {
+    const repo = parseRepo(input.rootUrl);
+    if (!repo) throw new Error("O workspace ativo não aponta para um repositório GitHub.");
+    const base = `/repos/${repo.owner}/${repo.repo}`;
+    const existing = await this.request(
+      `${base}/contents/${input.path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(input.branch)}`,
+    );
+    let sha = "";
+    if (existing.ok) {
+      const payload = (await existing.json()) as { sha?: string };
+      sha = typeof payload.sha === "string" ? payload.sha : "";
+    } else if (existing.status !== 404) {
+      throw new Error(`GitHub não leu o arquivo (HTTP ${existing.status}).`);
+    }
+    const put = await this.request(
+      `${base}/contents/${input.path.split("/").map(encodeURIComponent).join("/")}`,
+      {
+        method: "PUT",
+        body: {
+          message: input.message,
+          content: Buffer.from(input.html, "utf8").toString("base64"),
+          branch: input.branch,
+          ...(sha ? { sha } : {}),
+        },
+      },
+    );
+    if (!put.ok) throw new Error(`GitHub não gravou o arquivo (HTTP ${put.status}).`);
   }
 
   async markReady(prUrl: string): Promise<void> {

@@ -1117,3 +1117,16 @@ muda a fase para arquitetura.
 75.4 O planejamento exige as tres partes aprovadas.
 
 75.5 A consolidacao da feature e do workspace ainda sera implementada.
+
+
+76. 2026-12-06 10:20, CONSOLIDACAO DA FEATURE
+
+76.1 A consolidacao gera index.html, architecture.yaml e dependencies.svg.
+
+76.2 A publicacao usa PR proprio, sem draft.
+
+76.3 A aprovacao da consolidacao exige merge e fica registrada na feature.
+
+76.4 O planejamento exige as tres partes e a consolidacao aprovadas.
+
+76.5 A consolidacao do workspace ainda sera implementada.

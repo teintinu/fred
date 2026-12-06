@@ -91,6 +91,7 @@ beforeAll(async () => {
         note: "",
       }),
       updateFile: async () => undefined,
+      putFile: async () => undefined,
       markReady: async () => undefined,
     } as unknown as GitHubPrototypePublisher,
     throttle: new LoginThrottle(),
@@ -332,6 +333,55 @@ describe("servidor HTTP", () => {
     if (workspaceId) store.deleteWorkspace(workspaceId);
   });
 
+  test("consolidação gera HTML, YAML e SVG em PR", async () => {
+    const created = await fetch(`${base}/api/features`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ title: "Feature consolidada" }),
+    });
+    const draft = ((await created.json()) as { feature: { id: number } }).feature;
+    await fetch(`${base}/api/features/${draft.id}/approve`, { method: "POST", headers: { cookie } });
+    await fetch(`${base}/api/features/${draft.id}/phase`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ phase: "arquitetura" }),
+    });
+    for (const kind of ["problem", "solution", "infrastructure"] as const) {
+      const part = store.upsertFeatureArchitecturePart({
+        featureId: draft.id,
+        kind,
+        content: `Conteúdo de ${kind}`,
+      });
+      store.approveFeatureArchitecturePart(part.id);
+    }
+    let workspaceId = 0;
+    if (!store.activeWorkspace()) {
+      const workspace = store.addWorkspace({
+        name: "Workspace consolidação",
+        rootUrl: "https://github.com/teintinu/fred.git",
+        branch: "main",
+        path: join(dir, "workspace-consolidation"),
+        status: "ready",
+      });
+      workspaceId = workspace.id;
+      store.setActiveWorkspace(workspace.id);
+    }
+
+    const response = await fetch(`${base}/api/features/${draft.id}/architecture/consolidate`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as {
+      feature: { consolidationStatus: string; consolidationPrUrl: string };
+      prUrl: string;
+    };
+    expect(payload.feature.consolidationStatus).toBe("in_review");
+    expect(payload.feature.consolidationPrUrl).toContain("/pull/90");
+    expect(payload.prUrl).toContain("/pull/90");
+    if (workspaceId) store.deleteWorkspace(workspaceId);
+  });
+
   test("planejamento cria issue no GitHub e aprova a execução ao fechar", async () => {
     const created = await fetch(`${base}/api/features`, {
       method: "POST",
@@ -354,6 +404,10 @@ describe("servidor HTTP", () => {
       });
       store.approveFeatureArchitecturePart(part.id);
     }
+    store.setFeatureConsolidation(draft.id, {
+      prUrl: "https://github.com/teintinu/fred/pull/89",
+      status: "approved",
+    });
 
     if (!store.activeWorkspace()) {
       const workspace = store.addWorkspace({

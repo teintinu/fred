@@ -40,6 +40,8 @@ export interface Feature {
   milestoneNumber: number;
   specPrUrl: string;
   prototypePrUrl: string;
+  consolidationPrUrl: string;
+  consolidationStatus: "none" | "in_review" | "approved";
   createdAt: string;
   updatedAt: string;
 }
@@ -586,6 +588,12 @@ export class Store {
     if (!featureColumns.includes("prototype_pr_url")) {
       this.db.exec("ALTER TABLE features ADD COLUMN prototype_pr_url TEXT NOT NULL DEFAULT '';");
     }
+    if (!featureColumns.includes("consolidation_pr_url")) {
+      this.db.exec("ALTER TABLE features ADD COLUMN consolidation_pr_url TEXT NOT NULL DEFAULT '';");
+    }
+    if (!featureColumns.includes("consolidation_status")) {
+      this.db.exec("ALTER TABLE features ADD COLUMN consolidation_status TEXT NOT NULL DEFAULT 'none';");
+    }
     if (!featureColumns.includes("planning_issue_number")) {
       this.db.exec("ALTER TABLE features ADD COLUMN planning_issue_number INTEGER NOT NULL DEFAULT 0;");
     }
@@ -988,6 +996,20 @@ export class Store {
     return this.getFeature(id);
   }
 
+  setFeatureConsolidation(
+    id: number,
+    input: { prUrl: string; status: "in_review" | "approved" },
+  ): Feature | null {
+    const feature = this.getFeature(id);
+    if (!feature) return null;
+    this.db
+      .query(
+        "UPDATE features SET consolidation_pr_url = ?, consolidation_status = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(input.prUrl, input.status, new Date().toISOString(), id);
+    return this.getFeature(id);
+  }
+
   setFeaturePlanning(
     id: number,
     input: { issueNumber: number; issueUrl: string; milestoneNumber?: number },
@@ -1032,7 +1054,8 @@ export class Store {
         `SELECT id, feature_key AS key, title, summary, stage, phase, status, position, repo, flag,
                 planning_issue_number AS planningIssueNumber, planning_issue_url AS planningIssueUrl,
                 milestone_number AS milestoneNumber, spec_pr_url AS specPrUrl,
-                prototype_pr_url AS prototypePrUrl, created_at AS createdAt, updated_at AS updatedAt
+                prototype_pr_url AS prototypePrUrl, consolidation_pr_url AS consolidationPrUrl,
+                consolidation_status AS consolidationStatus, created_at AS createdAt, updated_at AS updatedAt
          FROM features ORDER BY position ASC, id ASC`,
       )
       .all();
@@ -1045,7 +1068,8 @@ export class Store {
           `SELECT id, feature_key AS key, title, summary, stage, phase, status, position, repo, flag,
                   planning_issue_number AS planningIssueNumber, planning_issue_url AS planningIssueUrl,
                   milestone_number AS milestoneNumber, spec_pr_url AS specPrUrl,
-                  prototype_pr_url AS prototypePrUrl, created_at AS createdAt, updated_at AS updatedAt
+                  prototype_pr_url AS prototypePrUrl, consolidation_pr_url AS consolidationPrUrl,
+                  consolidation_status AS consolidationStatus, created_at AS createdAt, updated_at AS updatedAt
            FROM features WHERE id = ?`,
         )
         .get(id) ?? null

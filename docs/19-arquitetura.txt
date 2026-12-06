@@ -183,7 +183,9 @@ gráficos e o link do protótipo.
 10.1 As partes problema, solução e infraestrutura estão implementadas como
 documentos em PR, com ordem obrigatória e aprovação por merge.
 
-10.2 A consolidação da feature e a consolidação do workspace ainda não estão
-implementadas.
+10.2 A consolidação da feature gera index.html, architecture.yaml e
+dependencies.svg em PR próprio.
 
-10.3 O planejamento já exige as três partes aprovadas.
+10.3 O planejamento exige as três partes e a consolidação da feature aprovadas.
+
+10.4 A consolidação do workspace ainda não está implementada.

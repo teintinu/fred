@@ -17,6 +17,7 @@ import { AttachmentService } from "./attachments";
 import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
 import { FeaturePrototypeService } from "./feature-prototypes";
 import { GitHubPrototypePublisher, slugify } from "./github-prototype";
+import { buildArchitectureYaml, buildConsolidationHtml, buildDependenciesSvg } from "./architecture-consolidation";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
 import type { ArchitecturePartKind, Feature, FeaturePhase, TaskStatus } from "./store";
 import { canTransitionFeaturePhase, FEATURE_PHASES } from "./feature-lifecycle";
@@ -836,6 +837,10 @@ const ARCHITECTURE_LABELS: Record<ArchitecturePartKind, string> = {
   infrastructure: "Infraestrutura",
 };
 
+function architectureConsolidated(feature: Feature): boolean {
+  return feature.consolidationStatus === "approved";
+}
+
 function architectureApproved(store: { listFeatureArchitectureParts: (id: number) => Array<{ kind: ArchitecturePartKind; status: string }> }, featureId: number): boolean {
   const parts = new Map(store.listFeatureArchitectureParts(featureId).map((part) => [part.kind, part.status]));
   return ARCHITECTURE_KINDS.every((kind) => parts.get(kind) === "approved");
@@ -907,6 +912,32 @@ async function syncArchitectureParts(ctx: AppContext): Promise<void> {
       broadcastLive(["kanban", "features", "architecture"]);
     } finally {
       architectureSyncing.delete(feature.id);
+    }
+  }
+}
+
+const consolidationSyncing = new Set<number>();
+
+async function syncArchitectureConsolidations(ctx: AppContext): Promise<void> {
+  const features = ctx.store
+    .listFeatures()
+    .filter((feature) => feature.consolidationStatus === "in_review" && feature.consolidationPrUrl);
+  for (const feature of features) {
+    if (consolidationSyncing.has(feature.id)) continue;
+    consolidationSyncing.add(feature.id);
+    try {
+      const pr = await ctx.githubPulls.pullRequest(feature.consolidationPrUrl);
+      if (!pr.merged) continue;
+      ctx.store.setFeatureConsolidation(feature.id, {
+        prUrl: feature.consolidationPrUrl,
+        status: "approved",
+      });
+      ctx.store.addEvent("arquitetura", `Consolidação aprovada: ${feature.key}`, pr.url);
+      broadcastLive(["kanban", "features", "architecture"]);
+    } catch {
+      // falha transitória
+    } finally {
+      consolidationSyncing.delete(feature.id);
     }
   }
 }
@@ -3221,9 +3252,9 @@ export function createApp(ctx: AppContext) {
           headers,
         );
       }
-      if (!architectureApproved(ctx.store, feature.id)) {
+      if (!architectureApproved(ctx.store, feature.id) || !architectureConsolidated(feature)) {
         return json(
-          { code: "ARCHITECTURE_PENDING", error: "Problema, solução e infraestrutura precisam estar aprovados e mergeados." },
+          { code: "ARCHITECTURE_PENDING", error: "As três partes e a consolidação precisam estar aprovadas e mergeadas." },
           409,
           headers,
         );
@@ -3393,9 +3424,9 @@ export function createApp(ctx: AppContext) {
           headers,
         );
       }
-      if (phase === "planejamento" && !architectureApproved(ctx.store, current.id)) {
+      if (phase === "planejamento" && (!architectureApproved(ctx.store, current.id) || !architectureConsolidated(current))) {
         return json(
-          { code: "ARCHITECTURE_PENDING", error: "As três partes da arquitetura precisam estar aprovadas." },
+          { code: "ARCHITECTURE_PENDING", error: "As três partes e a consolidação precisam estar aprovadas." },
           409,
           headers,
         );
@@ -3468,6 +3499,92 @@ export function createApp(ctx: AppContext) {
         return json({ feature, part: updated }, 201, headers);
       } catch (error) {
         return json({ code: "ARCHITECTURE_PUBLISH_FAILED", error: (error as Error).message, part }, 502, headers);
+      }
+    }
+
+    const architectureConsolidateMatch = pathname.match(/^\/api\/features\/(\d+)\/architecture\/consolidate$/);
+    if (architectureConsolidateMatch && method === "POST") {
+      const feature = ctx.store.getFeature(Number.parseInt(architectureConsolidateMatch[1]!, 10));
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (feature.phase !== "arquitetura") return json({ code: "WRONG_PHASE", error: "A feature precisa estar na arquitetura." }, 409, headers);
+      if (!architectureApproved(ctx.store, feature.id)) {
+        return json({ code: "ARCHITECTURE_PENDING", error: "As três partes precisam estar aprovadas." }, 409, headers);
+      }
+      if (feature.consolidationStatus === "approved") {
+        return json({ code: "ALREADY_CONSOLIDATED", error: "A consolidação já foi aprovada.", feature }, 409, headers);
+      }
+      if (feature.consolidationStatus === "in_review") {
+        return json({ code: "CONSOLIDATION_IN_REVIEW", error: "A consolidação já está em revisão.", feature }, 409, headers);
+      }
+      if (!ctx.githubPrototypes) return json({ code: "NO_GITHUB", error: "Publicação GitHub indisponível." }, 409, headers);
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Nenhum workspace ativo." }, 409, headers);
+      const parts = ctx.store.listFeatureArchitectureParts(feature.id);
+      const folder = `${feature.key || `F-${String(feature.id).padStart(3, "0")}`}-${slugify(feature.title)}`;
+      const branch = `architecture/${folder}-consolidation`;
+      const basePath = `docs/features/${folder}/architecture`;
+      try {
+        const published = await ctx.githubPrototypes.publish({
+          rootUrl: workspace.rootUrl,
+          path: `${basePath}/index.html`,
+          branch,
+          html: buildConsolidationHtml(feature, parts, feature.prototypePrUrl),
+          title: `[${feature.key}] Consolidação da arquitetura`,
+          body: [
+            `Consolidação da arquitetura da feature ${feature.key} · ${feature.title}.`,
+            "Inclui index.html, architecture.yaml e dependencies.svg.",
+            "A aprovação é do PO na conversa ou no GitHub.",
+          ].join("\n\n"),
+          draft: false,
+        });
+        await ctx.githubPrototypes.putFile({
+          rootUrl: workspace.rootUrl,
+          path: `${basePath}/architecture.yaml`,
+          branch,
+          html: buildArchitectureYaml(feature, parts),
+          message: `architecture: yaml ${feature.key}`,
+        });
+        await ctx.githubPrototypes.putFile({
+          rootUrl: workspace.rootUrl,
+          path: `${basePath}/dependencies.svg`,
+          branch,
+          html: buildDependenciesSvg(feature),
+          message: `architecture: dependencies ${feature.key}`,
+        });
+        const updated = ctx.store.setFeatureConsolidation(feature.id, {
+          prUrl: published.prUrl,
+          status: "in_review",
+        });
+        ctx.store.addEvent("arquitetura", `Consolidação publicada: ${feature.key}`, published.prUrl);
+        broadcastLive(["kanban", "features", "architecture"]);
+        return json({ feature: updated, prUrl: published.prUrl, branch }, 201, headers);
+      } catch (error) {
+        return json({ code: "CONSOLIDATION_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
+    const architectureConsolidationSyncMatch = pathname.match(/^\/api\/features\/(\d+)\/architecture\/consolidation\/sync$/);
+    if (architectureConsolidationSyncMatch && method === "POST") {
+      const feature = ctx.store.getFeature(Number.parseInt(architectureConsolidationSyncMatch[1]!, 10));
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (!feature.consolidationPrUrl) {
+        return json({ code: "NO_CONSOLIDATION", error: "A feature não tem PR de consolidação." }, 409, headers);
+      }
+      if (feature.consolidationStatus === "approved") {
+        return json({ feature, approved: true }, 200, headers);
+      }
+      try {
+        const pr = await ctx.githubPulls.pullRequest(feature.consolidationPrUrl);
+        if (!pr.merged) return json({ code: "PR_NOT_MERGED", error: "O PR da consolidação ainda não foi mergeado.", pr }, 409, headers);
+        const updated = ctx.store.setFeatureConsolidation(feature.id, {
+          prUrl: feature.consolidationPrUrl,
+          status: "approved",
+        });
+        ctx.store.addEvent("arquitetura", `Consolidação aprovada: ${feature.key}`, pr.url);
+        broadcastLive(["kanban", "features"]);
+        return json({ feature: updated, pr, approved: true }, 200, headers);
+      } catch (error) {
+        return json({ code: "CONSOLIDATION_SYNC_FAILED", error: (error as Error).message }, 409, headers);
       }
     }
 
@@ -3878,6 +3995,7 @@ export function startServer(baseConfig: AppConfig): {
     void syncMergedSpecPRs(ctx);
     void syncPrototypeMerges(ctx);
     void syncArchitectureParts(ctx);
+    void syncArchitectureConsolidations(ctx);
   }, 60_000);
   (planningTimer as { unref?: () => void }).unref?.();
   setTimeout(() => {
@@ -3885,6 +4003,7 @@ export function startServer(baseConfig: AppConfig): {
     void syncMergedSpecPRs(ctx);
     void syncPrototypeMerges(ctx);
     void syncArchitectureParts(ctx);
+    void syncArchitectureConsolidations(ctx);
   }, 2_000);
   const handler = createApp(ctx);
 
