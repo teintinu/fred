@@ -135,22 +135,27 @@ async function processQueue(deps: V2Deps): Promise<void> {
           attachments.map((attachment) => attachment.sourceId).filter((id) => id > 0),
         );
         const context = [
+          attachments.length
+            ? `ANEXOS PARA LER POR INTEIRO (use como fonte principal):\n${attachments.map((attachment) => `ANEXO ${attachment.filename}:\n${attachment.markdown}`).join("\n\n")}`
+            : "",
           artifact ? `DOCUMENTO ${artifact.path}\n${artifact.content}` : "",
           thread ? `TRECHO COMENTADO: ${thread.quote}` : "",
           messages.map((message) => `${message.author === "po" ? "PO" : "PM"}: ${message.body}`).join("\n"),
-          attachments.map((attachment) => `ANEXO ${attachment.filename}:\n${attachment.markdown}`).join("\n\n"),
         ].filter(Boolean).join("\n\n");
         const response = await llm.complete({
           system: [
             "Você é o PM do Fred em uma revisão de documento.",
             "Responda em português do Brasil e sem inventar decisões.",
-            "Leia o documento, o trecho selecionado, a conversa e os anexos.",
+            "Leia primeiro o documento e todos os anexos por inteiro. O trecho selecionado é só a âncora da conversa; não limite sua compreensão a ele.",
+            "Se um anexo contiver uma especificação, PRD, proposta ou material equivalente, extraia o entendimento completo e use-o para preencher o documento.",
+            "Não faça perguntas cuja resposta já esteja no anexo, no documento ou na conversa. Pergunte no máximo uma lacuna real que ainda falte.",
+            "Quando o documento estiver vazio e o anexo já contiver a especificação, proponha o preenchimento das seções em vez de pedir ao PO para repetir o conteúdo.",
             "Responda ao PO com o que entendeu, o que propõe e o que precisa de decisão.",
             "Não edite o documento diretamente; proponha uma substituição quando houver mudança.",
             'Responda somente JSON: {"reply":"mensagem ao PO","proposal":{"before":"trecho exato do documento","after":"novo trecho"}|null}.',
             "Use proposal somente quando a conversa pedir uma alteração concreta. O before precisa existir no documento.",
           ].join("\n"),
-          messages: [{ role: "user", content: context.slice(0, 48_000) }],
+          messages: [{ role: "user", content: context.slice(0, 120_000) }],
           images: images.length ? images : undefined,
         });
         if (thread) {
@@ -325,7 +330,7 @@ export async function handleV2Request(request: Request, deps: V2Deps): Promise<R
     const artifactId = Number(body.artifactId);
     const artifact = deps.store.getArtifact(artifactId);
     if (!artifact) return json({ code: "NOT_FOUND", error: "Documento não encontrado." }, 404);
-    const text = typeof body.body === "string" ? body.body.trim().slice(0, 8_000) : "";
+    const text = typeof body.body === "string" ? body.body.trim().slice(0, 80_000) : "";
     if (!text) return json({ code: "EMPTY", error: "Comentário vazio." }, 400);
     const quote = typeof body.quote === "string" ? body.quote.trim().slice(0, 4_000) : "";
     const attachmentIds = Array.isArray(body.attachmentIds)
@@ -373,7 +378,7 @@ export async function handleV2Request(request: Request, deps: V2Deps): Promise<R
     const thread = deps.store.getThread(Number(replyMatch[1]));
     if (!thread || !workspace) return json({ code: "NOT_FOUND", error: "Thread não encontrada." }, 404);
     const body = await readBody(request);
-    const text = typeof body.body === "string" ? body.body.trim().slice(0, 8_000) : "";
+    const text = typeof body.body === "string" ? body.body.trim().slice(0, 80_000) : "";
     if (!text) return json({ code: "EMPTY", error: "Resposta vazia." }, 400);
     const author: "po" | "pm" = body.author === "pm" ? "pm" : "po";
     deps.store.addMessage(thread.id, author, text);

@@ -1429,3 +1429,13 @@ documento.
 102.2 Falha multimodal volta como pendencia explicada ao PO.
 
 102.3 Repositorio sem PRD recebe uma thread de descoberta inicial no PRD.
+
+
+103. 2026-12-06 16:00, MENSAGENS LONGAS E SPEC COMPLETA
+
+103.1 Mensagens longas mostram seis linhas e popover de quase tela no hover.
+
+103.2 Comentarios aceitam ate 80 mil caracteres.
+
+103.3 O PM deve ler especificacoes completas e propor preenchimento, sem pedir
+repeticao do conteudo.

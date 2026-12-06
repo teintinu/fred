@@ -115,3 +115,22 @@ before/after.
 8.4 Rejeitar exclui a thread e as tarefas locais.
 
 8.5 O documento continua sem edicao direta.
+
+
+9. MENSAGENS LONGAS E ESPECIFICACOES
+
+9.1 Comentarios e respostas longas aparecem com no maximo seis linhas na
+sidebar.
+
+9.2 Ao passar o mouse, abre um popover com quase toda a tela, posicionado a
+esquerda do mouse, com scroll interno.
+
+9.3 Comentarios e respostas aceitam ate 80 mil caracteres para receber uma
+especificacao completa.
+
+9.4 O PM le o documento e os anexos por inteiro antes de responder. Quando ja
+existe especificacao no material, ele extrai o entendimento e propoe o
+preenchimento em vez de pedir ao PO para repetir o conteudo.
+
+9.5 Perguntas sao limitadas a lacunas reais que nao estejam no documento, no
+anexo ou na conversa.

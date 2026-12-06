@@ -46,6 +46,32 @@ function currentArtifact() {
   return state.artifacts.find((artifact) => artifact.id === state.currentId) ?? null;
 }
 
+let hoverMessage = null;
+
+function showMessageHover(message, event) {
+  if (!message) return;
+  let popover = $("#v2-hover");
+  if (!popover) {
+    popover = document.createElement("div");
+    popover.id = "v2-hover";
+    popover.className = "v2-hover hidden";
+    document.body.appendChild(popover);
+  }
+  popover.innerHTML = `<span class="v2-hover-head">${message.author === "po" ? "PO" : "PM"} · mensagem completa</span>${escapeHtml(message.body)}`;
+  const width = Math.min(760, window.innerWidth * 0.78);
+  const left = Math.max(10, Math.min(event.clientX - width - 18, window.innerWidth - width - 10));
+  const top = Math.max(10, Math.min(event.clientY - 40, window.innerHeight - 120));
+  popover.style.width = `${width}px`;
+  popover.style.left = `${left}px`;
+  popover.style.top = `${top}px`;
+  popover.classList.remove("hidden");
+}
+
+function hideMessageHover() {
+  $("#v2-hover")?.classList.add("hidden");
+  hoverMessage = null;
+}
+
 function renderHeader() {
   const workspace = state.workspace;
   $("#v2-workspace-name").textContent = workspace?.name || "Sem workspace";
@@ -146,7 +172,7 @@ function renderThread(thread) {
     .map((attachment) => `<div class="v2-attachment">${escapeHtml(attachment.filename)} <span>${escapeHtml(attachment.mime)}</span></div>`)
     .join("");
   const messages = (thread.messages ?? [])
-    .map((message) => `<div class="v2-msg ${message.author}"><span class="v2-msg-author">${message.author === "po" ? "PO" : "PM"}</span>${escapeHtml(message.body)}</div>`)
+    .map((message) => `<div class="v2-msg ${message.author}" data-hover-author="${message.author}" data-hover-body="${escapeHtml(message.body)}"><span class="v2-msg-author">${message.author === "po" ? "PO" : "PM"}</span>${escapeHtml(message.body)}</div>`)
     .join("");
   return `
     <section class="v2-thread" data-thread="${thread.id}">
@@ -166,6 +192,7 @@ function renderThread(thread) {
 
 function renderSidebar() {
   const currentThreads = state.threads ?? [];
+  hideMessageHover();
   $("#v2-thread-list").innerHTML = currentThreads.length
     ? currentThreads.map(renderThread).join("")
     : `<p class="v2-loading" style="padding:14px">Nenhuma pendência neste documento.</p>`;
@@ -423,6 +450,29 @@ function bindGlobal() {
     toast(state.pending.length ? `${state.pending.length} pendência(s) do PO.` : "Nenhuma pendência do PO.");
   });
   $("#v2-menu").addEventListener("click", () => toast("Menu da primeira fatia: em construção."));
+  document.addEventListener("mouseover", (event) => {
+    const message = event.target instanceof Element ? event.target.closest(".v2-msg") : null;
+    if (!message || message.scrollHeight <= message.clientHeight + 2) return;
+    showMessageHover({ author: message.getAttribute("data-hover-author"), body: message.getAttribute("data-hover-body") ?? "" }, event);
+  });
+  document.addEventListener("mousemove", (event) => {
+    if (!hoverMessage) {
+      const message = event.target instanceof Element ? event.target.closest(".v2-msg") : null;
+      if (!message || message.scrollHeight <= message.clientHeight + 2) return;
+      hoverMessage = { author: message.getAttribute("data-hover-author"), body: message.getAttribute("data-hover-body") ?? "" };
+    }
+    const popover = $("#v2-hover");
+    if (popover && !popover.classList.contains("hidden")) {
+      const width = popover.offsetWidth || Math.min(760, window.innerWidth * 0.78);
+      popover.style.left = `${Math.max(10, Math.min(event.clientX - width - 18, window.innerWidth - width - 10))}px`;
+      popover.style.top = `${Math.max(10, Math.min(event.clientY - 40, window.innerHeight - 120))}px`;
+    }
+  });
+  document.addEventListener("mouseout", (event) => {
+    const message = event.target instanceof Element ? event.target.closest(".v2-msg") : null;
+    if (!message) return;
+    hideMessageHover();
+  });
   document.addEventListener("mousedown", (event) => {
     if ($("#v2-selection").contains(event.target) || $("#v2-composer").contains(event.target)) return;
     if (!state.selection) return;
