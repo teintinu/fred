@@ -40,6 +40,7 @@ import { buildWorkspaceContext, needsWorkspaceContext } from "./workspace-contex
 import { OpenHandsBridge } from "./openhands-bridge";
 import { AgentJobRunner, planAgentJobs } from "./agent-jobs";
 import { GitHubPullsService, type PullRequestSummary } from "./github-pulls";
+import { GitHubIssues, GitHubIssuesError } from "./github-issues";
 import { BrainstormService } from "./brainstorm";
 import { shouldDelegateToOpenHands, shouldMirrorToOpenHands } from "./openhands-delegation";
 import { listMetrics, loadDiff } from "./workspace";
@@ -85,6 +86,7 @@ export interface AppContext {
   openhandsBridge: OpenHandsBridge;
   agentJobs: AgentJobRunner;
   githubPulls: GitHubPullsService;
+  githubIssues?: GitHubIssues;
   brainstorm: BrainstormService;
   throttle: LoginThrottle;
 }
@@ -2896,6 +2898,119 @@ export function createApp(ctx: AppContext) {
       return json({ feature, features: ctx.store.listFeatures() }, 201, headers);
     }
 
+    const planningIssueMatch = pathname.match(/^\/api\/features\/(\d+)\/planning-issue$/);
+    if (planningIssueMatch && method === "POST") {
+      const id = Number.parseInt(planningIssueMatch[1]!, 10);
+      const feature = ctx.store.getFeature(id);
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (feature.status !== "active") {
+        return json({ code: "FEATURE_DRAFT", error: "A feature ainda está em draft." }, 409, headers);
+      }
+      if (feature.planningIssueNumber > 0) {
+        return json(
+          { code: "PLANNING_EXISTS", error: "Esta feature já tem issue de planejamento.", feature },
+          409,
+          headers,
+        );
+      }
+      if (feature.phase !== "arquitetura" && feature.phase !== "planejamento") {
+        return json(
+          { code: "WRONG_PHASE", error: "A feature precisa estar na arquitetura ou no planejamento." },
+          409,
+          headers,
+        );
+      }
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Nenhum workspace ativo." }, 409, headers);
+      if (!ctx.githubIssues) return json({ code: "NO_GITHUB", error: "Integração GitHub Issues indisponível." }, 409, headers);
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const plan = typeof body.plan === "string" ? body.plan.trim() : "";
+      if (!plan) {
+        return json({ code: "INVALID_PLAN", error: "Informe o conteúdo do planejamento." }, 400, headers);
+      }
+      try {
+        const issue = await ctx.githubIssues.createIssue(workspace.rootUrl, {
+          title: `[${feature.key}] Planejamento: ${feature.title}`,
+          body: [
+            `Feature: ${feature.key} · ${feature.title}`,
+            "",
+            plan,
+            "",
+            "Aprovação: feche esta issue como concluída para iniciar a execução.",
+            "Cancelamento: feche como não planejada.",
+          ].join("\n"),
+          labels: ["phase:planejamento", `feature:${feature.key}`, "status:aguardando-po"],
+        });
+        const updated = ctx.store.setFeaturePlanning(feature.id, {
+          issueNumber: issue.number,
+          issueUrl: issue.url,
+        });
+        const planningFeature = ctx.store.setFeaturePhase(feature.id, "planejamento")!;
+        ctx.store.addEvent(
+          "planejamento",
+          `Issue de planejamento criada: ${feature.key}`,
+          issue.url,
+        );
+        broadcastLive(["kanban", "features"]);
+        return json(
+          { feature: planningFeature, previousFeature: updated, issue },
+          201,
+          headers,
+        );
+      } catch (error) {
+        if (error instanceof GitHubIssuesError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "PLANNING_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
+    const planningSyncMatch = pathname.match(/^\/api\/features\/(\d+)\/planning-sync$/);
+    if (planningSyncMatch && method === "POST") {
+      const id = Number.parseInt(planningSyncMatch[1]!, 10);
+      const feature = ctx.store.getFeature(id);
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (!feature.planningIssueNumber) {
+        return json({ code: "NO_PLANNING", error: "A feature não tem issue de planejamento." }, 409, headers);
+      }
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Nenhum workspace ativo." }, 409, headers);
+      if (!ctx.githubIssues) return json({ code: "NO_GITHUB", error: "Integração GitHub Issues indisponível." }, 409, headers);
+      try {
+        const issue = await ctx.githubIssues.getIssue(workspace.rootUrl, feature.planningIssueNumber);
+        if (issue.state === "closed" && issue.stateReason === "completed" && feature.phase === "planejamento") {
+          let milestoneNumber = feature.milestoneNumber;
+          if (!milestoneNumber) {
+            const milestone = await ctx.githubIssues.createMilestone(workspace.rootUrl, {
+              title: `${feature.key} · ${feature.title}`,
+              description: `Implementação da feature ${feature.key}.`,
+            });
+            milestoneNumber = milestone.number;
+            ctx.store.setFeatureMilestone(feature.id, milestoneNumber);
+          }
+          const updated = ctx.store.setFeaturePhase(feature.id, "implementacao");
+          ctx.store.addEvent(
+            "planejamento",
+            `Planejamento aprovado: ${feature.key}`,
+            `Issue ${issue.url} fechada como concluída; milestone ${milestoneNumber}; implementação autorizada.`,
+          );
+          broadcastLive(["kanban", "features"]);
+          return json({ feature: updated, issue, milestoneNumber, started: true }, 200, headers);
+        }
+        return json({ feature, issue, started: false }, 200, headers);
+      } catch (error) {
+        if (error instanceof GitHubIssuesError) {
+          return json({ code: error.code, error: error.message }, error.status, headers);
+        }
+        return json({ code: "PLANNING_SYNC_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
     const approveFeatureMatch = pathname.match(/^\/api\/features\/(\d+)\/approve$/);
     if (approveFeatureMatch && method === "POST") {
       const id = Number.parseInt(approveFeatureMatch[1]!, 10);
@@ -3092,6 +3207,13 @@ export function startServer(baseConfig: AppConfig): {
       apiUrl: current.scm.github.apiUrl || "https://api.github.com",
     };
   });
+  const githubIssues = new GitHubIssues(() => {
+    const current = settings.apply();
+    return {
+      token: current.scm.github.token,
+      apiUrl: current.scm.github.apiUrl || "https://api.github.com",
+    };
+  });
   const brainstorm = new BrainstormService(baseConfig.dataDir, () => {
     const current = settings.apply();
     return {
@@ -3128,6 +3250,7 @@ export function startServer(baseConfig: AppConfig): {
     openhandsBridge,
     agentJobs,
     githubPulls,
+    githubIssues,
     brainstorm,
     throttle: new LoginThrottle(),
   };

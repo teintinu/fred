@@ -989,3 +989,15 @@ inicia a prototipacao.
 features.
 
 64.5 O kanban mostra identificacao, fase e status draft.
+
+
+65. 2026-12-06 04:35, ISSUES DE PLANEJAMENTO
+
+65.1 A feature guarda numero e URL da issue de planejamento e o milestone.
+
+65.2 A issue de planejamento e criada sem milestone.
+
+65.3 Ao fechar a issue como concluida, o Fred cria o milestone e muda a feature
+para implementacao.
+
+65.4 O fechamento como nao planejada nao inicia a execucao.

@@ -13,12 +13,14 @@ import { PrototypeService } from "../src/prototypes";
 import { WorkspaceService } from "../src/workspaces";
 import { LayaService } from "../src/laya";
 import { OpenHandsService } from "../src/openhands";
+import type { GitHubIssues } from "../src/github-issues";
 
 let dir = "";
 let store: Store;
 let server: ReturnType<typeof Bun.serve>;
 let base = "";
 let cookie = "";
+let planningIssueClosed = false;
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "fred-server-"));
@@ -45,6 +47,41 @@ beforeAll(async () => {
     workspaces: new WorkspaceService(store, effective),
     laya: new LayaService(effective),
     openhands: new OpenHandsService(effective),
+    githubIssues: {
+      createMilestone: async (_rootUrl: string, input: { title: string; description?: string }) => ({
+        number: 11,
+        title: input.title,
+        url: "https://github.com/teintinu/fred/milestone/11",
+        state: "open",
+      }),
+      createIssue: async (
+        _rootUrl: string,
+        input: { title: string; body: string; labels?: string[]; milestone?: number },
+      ) => ({
+        number: 12,
+        title: input.title,
+        body: input.body,
+        url: "https://github.com/teintinu/fred/issues/12",
+        state: "open",
+        stateReason: "",
+        labels: input.labels ?? [],
+        milestone: input.milestone ?? null,
+        createdAt: "2026-12-06T00:00:00Z",
+        updatedAt: "2026-12-06T00:00:00Z",
+      }),
+      getIssue: async () => ({
+        number: 12,
+        title: "Planejamento",
+        body: "Plano",
+        url: "https://github.com/teintinu/fred/issues/12",
+        state: planningIssueClosed ? "closed" : "open",
+        stateReason: planningIssueClosed ? "completed" : "",
+        labels: ["phase:planejamento"],
+        milestone: 11,
+        createdAt: "2026-12-06T00:00:00Z",
+        updatedAt: "2026-12-06T00:00:00Z",
+      }),
+    } as GitHubIssues,
     throttle: new LoginThrottle(),
   });
   server = Bun.serve({
@@ -212,6 +249,66 @@ describe("servidor HTTP", () => {
       body: JSON.stringify({ phase: "inventada" }),
     });
     expect(invalid.status).toBe(400);
+  });
+
+  test("planejamento cria issue no GitHub e aprova a execução ao fechar", async () => {
+    const created = await fetch(`${base}/api/features`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ title: "Feature com planejamento" }),
+    });
+    const draft = ((await created.json()) as { feature: { id: number } }).feature;
+    await fetch(`${base}/api/features/${draft.id}/approve`, { method: "POST", headers: { cookie } });
+    await fetch(`${base}/api/features/${draft.id}/phase`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ phase: "arquitetura" }),
+    });
+    let planningWorkspaceId = 0;
+    if (!store.activeWorkspace()) {
+      const workspace = store.addWorkspace({
+        name: "Workspace GitHub",
+        rootUrl: "https://github.com/teintinu/fred.git",
+        branch: "main",
+        path: join(dir, "workspace-github"),
+        status: "ready",
+      });
+      planningWorkspaceId = workspace.id;
+      store.setActiveWorkspace(workspace.id);
+    }
+
+    const planning = await fetch(`${base}/api/features/${draft.id}/planning-issue`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ plan: "Tarefas e critérios de aceite." }),
+    });
+    expect(planning.status).toBe(201);
+    const payload = (await planning.json()) as {
+      feature: { phase: string; planningIssueNumber: number; milestoneNumber: number };
+      issue: { number: number };
+    };
+    expect(payload.feature.phase).toBe("planejamento");
+    expect(payload.feature.planningIssueNumber).toBe(12);
+    expect(payload.feature.milestoneNumber).toBe(0);
+    expect(payload.issue.number).toBe(12);
+
+    planningIssueClosed = true;
+    const synced = await fetch(`${base}/api/features/${draft.id}/planning-sync`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(synced.status).toBe(200);
+    const syncedPayload = (await synced.json()) as {
+      feature: { phase: string };
+      started: boolean;
+      milestoneNumber: number;
+    };
+    expect(syncedPayload.started).toBe(true);
+    expect(syncedPayload.milestoneNumber).toBe(11);
+    expect(store.getFeature(draft.id)?.phase).toBe("implementacao");
+    expect(store.getFeature(draft.id)?.milestoneNumber).toBe(11);
+    planningIssueClosed = false;
+    if (planningWorkspaceId) store.deleteWorkspace(planningWorkspaceId);
   });
 
   test("verificação de sessão para o OpenHands e renovação do cookie", async () => {

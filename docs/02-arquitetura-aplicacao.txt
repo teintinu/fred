@@ -73,7 +73,9 @@ g) status: draft, active ou archived.
 h) position: ordem oficial da fila, começando em um.
 i) repo: repositório alvo.
 j) flag: feature flag associada.
-k) createdAt e updatedAt: instantes de criação e da última mudança.
+k) planningIssueNumber e planningIssueUrl: issue de planejamento no GitHub.
+l) milestoneNumber: milestone criada na aprovação do planejamento.
+m) createdAt e updatedAt: instantes de criação e da última mudança.
 
 3.2 Task.
 
@@ -409,6 +411,8 @@ estado vazio; nenhum número é inventado.
 | /api/features                | POST   | Criar feature em draft        |
 | /api/features/:id/approve    | POST   | Atribuir F-NNN e ativar       |
 | /api/features/:id/phase      | POST   | Avançar ou corrigir a fase    |
+| /api/features/:id/planning-issue | POST | Criar issue de planejamento |
+| /api/features/:id/planning-sync  | POST | Ler aprovação e iniciar      |
 | /api/features/:id/priority   | POST   | Mover feature para o topo     |
 | /api/versions                | GET    | Listar versões                |
 | /api/deploy/promote          | POST   | Registrar promoção            |

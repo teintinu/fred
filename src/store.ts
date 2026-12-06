@@ -35,6 +35,9 @@ export interface Feature {
   position: number;
   repo: string;
   flag: string;
+  planningIssueNumber: number;
+  planningIssueUrl: string;
+  milestoneNumber: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -459,6 +462,15 @@ export class Store {
     if (!featureColumns.includes("created_at")) {
       this.db.exec("ALTER TABLE features ADD COLUMN created_at TEXT NOT NULL DEFAULT '';");
     }
+    if (!featureColumns.includes("planning_issue_number")) {
+      this.db.exec("ALTER TABLE features ADD COLUMN planning_issue_number INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!featureColumns.includes("planning_issue_url")) {
+      this.db.exec("ALTER TABLE features ADD COLUMN planning_issue_url TEXT NOT NULL DEFAULT '';");
+    }
+    if (!featureColumns.includes("milestone_number")) {
+      this.db.exec("ALTER TABLE features ADD COLUMN milestone_number INTEGER NOT NULL DEFAULT 0;");
+    }
     this.db.exec(
       "UPDATE features SET feature_key = 'F-' || printf('%03d', id) WHERE feature_key = '' AND status = 'active';",
     );
@@ -615,6 +627,35 @@ export class Store {
     return this.getFeature(id);
   }
 
+  setFeaturePlanning(
+    id: number,
+    input: { issueNumber: number; issueUrl: string; milestoneNumber?: number },
+  ): Feature | null {
+    const feature = this.getFeature(id);
+    if (!feature) return null;
+    this.db
+      .query(
+        `UPDATE features SET planning_issue_number = ?, planning_issue_url = ?, milestone_number = ?, updated_at = ? WHERE id = ?`,
+      )
+      .run(
+        input.issueNumber,
+        input.issueUrl,
+        input.milestoneNumber ?? feature.milestoneNumber,
+        new Date().toISOString(),
+        id,
+      );
+    return this.getFeature(id);
+  }
+
+  setFeatureMilestone(id: number, milestoneNumber: number): Feature | null {
+    const feature = this.getFeature(id);
+    if (!feature) return null;
+    this.db
+      .query("UPDATE features SET milestone_number = ?, updated_at = ? WHERE id = ?")
+      .run(milestoneNumber, new Date().toISOString(), id);
+    return this.getFeature(id);
+  }
+
   setFeatureStatus(id: number, status: FeatureStatus): Feature | null {
     const feature = this.getFeature(id);
     if (!feature) return null;
@@ -628,7 +669,8 @@ export class Store {
     return this.db
       .query<Feature, []>(
         `SELECT id, feature_key AS key, title, summary, stage, phase, status, position, repo, flag,
-                created_at AS createdAt, updated_at AS updatedAt
+                planning_issue_number AS planningIssueNumber, planning_issue_url AS planningIssueUrl,
+                milestone_number AS milestoneNumber, created_at AS createdAt, updated_at AS updatedAt
          FROM features ORDER BY position ASC, id ASC`,
       )
       .all();
@@ -639,7 +681,8 @@ export class Store {
       this.db
         .query<Feature, [number]>(
           `SELECT id, feature_key AS key, title, summary, stage, phase, status, position, repo, flag,
-                  created_at AS createdAt, updated_at AS updatedAt
+                  planning_issue_number AS planningIssueNumber, planning_issue_url AS planningIssueUrl,
+                  milestone_number AS milestoneNumber, created_at AS createdAt, updated_at AS updatedAt
            FROM features WHERE id = ?`,
         )
         .get(id) ?? null
