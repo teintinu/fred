@@ -1359,3 +1359,14 @@ com no maximo uma pergunta de alto valor.
 
 96.4 A consolidacao so acontece quando o PO confirma uma feature ou pede para
 concluir.
+
+
+97. 2026-12-06 22:10, EXPLORACAO SEM LIMITE
+
+97.1 O brainstorm nao pede priorizacao, corte ou adiamento de escopo.
+
+97.2 Toda hipotese ou capacidade percebida entra na arvore, mesmo vaga.
+
+97.3 O brainstorm usa PM; mencao a seguranca ou infraestrutura nao troca o papel.
+
+97.4 A extracao tem fallback estrutural por titulos e listas da especificacao.

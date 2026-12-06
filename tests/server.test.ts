@@ -760,6 +760,27 @@ describe("servidor HTTP", () => {
     store.deleteConversation(conversation.id);
   });
 
+  test("brainstorm mantém o papel PM mesmo com conteúdo de segurança", async () => {
+    if (!cookie) cookie = await login();
+    const response = await fetch(`${base}/api/conversation`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        user: "especificação de segurança, credenciais e OWASP para o produto",
+        assistant: "Vamos explorar o produto.",
+        mode: "text",
+        intent: "brainstorm.chat",
+      }),
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as {
+      conversation: { id: number; kind: string; agentRole: string };
+    };
+    expect(payload.conversation.kind).toBe("brainstorm");
+    expect(payload.conversation.agentRole).toBe("pm");
+    store.deleteConversation(payload.conversation.id);
+  });
+
   test("fala de voz é persistida e correção é consolidada", async () => {
     if (!cookie) cookie = await login();
     const response = await fetch(`${base}/api/conversation`, {

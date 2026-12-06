@@ -19,7 +19,7 @@ import { FeaturePrototypeService } from "./feature-prototypes";
 import { GitHubPrototypePublisher, slugify } from "./github-prototype";
 import { buildArchitectureYaml, buildConsolidationHtml, buildDependenciesSvg } from "./architecture-consolidation";
 import { cleanupMergedAgentPRs, removeJobWorktrees } from "./pr-cleanup";
-import { extractFeatureCandidates } from "./feature-extraction";
+import { extractFeatureCandidates, extractFeatureCandidatesFromStructure, mergeFeatureCandidates } from "./feature-extraction";
 import {
   effectiveMergePolicy,
   parseMergeCheckboxes,
@@ -144,7 +144,7 @@ async function autoExtractFeatures(
     ...ctx.store.listFeaturesForConversation(conversation.id),
     ...ctx.store.listFeaturesByOrigin(conversation.id),
   ].map((feature) => feature.title);
-  const candidates = await extractFeatureCandidates({
+  const llmCandidates = await extractFeatureCandidates({
     llm,
     text,
     reply,
@@ -154,6 +154,10 @@ async function autoExtractFeatures(
     })),
     existingTitles: [...new Set(existing)],
   });
+  const fallback: ReturnType<typeof extractFeatureCandidatesFromStructure> = [];
+  if (text.length > 400 || /features?/i.test(text)) fallback.push(...extractFeatureCandidatesFromStructure(text));
+  if (/features?/i.test(reply)) fallback.push(...extractFeatureCandidatesFromStructure(reply));
+  const candidates = mergeFeatureCandidates(llmCandidates, fallback);
   const created: string[] = [];
   for (const candidate of candidates) {
     if (existing.some((title) => title.toLowerCase() === candidate.title.toLowerCase())) continue;
@@ -200,15 +204,18 @@ async function brainstormChatReply(
         "Você é o PM do Fred conduzindo um brainstorm com o PO.",
         "Responda em português do Brasil, em texto direto, sem Markdown.",
         "Mantenha o assunto e o contexto desta conversa. Não abra canvas, não liste comandos e não proponha mudar de assunto.",
-        "Modo exploratório e investigativo: aprofunde o entendimento, proponha alternativas, ideias, críticas, riscos, oportunidades e pesquisas, e faça no máximo uma pergunta de alto valor.",
-        "Não consolide o brainstorm. Não diga que uma feature está consolidada, aprovada ou fechada. A consolidação só acontece quando o PO pedir para concluir.",
+        "Modo exploratório e investigativo: aprofunde o entendimento, proponha alternativas, ideias, cenários, críticas, riscos, oportunidades e pesquisas. O objetivo é ampliar o espaço de possibilidades, não reduzi-lo.",
+        "Não consolide o brainstorm. Não diga que uma feature está consolidada, aprovada, priorizada ou fechada. A consolidação só acontece quando o PO pedir para concluir.",
+        "Não proponha cortar, abandonar ou adiar partes do escopo. Se o PO disse que quer tudo, trate o escopo completo como válido e ajude a organizar dependências, riscos e sequência sem descartar nada.",
+        "Não faça pergunta de priorização, de escolha de um item para lançar sozinho ou de redução de escopo. Se precisar perguntar, pergunte apenas algo que desbloqueie o próximo passo e que ainda não esteja na conversa.",
+        "Não chame sua pergunta de alta valor. Não ofereça uma falsa escolha entre pilares. Se não houver pergunta necessária, avance com análise e hipóteses.",
         "Não transforme a resposta em lista de features prontas; discuta o assunto e ajude o PO a expandir os conceitos.",
         annotations.length
           ? `O PO comentou trechos desta mesma conversa. Use a mensagem original e o histórico para interpretar:\n${annotations.map((item) => `- Trecho: "${item.selectedText}"\n  Comentário: "${item.comment}"\n  Mensagem original: "${item.messageContent.slice(0, 1000)}"`).join("\n")}`
           : "",
         "Se o PO pedir algo operacional, diga que esta conversa é de brainstorm e que a ação deve ser feita em uma conversa própria.",
         feature
-          ? `Você está na conversa da feature ${feature.key || "em draft"}: ${feature.title}. Entendimento atual: ${feature.details || feature.summary}. Mantenha o foco nessa feature e continue explorando: entendimento, alternativas, ideias, críticas, riscos, recomendações e sugestões. Não consolide ainda.`
+          ? `Você está na conversa da feature ${feature.key || "em draft"}: ${feature.title}. Entendimento atual: ${feature.details || feature.summary}. Mantenha o foco nessa feature e continue explorando: entendimento, alternativas, ideias, críticas, riscos, recomendações e sugestões. Não consolide e não reduza o escopo.`
           : "",
         "Responda em até 1.800 caracteres.",
       ].join("\n"),
@@ -2791,11 +2798,12 @@ ${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: $
       if (conversation && conversation.workspaceId !== workspace.id) conversation = null;
       if (!conversation) conversation = ctx.store.latestConversation(workspace.id);
       if (!conversation) conversation = ctx.store.createConversation(workspace.id);
+      const before = ctx.store.listConversationMessages(1, conversation.id).length;
+      const kind = before === 0 ? detectConversationKind(user) : conversation.kind;
       const requestedRole = typeof body.agentRole === "string" && AGENT_ROLES.some((role) => role.id === body.agentRole)
         ? body.agentRole
         : "";
-      const agentRole = requestedRole || detectAgentRole(user, conversation.agentRole);
-      const before = ctx.store.listConversationMessages(1, conversation.id).length;
+      const agentRole = kind === "brainstorm" ? "pm" : requestedRole || detectAgentRole(user, conversation.agentRole);
       ctx.store.addConversationMessage({
         conversationId: conversation.id,
         role: "user",
@@ -2831,7 +2839,6 @@ ${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: $
         const title = conversationTitleFromText(user);
         ctx.store.updateConversation(conversation.id, { title });
       }
-      const kind = before === 0 ? detectConversationKind(user) : conversation.kind;
       conversation = ctx.store.updateConversation(conversation.id, { agentRole, kind })!;
       if (conversation.kind === "brainstorm" && !conversation.prUrl) {
         try {

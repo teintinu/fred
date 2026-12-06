@@ -1430,7 +1430,10 @@ async function handleCommandInternal(text) {
   await setInitialConversationKind(clean);
   if (await handleWorkflowCommand(clean)) return;
   closeCanvasIf("help");
-  const agentRole = detectRoleForText(clean, currentConversationRole());
+  const conversation = state.conversations.find((item) => item.id === state.currentConversationId);
+  const agentRole = (conversation?.kind || "brainstorm") === "brainstorm"
+    ? "pm"
+    : detectRoleForText(clean, currentConversationRole());
   const attachmentIds = [...state.selectedAttachments];
   const abort = new AbortController();
   state.commandAbort = abort;

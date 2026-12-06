@@ -267,11 +267,21 @@ expandir, criticar, comparar alternativas e pesquisar o assunto.
 11.2 O PM nao consolida, nao aprova e nao declara feature consolidada durante o
 brainstorm. A consolidacao e uma acao posterior e explicita do PO.
 
-11.3 Toda feature clara percebida na conversa aparece na arvore, mesmo que ainda
-nao tenha sido confirmada. Feature percebida nao e feature aprovada.
+11.3 Toda feature, capacidade ou hipotese percebida na conversa aparece na
+arvore, mesmo que ainda esteja vaga ou nao tenha sido confirmada. Feature
+percebida nao e feature aprovada.
 
-11.4 A extracao cobre a conversa inteira e nao tem limite artificial de tres
-features. Cada item claro vira uma feature draft.
+11.4 A extracao cobre a conversa inteira, nao tem limite artificial de tres e
+inclui hipoteses e possibilidades. Ela nao exige valor de negocio fechado nem
+prioridade definida.
+
+11.5 O PM nao pede para cortar, abandonar ou adiar escopo. Quando o PO diz que
+quer tudo, o escopo completo e valido; o PM organiza dependencias, riscos e
+sequencia sem descartar possibilidades.
+
+11.6 O brainstorm usa o papel PM mesmo quando o texto menciona seguranca,
+infraestrutura, banco ou interface. Papeis especialistas entram no trabalho
+quando o PO pedir.
 
 11.5 A conversa da feature continua exploratoria: entendimento, alternativas,
 ideias, criticas, riscos, recomendacoes e sugestoes.

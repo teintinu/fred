@@ -447,10 +447,13 @@ f) Cada etapa tem PR e pendência próprios. O PR não precisa de draft; o merge
 3.35 Brainstorm e especificação.
 
 a) O brainstorm é exploratório e investigativo: entender, expandir, criticar,
-   comparar alternativas e pesquisar. Não consolidar nem declarar feature
-   consolidada durante a conversa.
-b) Toda feature clara percebida aparece na árvore, mesmo sem confirmação; a
-   extração cobre a conversa inteira e não tem limite artificial de três.
+   comparar alternativas, pesquisar e ampliar possibilidades. Não consolidar,
+   não priorizar e não declarar feature consolidada durante a conversa.
+b) Toda feature, capacidade ou hipótese percebida aparece na árvore, mesmo sem
+   confirmação e mesmo vaga; a extração cobre a conversa inteira e não tem
+   limite artificial de três.
+b.1) O PM não pede para cortar, abandonar ou adiar escopo. Se o PO quer tudo, o
+   escopo completo é válido; o PM organiza dependências, riscos e sequência.
 c) O brainstorm não cria feature no início. A feature nasce quando o valor de
    negócio fica claro, e pode ser alterada, dividida ou removida durante a
    conversa.
@@ -526,7 +529,8 @@ d) A lista mostra ticket e PR; o cabeçalho mostra o estágio atual e o ícone
 a) PM é o papel padrão. DBA, UX, UI, PD, SecOps, SRE, DE, DS e DA são papéis
    especialistas.
 b) O texto do PO define o papel; sem indicação, a conversa mantém o papel
-   anterior.
+   anterior. Em brainstorm o papel é PM, mesmo que o texto mencione segurança,
+   infraestrutura, banco ou interface.
 c) Cada mensagem do agente guarda o papel e mostra prefixo, avatar colorido e
    tooltip com nome e missão.
 d) Mensagens do agente ficam à esquerda; mensagens do PO ficam à direita.

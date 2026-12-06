@@ -274,7 +274,10 @@ por feature; concluir brainstorm não exclui a conversa.
 2.71 O brainstorm é exploratório e não consolida; features percebidas aparecem
 na árvore e a consolidação só acontece por pedido do PO.
 
-2.72 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.72 O brainstorm explora hipóteses sem priorizar ou cortar escopo; o papel é PM
+e as possibilidades percebidas entram na árvore.
+
+2.73 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa
