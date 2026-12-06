@@ -1,0 +1,129 @@
+1. OBJETIVO
+
+1.1 O PM pode dividir um pedido em tarefas independentes, sem conversa
+individual com o PO, e executá-las em paralelo.
+
+1.2 Cada tarefa roda em um worktree isolado, com branch própria, para não
+disputar arquivos com as demais.
+
+2. FLUXO
+
+2.1 O PO fala na conversa principal.
+
+2.2 O PM responde com a decisão e, quando o pedido é amplo, um planejador
+decompõe o trabalho em uma a quatro tarefas.
+
+2.3 Para cada tarefa o Fred cria um registro em agent_jobs, um worktree e uma
+conversa interna do OpenHands.
+
+2.4 Cada agente executa sem conversa com o PO. O resultado volta como mensagem
+na conversa principal.
+
+2.5 Quando todas as tarefas terminam, o Fred resume o resultado e devolve a
+conversa ao estado ocioso.
+
+3. WORKTREE E BRANCH
+
+3.1 O worktree fica em DATA_DIR/workspaces/<workspace>/worktrees/job-<id>.
+
+3.2 A branch nasce como agent/job-<id>-<titulo>.
+
+3.3 O OpenHands monta DATA_DIR/workspaces no mesmo caminho visto pelo Fred. O
+worktree usa esse caminho.
+
+3.4 O worktree e o repositório principal recebem permissão de grupo para o
+OpenHands escrever.
+
+4. ESTADOS
+
+4.1 queued: registro criado, worktree ainda não iniciado.
+
+4.2 running: agente executando.
+
+4.3 done: resposta final recebida.
+
+4.4 error: worktree, agente ou execução falhou.
+
+5. LIMITES
+
+5.1 No máximo quatro tarefas por pedido.
+
+5.2 Uma execução por tarefa; não há subdivisão automática dentro da tarefa.
+
+5.3 O agente pode criar branch, commit e PR; nunca aprova, faz merge, cria tag
+ou faz deploy.
+
+5.4 O PR pode entregar código, especificação, documento de arquitetura ou
+protótipo.
+
+5.5 Ao terminar, o Fred copia as mudanças para um worktree de PR próprio,
+commita, empurra a branch com o token GitHub do PO e abre o PR em draft na branch
+base do workspace.
+
+5.6 Sem mudanças, não abre PR. Sem token ou com push recusado, preserva o
+worktree e registra o motivo.
+
+5.7 O PR não é aprovado nem mergeado pelo agente.
+
+6. INTERFACE
+
+6.1 O PO não abre OpenHands.
+
+6.2 A conversa principal mostra o plano, os nomes das tarefas, o status de
+execução no popover e uma mensagem por resultado.
+
+6.3 O painel de atividades registra início, conclusão e falha de cada tarefa.
+
+
+7. REVIEW POR ARTEFATO
+
+7.1 O Fred infere o tipo pelo título, corpo do PR e arquivos: código,
+especificação, arquitetura ou protótipo.
+
+7.2 Código verifica comportamento, testes, fronteiras, segurança, dados e
+concorrência.
+
+7.3 Especificação verifica problema, objetivo, escopo, não escopo, critérios de
+aceite e decisões.
+
+7.4 Arquitetura verifica fronteiras, regra de dependência, decisões,
+alternativas e riscos.
+
+7.5 Protótipo verifica hipótese, fluxo, clareza, isolamento e o que não deve ir
+para produção.
+
+7.6 O painel de review mostra o tipo e a lista de critérios antes do diff.
+
+
+8. PRS ABERTOS E DEPENDENCIA
+
+8.1 O painel de pendências consulta os PRs abertos do repositório e mostra
+número, título, draft, base, head e dependência.
+
+8.2 Um PR depende de outro quando sua base é a head do outro. O Fred mostra a
+cadeia.
+
+8.3 Brainstorm de refactor não abre branch. A branch de execução só é criada
+quando o PO manda executar.
+
+8.4 Se a branch ativa for head de um PR aberto, a execução é bloqueada com a
+explicação do PR e das dependências.
+
+8.5 A branch do workspace é configuração, não decisão do PM. O domínio de
+leitura deve ser main.
+
+
+9. BRAINSTORM E ESPECIFICACAO
+
+9.1 O brainstorm atualiza um rascunho em DATA_DIR/brainstorm a cada mensagem.
+
+9.2 O rascunho não cria branch.
+
+9.3 Ao concluir, o Fred consolida a especificação, cria uma branch a partir de
+main, grava docs/brainstorm/<slug>.txt e abre PR em draft.
+
+9.4 O PR é um artefato de especificação; o review usa os critérios de
+especificação.
+
+9.5 A tradução acontece no commit, apenas nas linhas alteradas, quando o projeto
+mantiver segundo idioma.

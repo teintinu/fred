@@ -1,0 +1,743 @@
+1. OBJETIVO E ESCOPO
+
+1.1 Descrever a arquitetura lógica do Fred: camadas, entidades, casos de uso,
+ports, adapters, roteamento, estado, segurança e testes.
+
+1.2 Este é o Nível B da documentação. Ele não explica a topologia física do
+cluster, que fica em docs/03-arquitetura-infra-dados.txt.
+
+1.3 O documento descreve o que existe hoje no repositório. Pendências ficam em
+docs/09-backlog-e-riscos.txt.
+
+2. VISÃO EM CAMADAS
+
++---------------------------------------------------------------+
+|  INTERFACE (PWA)                                              |
+|  modo voz  +  modo texto  +  palco visual  +  instalacao       |
++-------------------------------+-------------------------------+
+                                | HTTP JSON, cookie de sessao
+                                v
++---------------------------------------------------------------+
+|  APLICACAO (src/server.ts)                                    |
+|  rotas, autenticacao, estaticos, seguranca, erros              |
++-------------------------------+-------------------------------+
+                                |
+                                v
++---------------------------------------------------------------+
+|  CASOS DE USO (src/router.ts, src/workspace.ts, src/topics.ts) |
+|  interpretar comando, abrir painel, priorizar, promover versao |
+|  e dividir prompt longo em tópicos                             |
++-------------------------------+-------------------------------+
+                                |
+                                v
++---------------------------------------------------------------+
+|  DOMINIO (src/store.ts, tipos de entidade)                     |
+|  features, tarefas, versoes, eventos, regras de fila           |
++-------------------------------+-------------------------------+
+                                |
+                                v
++---------------------------------------------------------------+
+|  PORTS (src/providers/types.ts, src/voice.ts)                  |
+|  VoiceProvider, LlmProvider, RuntimeProvider, ScmProvider,     |
+|  IssueTrackerProvider, STT e TTS em cascata                    |
++-------------------------------+-------------------------------+
+                                |
+                                v
++---------------------------------------------------------------+
+|  ADAPTERS (src/providers/registry.ts)                         |
+|  navegador, Gemini Live, OpenAI Realtime, Grok Voice,          |
+|  DeepSeek, OpenAI, Gemini, Grok, OpenHands, GitHub, GitLab,    |
+|  Linear, Jira, runtime local                                   |
++---------------------------------------------------------------+
+
+2.1 Regra de dependência: nenhuma seta aponta para fora. O domínio não conhece
+adapter, HTTP ou SQLite.
+
+2.2 O navegador só conhece a API do Fred. Ele nunca recebe chave de fornecedor.
+Quando um provedor exige credencial efêmera de voz, o servidor emite o token e o
+entrega apenas para a sessão autenticada.
+
+3. ENTIDADES DO DOMÍNIO
+
+3.1 Feature.
+
+a) id: inteiro estável.
+b) key: identificação F-NNN, vazia enquanto a feature está em draft.
+c) title: nome curto em português.
+d) summary: uma frase de valor.
+d.1) details: entendimento completo vindo do brainstorm.
+e) stage: backlog, brainstorm, prototipacao, arquitetura, pronto-squad,
+   desenvolvimento, homologacao ou producao.
+f) phase: brainstorm, prototipacao, arquitetura, planejamento, implementacao,
+   deploy ou concluida.
+g) status: draft, active ou archived.
+h) position: ordem oficial da fila, começando em um.
+i) repo: repositório alvo.
+j) flag: feature flag associada.
+k) planningIssueNumber e planningIssueUrl: issue de planejamento no GitHub.
+l) milestoneNumber: milestone criada na aprovação do planejamento.
+m) originConversationId: conversa de brainstorm que originou a feature.
+n) specPrUrl: PR de especificação do brainstorm.
+n) prototypePrUrl: PR do protótipo da feature.
+o) createdAt e updatedAt: instantes de criação e da última mudança.
+
+3.1.1 A fase avança uma etapa por vez. Retornar para uma fase anterior é
+permitido; pular para frente é recusado.
+
+3.2 Task.
+
+a) id: inteiro estável.
+b) featureId: feature pai.
+c) title: tarefa técnica.
+d) role: dba, backend, frontend, arquiteto, qa, devops ou designer.
+e) repo: repositório alvo.
+f) status: blocked, todo, progress, review, testing ou done.
+g) prUrl: link do pedido de incorporação, quando existir.
+h) worktree: caminho isolado de trabalho, quando existir.
+i) updatedAt: instante da última mudança.
+
+3.3 Version.
+
+a) tag: vX.Y.Z, vX.Y.Z-alpha.N ou vX.Y.Z-beta.N.
+b) env: alfa, beta ou producao.
+c) status: publicada, estável ou aguardando aprovação do PO.
+d) createdAt: instante de criação.
+
+3.4 Event.
+
+a) kind: auth, voice, pr, merge, deploy, kanban, provider ou squad.
+b) title e detail: texto curto para o painel.
+c) at: instante do evento.
+
+3.5 ProviderDescriptor.
+
+a) capability: voice, llm, runtime, scm ou issues.
+b) id: identificador estável em inglês.
+c) label: nome visível em português.
+d) kind: browser, realtime, openai-compatible, google, rest, graphql,
+   in-process ou remote.
+e) available: booleano calculado pela presença de configuração.
+f) reason: explicação legível de disponibilidade.
+g) docs: referência de documentação do fornecedor.
+
+4. CASOS DE USO
+
+4.1 Interpretar comando de voz ou texto. Entrada: frase do PO. Saída: intenção,
+resposta falada, resposta escrita e lista de ações.
+
+4.2 Abrir palco visual. Entrada: tipo de painel e parâmetros. Saída: ação
+open_canvas consumida pelo cliente.
+
+4.3 Priorizar feature. Entrada: trecho do nome da feature. Saída: fila
+reordenada e evento registrado.
+
+4.4 Promover versão. Entrada: tag e ambiente. Saída: registro de solicitação com
+status de aprovação pendente. Nunca dispara rollout.
+
+4.5 Trocar provedor. Entrada: capacidade e identificador. Saída: preferência
+persistida em settings e evento registrado.
+
+4.6 Testar integração. Entrada: capacidade e identificador. Saída: resultado real
+da sondagem, com erro legível quando falha.
+
+4.7 Instalar PWA. Não passa pelo servidor: o cliente usa o evento do navegador
+antes da instalação ou mostra instruções por plataforma.
+
+5. PORTS E CONTRATOS
+
+5.1 VoiceProvider.
+
++---------------------------+-----------------------------------------------+
+| Membro                    | Contrato                                      |
++---------------------------+-----------------------------------------------+
+| descriptor                | Identidade e disponibilidade                  |
+| createSession()           | Devolve modo, idioma, fala e handshake        |
++---------------------------+-----------------------------------------------+
+
+5.2 O retorno de createSession tem dois formatos:
+
+a) modo browser: o cliente usa reconhecimento e síntese do dispositivo;
+b) modo realtime: o cliente recebe URL, token efêmero, modelo e protocolo.
+
+5.3 LlmProvider.
+
+a) descriptor.
+b) complete com system e lista de mensagens.
+c) Devolve texto puro, sem ação estruturada. Ação só nasce no roteador.
+
+5.4 RuntimeProvider.
+
+a) descriptor.
+b) status com ok e detalhe.
+c) openUrl quando existe interface web embutível.
+
+5.5 ScmProvider.
+
+a) descriptor.
+b) listRepositories com limite.
+c) Devolve nome, nome completo, URL web e branch padrão.
+
+5.6 IssueTrackerProvider.
+
+a) descriptor.
+b) listProjects com limite.
+c) Devolve identificador e nome do projeto.
+
+5.7 Todo adapter devolve erro legível em português, sem vazar chave, cabeçalho
+ou corpo bruto de resposta do fornecedor.
+
+5.8 Ports de cascata, em src/voice.ts:
+
+a) STT recebe áudio, idioma e provedor, e devolve texto;
+b) TTS recebe texto e provedor, e devolve áudio e tipo MIME;
+c) navegador, OpenAI, Grok e Gemini implementam STT;
+d) navegador, OpenAI e Gemini implementam TTS;
+e) o modo live continua existindo em /api/voice/session, mas a cascata é o
+   padrão.
+
+6. ADAPTERS E RESOLUÇÃO
+
+6.1 Catálogo inicial por capacidade:
+
++------------+----------------------+-------------------------------+
+| Capacidade | Adapter              | Disponibilidade               |
++------------+----------------------+-------------------------------+
+| voz        | browser              | sempre                        |
+| voz        | gemini-live          | GEMINI_API_KEY                |
+| voz        | openai-realtime      | OPENAI_API_KEY                |
+| voz        | grok-voice           | XAI_API_KEY                   |
+| llm        | deepseek             | DEEPSEEK_API_KEY              |
+| llm        | openai               | OPENAI_API_KEY                |
+| llm        | gemini               | GEMINI_API_KEY                |
+| llm        | grok                 | XAI_API_KEY                   |
+| llm        | offline              | sempre                        |
+| runtime    | local                | sempre                        |
+| runtime    | openhands            | FRED_OPENHANDS_URL            |
+| git        | github               | GITHUB_TOKEN                  |
+| git        | gitlab               | GITLAB_TOKEN                  |
+| issues     | github               | GITHUB_TOKEN                  |
+| issues     | gitlab               | GITLAB_TOKEN                  |
+| issues     | linear               | LINEAR_API_KEY                |
+| issues     | jira                 | JIRA_BASE_URL e credenciais   |
++------------+----------------------+-------------------------------+
+
+6.2 Resolução do provedor ativo:
+
+a) se o PO escolheu um provedor em settings, use esse;
+b) se não houve escolha, use o padrão da capacidade:
+   browser, deepseek, local, github, github;
+c) se o padrão não estiver disponível, use o primeiro disponível do catálogo;
+d) o adapter offline e o runtime local existem para que o produto nunca fique
+   sem resposta por falta de chave.
+
+6.3 Fallback de voz: se o handshake realtime falhar, o endpoint devolve a sessão
+do navegador com uma nota explicando a falha. O cliente continua funcionando.
+
+6.4 Fallback de linguagem: se o provedor ativo falhar, o roteador responde com a
+lista de comandos e registra a falha como evento. Ele não inventa ação.
+
+7. ROTEADOR DE COMANDOS
+
+7.1 O roteador normaliza a frase: remove acentos, converte para minúsculas,
+compacta espaços e descarta pontuação final.
+
+7.2 Ordem de avaliação das intenções:
+
++-----+---------------------------+------------------------------------------+
+| Ordem | Intenção                | Ação principal                           |
++-----+---------------------------+------------------------------------------+
+| 1   | saudação                  | resposta curta                           |
+| 2   | mode.switch               | set_mode                                 |
+| 3   | pwa.install               | open_canvas settings, seção Aplicativo   |
+| 4   | deploy.promote            | open_dialog promote                      |
+| 5   | deploy.status             | open_canvas deploy                       |
+| 6   | canvas.diff               | open_canvas diff                         |
+| 7   | canvas.chart              | open_canvas chart com métrica            |
+| 8   | canvas.prototype          | open_canvas prototype com gerados        |
+| 9   | canvas.workspaces         | open_canvas workspaces                   |
+| 10  | canvas.kanban             | open_canvas kanban, nível features/tasks |
+| 11  | kanban.prioritize         | reorder_feature e refresh_state          |
+| 12  | runtime.openhands         | set_mode text e open_canvas openhands    |
+| 13  | canvas.close              | close_canvas                             |
+| 14  | canvas.settings           | open_canvas settings                     |
+| 15  | help                      | open_canvas help                         |
+| 16  | llm.fallback              | resposta do provedor ativo, sem ação      |
++-----+---------------------------+------------------------------------------+
+
+7.3 Ações que o cliente sabe executar:
+
+a) set_mode com voice ou text;
+b) open_canvas com diff, chart, kanban, prototype, install, settings, deploy,
+   help, openhands ou write;
+c) close_canvas;
+d) reorder_feature com id e posição;
+e) open_dialog com promote e dados da versão;
+f) refresh_state.
+
+7.4 O cliente nunca interpreta texto livre para decidir ação. Ele executa a
+lista devolvida pelo servidor.
+
+8. NORMALIZAÇÃO E RESPOSTA
+
+8.1 A resposta segue o formato:
+
++----------------+-------------------------------------------------------+
+| Campo          | Conteúdo                                              |
++----------------+-------------------------------------------------------+
+| intent         | Identificador estável da intenção                     |
+| reply          | Texto exibido no painel                               |
+| speech         | Texto narrado; pode ser igual a reply                 |
+| actions        | Lista ordenada de ações                               |
+| source         | rules ou llm                                          |
++----------------+-------------------------------------------------------+
+
+8.2 Frases de reconhecimento têm no máximo três frases. A voz precisa ser curta
+para não cansar.
+
+8.3 Quando a intenção exige dado do usuário e ele não veio, o Fred pergunta e
+abre o painel correspondente.
+
+9. INTERFACE
+
+9.1 O shell é uma página única com dois modos e um painel lateral.
+
+9.2 O modo voz usa orbe desenhado em canvas, amplitude do microfone, transcrição
+interina e comandos rápidos.
+
+9.3 O modo texto usa três colunas: projetos e fila, conversa e atividade.
+
+9.4 O palco visual é um painel lateral no computador e uma folha inferior no
+celular. Ao abrir, o orbe encolhe e vai para o canto no computador; no celular,
+o orbe é ocultado enquanto o painel está aberto.
+
+9.5 O detalhamento da interface está em docs/04-interface-dual-mode.txt.
+
+10. INTEGRAÇÃO COM OPENHANDS
+
+10.1 O OpenHands é o runtime de agentes oficial. O Fred usa o OpenHands como
+executor interno quando FRED_OPENHANDS_URL está configurada; o PO não abre a
+interface do OpenHands.
+
+10.2 O servidor expõe /api/openhands/status para sondar a URL e mostrar o
+resultado em ajustes.
+
+10.3 A conversa nativa do Fred não substitui o OpenHands. Ela comanda o Fred e
+abre painéis. O trabalho de código acontece no runtime.
+
+10.4 Quando não há URL configurada, a aba explica como conectar e mantém o modo
+texto nativo funcionando.
+
+10.5 A política de segurança permite frame apenas da própria origem e da origem
+do OpenHands configurado.
+
+11. ESTADO E PERSISTÊNCIA
+
+11.1 Uma única instância do servidor abre SQLite em modo WAL.
+
+11.2 Tabelas:
+
++-------------+-----------------------------------------------------+
+| Tabela      | Uso                                                 |
++-------------+-----------------------------------------------------+
+| settings    | Provedor ativo por capacidade e preferências        |
+| features    | Portfólio, identificação, fase e status             |
+| tasks       | Tarefas técnicas por feature                        |
+| events      | Trilha de auditoria visível                         |
+| versions    | Tags e status de promoção                           |
+| attachments | Metadados e texto extraído dos anexos               |
+| generated_prototypes | Protótipos gerados e caminho do HTML       |
+| feature_plan_tasks | Tarefas estruturadas do planejamento        |
+| feature_prototypes | Protótipo único com abas e escolha         |
+| feature_architecture_parts | Problema, solução e infraestrutura   |
+| consolidação da feature | index.html, YAML e SVG derivados       |
+| workspace_consolidations | PR e status da consolidação global   |
+| agent_jobs | Tarefas delegadas, PR, worktree e limpeza  |
+| versions | Releases, features, origem e homologação   |
+| conversation_features | Features originadas por uma conversa     |
+| workspaces   | Raiz Git, branch, clone, status e ativo           |
+| workspace_repos | Submódulos de cada workspace                   |
+| brainstorm_sessions | Sessões de anotação por workspace            |
+| brainstorm_notes | Notas de cada sessão                            |
+| conversation_messages | Falas de voz/texto e decisões consolidadas |
++-------------+-----------------------------------------------------+
+
+11.3 O banco nasce vazio. Não há seed, features, tarefas, eventos, versões,
+métricas ou protótipos de exemplo. Toda linha exibida veio de uma ação real.
+
+11.4 O diff usa o clone do workspace ativo em DATA_DIR/workspaces. Sem
+workspace, a resposta tem source empty e a interface mostra o estado vazio com
+o botão para criar um.
+
+11.5 Métricas não têm coletor nesta fase. A lista é vazia e o gráfico mostra o
+estado vazio; nenhum número é inventado.
+
+12. API HTTP
+
++------------------------------+--------+-------------------------------+
+| Rota                         | Método | Uso                           |
++------------------------------+--------+-------------------------------+
+| /health                      | GET    | Liveness público              |
+| /ready                       | GET    | Readiness público             |
+| /api/session                 | POST   | Entrar com código do dono     |
+| /api/session                 | DELETE | Encerrar sessão               |
+| /api/state                   | GET    | Estado completo do painel     |
+| /api/providers               | GET    | Catálogo e ativos             |
+| /api/config                  | GET    | Configurador mascarado        |
+| /api/config                  | PUT    | Salvar e aplicar configuração |
+| /api/providers               | POST   | Trocar provedor ativo         |
+| /api/integrations/test       | POST   | Sondar integração            |
+| /api/teintinu/test           | POST   | Testar teintinu-net           |
+| /api/attachments             | GET    | Listar anexos                 |
+| /api/attachments             | POST   | Enviar anexo                  |
+| /api/attachments/:id         | DELETE | Remover anexo                 |
+| /api/attachments/:id/content | GET    | Servir conteúdo do anexo      |
+| /api/voice/config            | GET    | Configuração da cascata       |
+| /api/voice/stt               | POST   | Transcrever áudio             |
+| /api/voice/tts               | POST   | Sintetizar fala               |
+| /api/prototypes              | GET    | Listar protótipos gerados     |
+| /api/prototypes/generate     | POST   | Gerar protótipo do briefing   |
+| /api/prototypes/:id/content  | GET    | Servir HTML em sandbox        |
+| /api/prototypes/:id          | DELETE | Remover protótipo gerado      |
+| /api/workspaces              | GET    | Listar workspaces             |
+| /api/workspaces              | POST   | Clonar raiz e criar workspace |
+| /api/workspaces/:id/sync     | POST   | Atualizar raiz e submódulos   |
+| /api/workspaces/:id/active   | POST   | Definir workspace do diff     |
+| /api/workspaces/:id/repos    | POST   | Adicionar submódulo           |
+| /api/workspaces/:id/repos/:repoId | DELETE | Remover submódulo        |
+| /api/workspaces/:id          | DELETE | Remover workspace e clone     |
+| /api/llm-schedule            | GET    | Estado da programação de LLMs |
+| /api/llm-schedule            | PUT    | Aprovar e salvar programação  |
+| /api/llm-schedule            | DELETE | Desativar programação         |
+| /api/llm-schedule/suggest    | POST   | Gerar sugestão local          |
+| /api/notifications           | GET    | SSE de tarefas                |
+| /api/tasks                   | POST   | Criar tarefa                  |
+| /api/tasks/:id/implement     | POST   | Iniciar job da tarefa         |
+| /api/tasks/:id/status        | POST   | Mudar status e notificar      |
+| /api/conversation            | POST   | Persistir fala e consolidar   |
+| /api/brainstorms             | GET    | Listar brainstorms            |
+| /api/brainstorms             | POST   | Criar brainstorm              |
+| /api/brainstorms/:id         | GET    | Detalhe com notas             |
+| /api/brainstorms/:id/notes   | POST   | Anotar no brainstorm          |
+| /api/brainstorms/:id/close   | POST   | Concluir brainstorm           |
+| /api/conversation            | GET    | Histórico de voz e texto      |
+| /api/diff                    | GET    | Diff do workspace ativo       |
+| /api/metrics                 | GET    | Métricas                      |
+| /api/command                 | POST   | Interpretar comando           |
+| /api/features                | GET    | Listar features               |
+| /api/features                | POST   | Criar feature em draft        |
+| /api/conversations/:id/features | GET | Listar features da conversa   |
+| /api/conversations/:id/features | POST | Criar feature draft vinculada |
+| /api/features/:id/approve    | POST   | Atribuir F-NNN e ativar       |
+| /api/features/:id/activate   | POST   | Ativar após merge da spec     |
+| /api/features/:id/lifecycle  | GET    | Visão do ciclo da feature     |
+| /api/features/:id/prototype  | GET    | Ler o protótipo mais recente  |
+| /api/features/:id/prototype  | POST   | Criar protótipo com abas      |
+| /api/features/:id/prototype/choice | POST | Escolher alternativa     |
+| /api/features/:id/prototype/sync   | POST | Liberar após merge       |
+| /api/features/:id/architecture/:kind | POST | Publicar parte da arquitetura |
+| /api/features/:id/architecture/sync | POST | Aprovar partes mergeadas |
+| /api/features/:id/architecture/consolidate | POST | Publicar consolidação |
+| /api/features/:id/architecture/consolidation/sync | POST | Aprovar consolidação |
+| /api/github/protection       | POST   | Proteger branch main          |
+| /api/architecture/consolidate | POST | Consolidar o workspace        |
+| /api/architecture/consolidation/sync | POST | Aprovar consolidação global |
+| /api/feature-prototypes/:id/content | GET | Servir HTML em sandbox   |
+| /api/features/:id/phase      | POST   | Avançar ou corrigir a fase    |
+| /api/features/:id/planning-issue | POST | Criar issue de planejamento |
+| /api/features/:id/planning-sync  | POST | Ler aprovação e iniciar      |
+| /api/features/:id/priority   | POST   | Mover feature para o topo     |
+| /api/versions                | GET    | Listar versões                |
+| /api/deploy/promote          | POST   | Registrar promoção            |
+| /api/deploy/releases         | POST   | Registrar release             |
+| /api/deploy/versions/:id/homologate | POST | Homologar release    |
+| /api/deploy/versions/:id/rollback | POST | Registrar rollback        |
+| /api/events                  | GET    | Trilha de eventos             |
+| /api/openhands/status        | GET    | Sondar runtime OpenHands      |
+| /api/voice/session           | POST   | Handshake de voz              |
++------------------------------+--------+-------------------------------+
+
+12.1 Rotas de API respondem JSON. Erro usa code, error e, quando aplicável,
+recovery.
+
+12.2 Rotas públicas: health, ready, manifesto, service worker, login, estáticos
+e ícones. Todo o resto exige cookie de sessão.
+
+12.3 O corpo JSON tem limite de 64 KB. Texto de comando tem limite de 2.000
+caracteres.
+
+13. SEGURANÇA
+
+13.1 Sessão: cookie HttpOnly, SameSite Lax, Secure quando HTTPS, assinado com
+HMAC SHA-256, validade configurável de 30 dias.
+
+13.2 Código do dono: comparação em tempo constante. Em produção, a ausência de
+FRED_ACCESS_CODE impede o servidor de subir.
+
+13.3 Throttle: oito tentativas por IP em dez minutos. Depois disso, a resposta é
+429.
+
+13.4 Cabeçalhos: CSP, X-Content-Type-Options, Referrer-Policy, X-Frame-Options,
+Permissions-Policy, Form-Action, Frame-Ancestors e HSTS em produção.
+
+13.5 O catálogo público de provedores é uma projeção dos descriptors. Ele nunca
+inclui chave, token ou cabeçalho.
+
+13.6 Nenhum áudio é persistido. O servidor registra apenas o texto do comando.
+
+13.7 A origem do OpenHands é a única exceção de frame além da própria origem.
+
+14. ERROS E LIMITES
+
+14.1 Falha de provedor não derruba a página. A resposta é degradada com
+explicação.
+
+14.2 Falha de SQLite derruba readiness, não liveness. O orquestrador reinicia o
+container quando readiness falha por tempo suficiente.
+
+14.3 Falha de rede no cliente é tratada pelo service worker com página offline.
+
+14.4 Nenhuma ação de deploy acontece por chamada de API. Promoção é registro de
+intenção, com status pendente.
+
+15. TESTES
+
+15.1 auth.test.ts: token assinado, expiração, adulteração, comparação de código,
+leitura de cookie.
+
+15.2 router.test.ts: diff, gráfico sem coletor, kanban de tarefas, priorização,
+feature inexistente, promoção, troca de modo, workspaces, instalação,
+fechamento e fallback de linguagem.
+
+15.3 providers.test.ts: disponibilidade por chave, fallback local, catálogo sem
+segredo, runtime OpenHands ausente.
+
+15.4 server.test.ts: health, ready, 401 sem sessão, login, estado, shell, CSS e
+JS públicos, manifesto, comando, troca de provedor, promoção, prioridade, rota
+inexistente, protótipos e workspaces.
+
+15.5 Teste de contrato de provedor exige quatro elementos: descriptor correto,
+capacidade correta, disponibilidade esperada e ausência de segredo no catálogo.
+
+16. ESTRUTURA DE CÓDIGO
+
++ src/
+  + config.ts        Ambiente, defaults e validação de produção
+  + auth.ts          HMAC, cookie, código, throttle
+  + store.ts         SQLite, tabelas, consultas e transações
+  + router.ts        Intenções, ações e respostas
+  + workspace.ts     Diff, métricas e tipos de protótipo
+  + workspaces.ts    Clone da raiz, submódulos e git askpass
+  + prototypes.ts    Geração, sanitização e sandbox
+  + settings.ts      Configurador cifrado e schema
+  + server.ts        Rotas, segurança, estáticos, voz, integrações
+  + providers/
+    + types.ts       Ports e tipos
+    + registry.ts    Catálogo, resolução, adapters, fallbacks
+
+17. DÍVIDAS TÉCNICAS CONSCIENTES
+
+17.1 O áudio em tempo real dos provedores Gemini Live e OpenAI Realtime tem
+handshake e token prontos no servidor, mas a condução de áudio bidirecional no
+cliente ainda usa o modo navegador. Isso está declarado na interface.
+
+17.2 O modo texto embute o OpenHands por iframe. A comunicação por API entre
+Fred e OpenHands é o próximo incremento.
+
+17.3 O estado de projeto, tarefa e versão nasce vazio. A ligação com o GitHub
+real usa adapters de SCM e issues já existentes, mas ainda não alimenta o kanban
+automaticamente.
+
+17.4 Não há autenticação OIDC nesta fase. O código do dono resolve o uso
+individual com menos dependência externa.
+
+
+18. VOZ EM CASCATA
+
+18.1 O microfone abre apenas enquanto o PO segura o botão de falar. Ao soltar,
+o áudio vai para o STT escolhido ou é transcrito no dispositivo.
+
+18.2 Depois da transcrição, o caso de uso normal executa o roteador e o LLM. A
+resposta é curta; o detalhe vai para o canvas.
+
+18.3 O TTS escolhido sintetiza a resposta. O botão Parar interrompe áudio,
+síntese, pedido e gravação.
+
+18.4 O modo cascata evita reenviar áudio antigo a cada turno e tem custo
+previsível em sessões longas.
+
+18.5 O modo live mantém o handshake existente, mas é experimental e não é o
+padrão.
+
+19. CONFIGURADOR
+
+19.1 src/settings.ts mantém um schema declarativo de seções, campos, tipos,
+opções, ajuda e marcação de segredo.
+
+19.2 Os valores do configurador sobrepõem o ambiente e são gravados cifrados
+com AES-256-GCM no SQLite, usando material derivado de FRED_SECRETS_KEY ou, na
+falta dele, do segredo de sessão.
+
+19.3 GET /api/config devolve valores não secretos, um mapa configured e o
+schema. PUT /api/config persiste, reaplica e reconstrói o catálogo sem reiniciar.
+
+19.4 O valor mascarado nunca volta. Para trocar, o PO digita de novo. Para
+remover, a interface envia o sentinela __clear__.
+
+19.5 DeepSeek é apresentado primeiro e tem ação de prioridade. A seleção de LLM
+ativo continua em /api/providers.
+
+20. ANEXOS E TÓPICOS
+
+20.1 POST /api/attachments recebe multipart com file e phase. O arquivo vai para
+DATA_DIR/uploads e os metadados para a tabela attachments.
+
+20.2 Texto é extraído para formatos textuais e, quando disponível, para PDF via
+pdftotext. Imagens são codificadas para o LLM com visão. Vídeos ficam
+referenciados por nome, tipo e tamanho.
+
+20.3 O contexto de anexos é montado com limite de 60 mil caracteres de texto e
+8 MB de imagens.
+
+20.4 Se o LLM ativo não tem visão e há imagem, o servidor escolhe o primeiro
+provedor disponível com visão.
+
+20.5 Prompt acima de aproximadamente 800 caracteres vira plano de tópicos em
+src/topics.ts. O cliente recebe a ação open_canvas topics e discute um tópico
+por vez.
+
+
+21. GERAÇÃO DE PROTÓTIPO
+
+21.1 POST /api/prototypes/generate recebe prompt e ids de anexos.
+
+21.2 O serviço monta o contexto dos anexos, escolhe um LLM com visão quando há
+imagem e pede um HTML autocontido, responsivo e sem recursos externos.
+
+21.3 Se o LLM não estiver disponível ou não devolver HTML válido, o fallback
+local monta um protótipo navegável a partir do briefing. O PO nunca fica sem
+resultado.
+
+21.4 O HTML gerado é sanitizado: sem script externo, link, iframe, object,
+embed, base ou atributo de evento inline. O arquivo fica em
+DATA_DIR/generated.
+
+21.5 O conteúdo é servido em /api/prototypes/:id/content com
+Content-Security-Policy restritiva e o iframe usa sandbox sem same-origin.
+
+21.6 O canvas de prototipação mostra apenas protótipos gerados. Não há A, B ou C
+de exemplo; o primeiro protótipo nasce do briefing do PO e pode ser removido.
+
+
+22. WORKSPACES E SUBMÓDULOS
+
+22.1 Workspace é um clone raso de um repositório raiz Git em
+DATA_DIR/workspaces/<uuid>/root. O registro guarda nome, URL, branch, status,
+erro, ativo e datas.
+
+22.2 POST /api/workspaces clona a raiz com --depth 1 e --single-branch. Se a
+branch for informada, usa --branch. URLs HTTP com credencial embutida são
+recusadas; o token vem do configurador.
+
+22.3 Depois do clone, .gitmodules é lido e os submódulos viram linhas em
+workspace_repos. O PO também pode adicionar um submódulo com
+POST /api/workspaces/:id/repos; o servidor executa git submodule add e
+git submodule update dentro do clone.
+
+22.4 O primeiro workspace vira ativo. POST /api/workspaces/:id/active troca o
+ativo, e /api/diff passa a ler esse clone.
+
+22.5 DELETE /api/workspaces/:id remove o clone local e os registros; nunca
+altera o repositório remoto.
+
+22.6 O token de clone é escolhido pelo host: GitHub usa x-access-token, GitLab
+usa oauth2. O token não é gravado no workspace, no comando nem na URL.
+
+22.7 O Fred pode ser cadastrado como workspace de si mesmo durante o
+desenvolvimento, sem submódulos. Esse registro é temporário.
+
+
+23. PROGRAMAÇÃO DE LLMS POR HORÁRIO
+
+23.1 O configurador guarda LLM_SCHEDULE_JSON, um JSON versionado com timezone,
+defaultProvider e rules. Cada regra tem id, from, to, provider e reason.
+
+23.2 Antes de escolher o LLM, o servidor resolve a faixa pela hora local do
+timezone. Se o provedor da faixa não tem chave, mantém o provedor ativo e usa o
+fallback.
+
+23.3 O assistente replanejar uso de llms abre um canvas, pesquisa o catálogo
+público do OpenRouter, mostra os preços, as chaves disponíveis e uma sugestão de
+faixas. A gravação só acontece no botão Aprovar e salvar.
+
+23.4 O assistente é local e determinístico. Ele não envia token, chave ou
+configuração secreta ao LLM ativo.
+
+23.5 LLM_PROVIDER_KEYS_JSON permite informar apiKey, baseUrl e model por
+provedor em um único JSON cifrado. Ele sobrepõe os campos individuais.
+
+23.6 O estado inclui a faixa atual, o provedor escolhido e o motivo.
+
+23.7 Laya é opcional e externo. O Fred usa /v1/systemone para escolher workspace
+ambíguo e classificar intenção simples; sem URL ou sem resposta, usa as regras
+locais. O Laya recebe apenas o pedido e as opções, nunca chave de LLM.
+
+24. NOTIFICAÇÕES DE TAREFA
+
+24.1 POST /api/tasks/:id/status aceita blocked, todo, progress, review, testing
+e done.
+
+24.2 Quando o status vira done ou blocked, o servidor publica um evento no SSE
+/api/notifications.
+
+24.3 O cliente autorizado mostra a notificação do sistema via service worker.
+No celular, ela aparece na central do PWA enquanto o Fred estiver em segundo
+plano.
+
+24.4 Sem permissão ou com o Fred fechado, a notificação do sistema não aparece;
+a atividade e o kanban continuam registrando.
+
+24.5 O botão Ativar notificações fica no configurador, seção Aplicativo.
+
+24.6 O modo voz opera o workspace ativo e aceita os comandos workspace.switch,
+workspace.cycle e workspace.current. O configurador só abre no modo texto.
+
+24.6 O kanban de tarefas permite criar uma tarefa real, concluir, bloquear e
+remover. A criação manual não é seed e desaparece quando o PO remove.
+
+
+25. LAYA E OPENHANDS AUTOMÁTICOS
+
+25.1 LAYA_URL e LAYA_API_KEY ficam no configurador. O laya-serve roda no
+namespace fred em http://laya-serve:8000, com o checkpoint multilingual e cache
+em /srv/fred/laya. Em produção, o Fred também sonda esse serviço ao iniciar.
+
+25.2 O OpenHands roda na teintinu-net em openhands.teintinu.com/canvas,
+namespace openhands, imagem openhands-canvas:latest. O Fred usa essa URL como
+runtime e sonda o serviço; a chave de sessão fica no Secret openhands-env e no
+configurador cifrado.
+
+25.4 POST /api/openhands/conversation cria uma conversa no agente com
+initial_message, workspace /projects e o modelo DeepSeek. O Fred devolve o id e
+a URL da conversa. O comando "mande para o OpenHands: ..." e o formulário da aba
+usam essa rota.
+
+25.3 O comando de voz que abre ajustes, assistente de LLMs ou workspaces muda
+para o modo texto antes de abrir o canvas.
+
+
+26. CONVERSA PERSISTENTE E BRAINSTORM
+
+26.1 POST /api/conversation grava a fala do PO, a resposta e a decisão
+consolidada quando há correção. O modo voice ou text fica registrado.
+
+26.2 A regra de consolidação reconhece "ou melhor", "na verdade", "corrigindo",
+"em vez disso", "quero dizer" e "não, quero". O trecho final vira uma mensagem
+com o rótulo consolidado.
+
+26.3 O canvas Brainstorm lista sessões e notas. A primeira anotação cria a
+sessão; as seguintes continuam a sessão ativa do workspace.
+
+26.4 O botão Brainstorm fica no rodapé da barra lateral do modo texto.
+
+13.11 A política de merge global fica em planning.implementation_merge e o
+workspace pode sobrescrever em .fred/config.yaml, lido do branch principal.

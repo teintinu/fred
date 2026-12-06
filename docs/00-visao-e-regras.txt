@@ -1,0 +1,154 @@
+1. OBJETIVO DESTE DOCUMENTO
+
+1.1 Fixar as regras globais do projeto Fred: formato da documentação, ordem de
+leitura, fonte de verdade, governança do PO e limites de autonomia dos agentes.
+
+1.2 Este documento vale para toda pessoa ou agente que produza texto no projeto,
+inclusive históricos, glossários, cenários de teste, mensagens de interface e
+especificações.
+
+2. REGRA GLOBAL DE FORMATO
+
+2.1 Toda documentação nova é escrita em texto plano, com extensão .txt.
+
+2.2 É proibido usar sintaxe Markdown. Isso inclui, sem exceção:
+
+a) asterisco para negrito, itálico ou marcador;
+b) cerquilha para título;
+c) crase para bloco de código;
+d) colchete e parêntese para link;
+e) tubo e hífen para tabela Markdown;
+f) sinal de maior no começo da linha para citação.
+
+2.3 Diagramas e tabelas usam exclusivamente caracteres ASCII, desenhados com
+mais, menos, tubo, seta e espaço.
+
+2.4 O nome AGENTS.md é mantido por convenção das ferramentas de agente. O
+conteúdo dele também é texto plano, sem sintaxe Markdown.
+
+3. HIERARQUIA E LISTAS
+
+3.1 Tópicos principais e subtópicos usam numeração hierárquica: 1, 1.1, 1.1.1.
+
+3.2 Enumerações internas usam letras minúsculas seguidas de fecha parêntese:
+a), b), c).
+
+3.3 Hífen e ponto não são marcadores de lista. Um hífen só aparece dentro de
+palavra, em nome de tag ou como traço de desenho ASCII.
+
+3.4 Cada parágrafo tem uma ideia. Parágrafo de uma linha é permitido e
+recomendado em regra objetiva.
+
+4. FONTE DE VERDADE E ORDEM DE LEITURA
+
+4.1 A pasta docs/ e o arquivo AGENTS.md são a fonte de verdade do projeto.
+
+4.2 Ordem de leitura recomendada:
+
+a) AGENTS.md.
+b) docs/00-visao-e-regras.txt, este arquivo.
+c) docs/02-arquitetura-aplicacao.txt.
+d) docs/03-arquitetura-infra-dados.txt.
+e) O documento da área: 01 negócio, 04 interface, 05 esteira, 06 integrações,
+   07 PWA, 08 operação, 10 UX e UI.
+
+4.3 A pasta rascunhos/ guarda material legado congelado. Nenhum agente lê essa
+pasta por iniciativa própria. A leitura só acontece com pedido explícito do PO.
+
+4.3.1 A documentação de UX e UI fica em docs/10-arquitetura-ux-ui.txt e é
+consultada antes de qualquer mudança visual relevante.
+
+4.4 docs/HISTORICO-DECISOES.txt registra mudanças cronológicas. Ele não é lido
+durante a execução normal, apenas quando o PO pedir ou quando houver dúvida
+sobre o motivo de uma decisão antiga.
+
+5. DOCUMENTAÇÃO CONSOLIDADA VERSUS HISTÓRICO
+
+5.1 Os documentos 01, 02, 03, 04, 05, 06, 07 e 08 descrevem apenas o estado atual
+e aprovado. São escritos como se o sistema sempre tivesse sido assim.
+
+5.2 É proibido, nesses documentos:
+
+a) narrar versões antigas;
+b) comparar com o produto anterior;
+c) listar ideias descartadas;
+d) usar expressões como "futuramente", "talvez" ou "em estudo" para o que já
+   está decidido.
+
+5.3 O que ainda não existe entra em docs/09-backlog-e-riscos.txt, com o rótulo
+explícito de pendência. Pendência não é promessa.
+
+5.4 Toda mudança de decisão entra no histórico com data, hora, o que mudou e o
+motivo técnico ou de negócio.
+
+6. GOVERNANÇA DO PO
+
+6.1 O PO é a única pessoa que decide escopo, prioridade, merge, promoção de
+versão e deploy em beta ou produção.
+
+6.2 O agente implementa, testa, documenta e apresenta evidência. O agente não
+aprova o próprio trabalho.
+
+6.3 Nenhuma fase da esteira é aprovada por conversa. A aprovação é o merge do
+pedido de incorporação correspondente.
+
+6.4 Terminar uma tarefa não autoriza commit, push, merge ou deploy. Essas ações
+só acontecem quando o PO pedir naquele momento.
+
+7. IDIOMA
+
+7.1 Interface, documentação, mensagens de erro e respostas faladas em português
+do Brasil.
+
+7.2 Código, nomes de tipos, funções, rotas, variáveis de ambiente, tabelas e
+mensagens de commit em inglês.
+
+7.3 Um mesmo artefato não mistura os dois idiomas, exceto por nome próprio de
+fornecedor ou de produto.
+
+8. PRINCÍPIOS DE PRODUTO
+
+8.1 Voz primeiro, texto sempre. Toda ação essencial tem caminho falado e caminho
+escrito.
+
+8.2 Nada silencioso. Toda ação relevante vira evento auditável e resposta
+visível.
+
+8.3 Reversível. Trabalho acontece em branch e worktree; o Git é o mecanismo de
+desfazer.
+
+8.4 Portátil. O projeto continua um repositório comum, sem formato proprietário.
+
+8.5 Privado. Segredo fica no servidor; áudio do PO não é persistido.
+
+8.6 Fornecedor é detalhe. O domínio e a interface não conhecem nome de
+fornecedor. Troca de fornecedor é configuração, não reescrita.
+
+8.7 Simples vence. Sem dependência nova, sem etapa de build no frontend, sem
+camada que não tenha uso demonstrado.
+
+9. COMO ALTERAR A DOCUMENTAÇÃO
+
+9.1 Identifique o documento da área.
+
+9.2 Edite apenas o estado atual. Não deixe rastro de versão anterior no corpo do
+documento.
+
+9.3 Registre a decisão no histórico, com data e hora do sistema.
+
+9.4 Se a mudança afetar contrato público, atualize AGENTS.md, o documento de
+integrações e o teste correspondente no mesmo trabalho.
+
+9.5 Rode bun test antes de considerar a documentação entregue, quando a mudança
+também tocar código.
+
+10. CHECKLIST DE FORMATO
+
+a) O arquivo termina em .txt, exceto AGENTS.md.
+b) Não existe asterisco, cerquilha, crase nem colchete de link.
+c) A numeração é hierárquica.
+d) As enumerações usam letra e fecha parêntese.
+e) Diagramas e tabelas são ASCII.
+f) O texto está em português do Brasil.
+g) O conteúdo descreve apenas o estado atual.
+h) A decisão foi registrada no histórico.

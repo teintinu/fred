@@ -1,0 +1,213 @@
+1. OBJETIVO
+
+1.1 Registrar o que ainda não existe no Fred, com prioridade e critério de
+aceite. Pendência não é promessa de data.
+
+1.2 Toda pendência que virar decisão sai daqui e entra no histórico.
+
+2. PRIORIDADE ZERO, NECESSÁRIO PARA A PROMESSA DE VOZ EM TEMPO REAL
+
+2.1 Condução de áudio bidirecional no cliente do modo live.
+
+a) Estado: pendente.
+b) Escopo: microfone em PCM, envio pelo websocket do provedor, reprodução do
+   áudio de resposta, interrupção por fala, tratamento de reconexão.
+c) Provedores: Gemini Live e OpenAI Realtime, com Grok Voice no mesmo protocolo.
+d) Aceite: conversa contínua por voz com o provedor selecionado, sem cair para o
+   navegador, com latência inferior a um segundo no primeiro áudio.
+
+2.2 Teste de contrato e áudio dos provedores realtime com credencial real. O
+modo cascata já está implementado e é o padrão.
+
+a) Estado: pendente.
+b) Aceite: teste automatizado marca provedor como verificado e falha de forma
+   explícita quando o protocolo muda.
+
+3. PRIORIDADE UM, LIGAÇÃO COM O MUNDO REAL
+
+3.1 Ingestão de GitHub para o kanban.
+
+a) Estado: pendente.
+b) Escopo: ler issues e PRs reais, mapear etiquetas de papel e repositório,
+   alimentar o kanban com issues e PRs do workspace real.
+c) Aceite: lista de features e tarefas reflete o repositório sem digitação.
+
+3.2 Integração de API com OpenHands.
+
+a) Estado: pendente.
+b) Escopo: criar conversa, enviar mensagem, acompanhar eventos e abrir diff a
+   partir do Fred, sem depender só do iframe.
+c) Aceite: comando de voz inicia tarefa no OpenHands e o painel mostra o evento.
+
+3.3 Registro do Fred no inventário do gerenciador teintinu-net.
+
+a) Estado: pendente.
+b) Escopo: cadastrar projeto, domínio e dependência de DNS.
+c) Aceite: o gerenciador conhece fred.teintinu.com e uma convergência não
+   remove o registro.
+
+3.4 Pipeline de alfa real.
+
+a) Estado: pendente.
+b) Escopo: tag alpha automática, build imutável, deploy de alfa por tag.
+c) Aceite: merge na branch de integração gera tag e publica sem intervenção.
+
+3.5 Testes de ponta a ponta no navegador.
+
+a) Estado: pendente.
+b) Escopo: login, modo voz, canvas, instalação simulada, offline e atualização.
+c) Aceite: suíte roda em cabeça de navegador sem depender de teste manual.
+
+4. PRIORIDADE DOIS, PRODUTO E OPERAÇÃO
+
+4.1 Login por OIDC.
+
+a) Estado: pendente.
+b) Escopo: Google ou provedor equivalente, allowlist de e-mail, sessão.
+c) Aceite: entrar e sair com conta autorizada, sem código manual.
+
+4.2 Métricas reais.
+
+a) Estado: pendente.
+b) Escopo: coleta de cobertura, tempo de entrega, latência de voz e deploys.
+c) Aceite: gráfico lê dado de um coletor real, não de exemplo.
+
+4.3 Editor de feature flag na interface.
+
+a) Estado: pendente.
+b) Escopo: listar, ligar, desligar e segmentar.
+c) Aceite: alteração reflete no comportamento sem deploy.
+
+4.4 Backup automático do SQLite.
+
+a) Estado: pendente.
+b) Escopo: cópia periódica com retenção e teste de restauração.
+c) Aceite: restore documentado e executado.
+
+4.5 Alertas de disponibilidade.
+
+a) Estado: pendente.
+b) Escopo: alerta quando /health ou /ready falham por mais de cinco minutos.
+c) Aceite: aviso recebido pelo PO.
+
+4.6 Alta disponibilidade.
+
+a) Estado: pendente.
+b) Escopo: segunda réplica, banco fora do nó ou replicação, bundle em imagem.
+c) Aceite: queda de um nó não derruba o Fred.
+
+5. PRIORIDADE TRÊS, EVOLUÇÃO
+
+5.1 Uso multiusuário com papéis.
+
+5.2 Notificações push do PWA.
+
+5.3 Documentação em segundo idioma com tradução apenas de linhas alteradas.
+
+5.4 Painel de custo por provedor.
+
+5.5 Integração com rastreadores de issue adicionais.
+
+5.6 Editor de texto colaborativo.
+
+6. RISCOS ATIVOS
+
++----------------------------+----------+-------------------------------------+
+| Risco                      | Impacto  | Mitigação atual                     |
++----------------------------+----------+-------------------------------------+
+| Convergência de DNS do     | Alto     | Schedulers desligados; documentação |
+| gerenciador remover fred   |          | e cadastro no backlog               |
+| Queda do nó do control     | Alto     | Backup e redeploy em outro nó       |
+| plano                      |          |                                     |
+| SQLite sem replicação      | Alto     | Backup manual e teste de restauração|
+| Provedor realtime mudar    | Médio    | Handshake isolado por adapter       |
+| protocolo                  |          |                                     |
+| Custo de voz e linguagem   | Médio    | Padrão sem chave e sem custo        |
+| Reconhecimento de voz      | Médio    | Fallback de texto e painel escrito  |
+| falhar no navegador        |          |                                     |
+| Código de acesso vazar     | Alto     | Arquivo 600, rotação e troca de     |
+|                            |          | segredo de sessão                   |
+| OpenHands não permitir     | Médio    | Abrir em nova aba e manter modo     |
+| iframe                     |          | texto nativo                        |
+| Domínio sem registro no    | Médio    | Procedimento manual em 08           |
+| inventário                 |          |                                     |
+| Perda de FRED_SECRETS_KEY  | Alto     | Guardar em cofre e backup           |
+| Pasta de anexos sem limite | Médio    | Limite de 25 MB e monitorar disco   |
+| Chave colada no configurador| Alto    | Cifra AES-GCM e mascaramento na API |
+| que vaza em captura        |          |                                     |
++----------------------------+----------+-------------------------------------+
+
+7. IMPLEMENTADO NESTA FASE
+
+7.1 Voz em cascata com microfone pressionado, STT e TTS por provedor, botão
+Parar e fallback para o navegador.
+
+7.2 Configurador cifrado com schema declarativo, aplicação imediata, teste de
+integração e prioridade DeepSeek.
+
+7.3 Anexos de documentos, imagens e vídeos, com extração de texto e visão para
+modelos compatíveis.
+
+7.4 Prompt longo dividido em tópicos.
+
+7.5 Documento consolidado de UX e UI.
+
+7.6 Ciclo de checkpoint a cada dez minutos com PR em draft.
+
+7.7 Geração de protótipo a partir de anexos, com LLM, visão e fallback local
+navegável.
+
+7.8 Workspaces com repositório raiz Git, submódulos, clone raso e workspace
+ativo para o diff.
+
+7.9 Remoção total de dados de exemplo: banco vazio, métricas vazias, diff vazio
+e protótipos apenas gerados.
+
+7.10 Tooltips com link de obtenção em cada token do configurador.
+
+7.11 Programação de LLMs por faixa de horário, assistente com preços do
+OpenRouter e fallback local, e JSON cifrado de provedores.
+
+7.12 Notificações do sistema para tarefa concluída ou bloqueada enquanto o PWA
+estiver em segundo plano, com criação manual de tarefa no kanban.
+
+7.13 Fred cadastrado como workspace de si mesmo, sem submódulos.
+
+8. DÍVIDAS CONSCIENTES DOCUMENTADAS
+
+8.1 Métricas de negócio sem coletor; a tela mostra estado vazio.
+
+8.2 Servidor sem métricas internas de latência.
+
+8.3 Sem teste de carga.
+
+8.4 Sem limite de tamanho de banco, de pasta de anexos ou de clone.
+
+8.5 Sem fila de eventos entre clientes: cada cliente busca o estado ao agir.
+
+8.6 Vídeo não é analisado; fica armazenado e citado.
+
+8.7 O git CLI é dependência de runtime para workspaces; a imagem
+fred-runtime:1.3-git o entrega.
+
+8.8 Push notification com o Fred totalmente fechado exige Web Push/VAPID e
+servidor de push; nesta fase o SSE só entrega com o PWA aberto.
+
+8.9 Os preços vêm do catálogo público do OpenRouter quando a rede responde; a
+tabela local é fallback. O OpenRouter pode incluir taxa de roteamento e não
+reflete desconto off-peak do provedor.
+
+8.8 A geração de protótipo a partir de anexo está implementada com LLM e com
+fallback local; a análise de vídeo continua pendente.
+
+8.9 Integração de API com OpenHands continua pendente; hoje é iframe.
+
+9. CRITÉRIO PARA PROMOVER PENDÊNCIA A DECISÃO
+
+8.1 A pendência precisa de critério de aceite verificável.
+
+8.2 A mudança precisa caber em um pedido de incorporação pequeno.
+
+8.3 O PO precisa aprovar a prioridade.
+
+8.4 A decisão entra no histórico no mesmo trabalho que a implementa.

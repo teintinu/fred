@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#080c10" />
+    <title>FRED · Documentos</title>
+    <meta name="application-name" content="FRED" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/v2.css" />
+  </head>
+  <body>
+    <header class="v2-header">
+      <div class="v2-workspace">
+        <span class="v2-dot"></span>
+        <div>
+          <strong id="v2-workspace-name">Fred</strong>
+          <small id="v2-workspace-meta">carregando workspace...</small>
+        </div>
+      </div>
+      <div class="v2-current">
+        <span class="v2-kicker">contexto atual</span>
+        <strong id="v2-current-title">Nenhum documento</strong>
+        <small id="v2-current-path"></small>
+      </div>
+      <div class="v2-progress">
+        <span id="v2-progress-label">0 de 0</span>
+        <div class="v2-progress-bar"><i id="v2-progress-fill"></i></div>
+      </div>
+      <div class="v2-header-actions">
+        <button id="v2-jobs" class="v2-chip" type="button" title="Trabalhos do PM">PM <b>0</b></button>
+        <button id="v2-pending" class="v2-chip" type="button" title="Pendências do PO">PO <b>0</b></button>
+        <button id="v2-menu" class="v2-icon" type="button" title="Menu">⋯</button>
+      </div>
+    </header>
+
+    <main class="v2-main">
+      <section id="v2-content" class="v2-content">
+        <div class="v2-loading">Carregando documentos...</div>
+      </section>
+
+      <aside class="v2-sidebar">
+        <div class="v2-sidebar-head">
+          <div>
+            <strong>Pendências</strong>
+            <small id="v2-sidebar-sub">do conteúdo atual</small>
+          </div>
+          <button id="v2-refresh" class="v2-icon" type="button" title="Atualizar">↻</button>
+        </div>
+        <div id="v2-thread-list" class="v2-thread-list"></div>
+        <div id="v2-other-content" class="v2-other-content"></div>
+      </aside>
+    </main>
+
+    <div id="v2-selection" class="v2-selection hidden">
+      <button id="v2-comment-selection" type="button">Comentar trecho</button>
+    </div>
+
+    <div id="v2-composer" class="v2-composer hidden">
+      <div class="v2-composer-head">
+        <strong>Comentário</strong>
+        <button id="v2-composer-close" class="v2-icon" type="button">×</button>
+      </div>
+      <blockquote id="v2-composer-quote"></blockquote>
+      <textarea id="v2-composer-text" placeholder="O que você quer revisar neste trecho?"></textarea>
+      <label class="v2-file-label">Anexar PDF, texto, imagem ou vídeo<input id="v2-composer-files" type="file" multiple /></label>
+      <div id="v2-composer-files-list" class="v2-file-list"></div>
+      <div class="v2-composer-actions">
+        <button id="v2-composer-send" class="v2-primary" type="button">Enviar ao PM</button>
+      </div>
+    </div>
+
+    <div id="v2-toast" class="v2-toast hidden" role="status"></div>
+    <script src="/v2.js" type="module"></script>
+  </body>
+</html>

@@ -1,0 +1,390 @@
+1. OBJETIVO
+
+1.1 Reunir o procedimento operacional do Fred: endereço, acesso, execução
+local, deploy, DNS, segredos, verificação, rollback, backup e diagnóstico.
+
+2. ENDEREÇOS
+
+2.1 Produção: https://fred.teintinu.com
+
+2.2 Health público: https://fred.teintinu.com/health
+
+2.3 Readiness público: https://fred.teintinu.com/ready
+
+2.4 Login: https://fred.teintinu.com/login
+
+2.5 Cluster: k3s de teintinu-net, acesso pelo control plane
+srv1550081.hstgr.cloud.
+
+3. ACESSO DO PO
+
+3.1 O Fred é privado. A entrada usa um código de acesso único do dono.
+
+3.2 O código é gerado no primeiro deploy e fica em .fred-secrets.env, na máquina
+do operador, com permissão restrita.
+
+3.3 O código também existe no Secret fred-env, no namespace fred.
+
+3.4 A sessão dura 30 dias no dispositivo. O cookie é HttpOnly, SameSite Lax e
+Secure em HTTPS.
+
+3.5 Para trocar o código, edite .fred-secrets.env, rode o deploy de novo e
+avise o PO. Sessões antigas continuam até expirar, a menos que
+FRED_SESSION_SECRET também mude.
+
+3.6 Nunca copie o código para documento, issue, chat público ou captura de tela.
+
+4. EXECUÇÃO LOCAL
+
+4.1 Requisitos: Bun 1.3 ou superior.
+
+4.2 Comandos:
+
+a) bun install
+b) bun run dev
+c) abrir http://127.0.0.1:17010
+
+4.3 Em desenvolvimento, sem FRED_ACCESS_CODE, o código padrão é fred-dev. Isso
+nunca vale em produção: o servidor se recusa a iniciar sem código real.
+
+4.4 Variáveis úteis em desenvolvimento:
+
+a) PORT=17010
+b) DATA_DIR=./data
+c) FRED_ACCESS_CODE=teste123
+d) FRED_SESSION_SECRET=dev-secret-fixo
+e) FRED_OPENHANDS_URL com URL de uma instância externa
+
+4.5 Para testar o serviço construído:
+
+a) bun run build
+b) NODE_ENV=production FRED_ACCESS_CODE=codigo FRED_SESSION_SECRET=segredo bun build/server.js
+
+4.6 Testes: bun test. Build: bun run build.
+
+5. DEPLOY PASSO A PASSO
+
+5.1 Pré-requisitos:
+
+a) acesso SSH root ao control plane srv1550081.hstgr.cloud;
+b) kubectl local, para gerar o YAML do Secret;
+c) bun, tar, curl, openssl e kubectl locais;
+d) DNS de fred.teintinu.com já apontando para os dois IPs do cluster.
+
+5.2 Primeira vez:
+
+a) rodar ./scripts/dns-upsert.sh;
+b) confirmar dig fred.teintinu.com nos dois nameservers;
+c) rodar ./scripts/deploy-k8s.sh;
+d) guardar o código exibido no fim e o arquivo .fred-secrets.env;
+e) abrir https://fred.teintinu.com e entrar.
+
+5.3 Deploy de versão nova:
+
+a) alterar código;
+b) rodar bun test;
+c) rodar ./scripts/deploy-k8s.sh --version vX.Y.Z-alpha.N;
+d) aguardar a verificação automática;
+e) abrir a interface e confirmar a versão em Ajustes.
+
+5.4 Ensaio sem tocar no cluster:
+
+a) ./scripts/deploy-k8s.sh --dry-run
+b) confere build e empacotamento.
+
+5.5 Reaproveitar build existente:
+
+a) ./scripts/deploy-k8s.sh --skip-build --version vX.Y.Z-alpha.N
+b) use só quando o bundle já foi construído e revisado.
+
+6. O QUE O SCRIPT FAZ
+
+6.1 Valida ferramentas, manifesto e modo de SSH.
+
+6.2 Define a versão: parâmetro, git describe ou v0.4.0.
+
+6.3 Constrói build/server.js com bun build.
+
+6.4 Copia public/ para build/public.
+
+6.5 Gera build/fred-app.tgz.
+
+6.6 Lê ou cria .fred-secrets.env.
+
+6.7 Cria /srv/fred/data no control plane, com dono 1000:1000.
+
+6.8 Envia o bundle para /srv/fred.
+
+6.9 Cria ou atualiza o Secret fred-env.
+
+6.10 Aplica deploy/kubernetes.yaml.
+
+6.11 Aplica APP_VERSION no Deployment.
+
+6.12 Reinicia o rollout e aguarda conclusão.
+
+6.13 Verifica /health e /ready por HTTPS, com tentativas.
+
+6.14 Exibe o código de acesso.
+
+6.15 O script nunca executa git.
+
+7. DNS
+
+7.1 Zona: teintinu.com.
+
+7.2 Primário: ns1.hoda5.com em 187.41.110.244.
+
+7.3 Secundário: ns2.hoda5.com em 187.124.248.88.
+
+7.4 Arquivo do primário: /var/lib/bind/db.teintinu.com.
+
+7.5 O script scripts/dns-upsert.sh é idempotente, faz backup, valida a zona,
+incrementa o serial, recarrega o primário e espera a transferência.
+
+7.6 Verificação:
+
+a) dig +short @187.41.110.244 fred.teintinu.com A
+b) dig +short @187.124.248.88 fred.teintinu.com A
+c) dig +short fred.teintinu.com A pelo resolvedor local
+
+7.7 O gerenciador teintinu-net não conhece o Fred no inventário. Se o PO
+converger DNS pelo gerenciador, cadastre o projeto antes para não perder o
+registro.
+
+8. SEGREDOS
+
+8.1 Arquivo local: .fred-secrets.env, permissão 600, ignorado pelo Git.
+
+8.2 Chaves obrigatórias: FRED_ACCESS_CODE e FRED_SESSION_SECRET.
+
+8.3 Chaves opcionais repassadas ao Secret: FRED_OPENHANDS_URL,
+DEEPSEEK_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, XAI_API_KEY, GITHUB_TOKEN,
+GITLAB_TOKEN, LINEAR_API_KEY, JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN.
+
+8.4 O Secret é aplicado por kubectl e não fica no manifesto nem na imagem.
+
+8.5 O código de acesso nunca deve ser exibido em captura, issue ou documento.
+
+8.6 Rotação:
+
+a) editar .fred-secrets.env;
+b) rodar o deploy;
+c) confirmar login com o código novo;
+d) comunicar o PO por canal privado.
+
+9. VERIFICAÇÃO PÓS-DEPLOY
+
+9.1 curl -sS https://fred.teintinu.com/health devolve status ok e a versão.
+
+9.2 curl -sS https://fred.teintinu.com/ready devolve status ready.
+
+9.3 O certificado é emitido por Let's Encrypt e vale para
+fred.teintinu.com.
+
+9.4 O login responde 200 com cookie Secure.
+
+9.5 /api/state sem cookie responde 401.
+
+9.6 A interface mostra a marca, o botão de modo e o botão de ajustes. A
+instalação fica no configurador. A programação de LLMs e as notificações também
+ficam no configurador.
+
+9.7 Em Ajustes, a versão exibida é a versão do deploy.
+
+9.8 O modo texto abre a conversa; a execução do OpenHands é interna.
+
+10. ROLLBACK
+
+10.1 Aplicação:
+
+a) kubectl -n fred rollout undo deployment/fred
+b) kubectl -n fred rollout status deployment/fred
+c) curl -sS https://fred.teintinu.com/health
+
+10.2 Bundle anterior:
+
+a) manter o pacote anterior em /srv/fred/fred-app.tgz.prev;
+b) em rollback de bundle, copiar de volta e reiniciar o Deployment.
+
+10.3 Dados:
+
+a) parar o Deployment;
+b) restaurar o SQLite do backup;
+c) subir o Deployment;
+d) verificar /ready.
+
+10.4 DNS:
+
+a) remover os registros A no primário;
+b) incrementar serial;
+c) recarregar;
+d) confirmar nos dois nameservers.
+
+11. DIAGNÓSTICO
+
+11.1 Comandos:
+
+a) kubectl -n fred get pods,deploy,svc,ingress
+b) kubectl -n fred describe pod -l app=fred
+c) kubectl -n fred logs deploy/fred --tail=200
+d) kubectl -n fred get certificate
+e) kubectl -n fred get secret fred-env
+f) kubectl -n fred rollout status deploy/fred
+
+11.2 Sintomas:
+
++--------------------------+-------------------------------------------------+
+| Sintoma                  | Ação                                            |
++--------------------------+-------------------------------------------------+
+| 502 no domínio           | Pod não pronto; ver /ready e logs               |
+| 404 no domínio           | Conferir host no Ingress                        |
+| Certificado inválido     | Ver Certificate e eventos do cert-manager       |
+| Login sempre recusado    | Conferir Secret e reiniciar o Deployment        |
+| Página antiga            | Recarregar; conferir service worker             |
+| Banco somente leitura    | chown 1000:1000 em /srv/fred/data               |
+| Aplicação reiniciando    | Conferir limite de memória e logs               |
+| OpenHands não abre       | URL, HTTPS e permissão de frame                 |
++--------------------------+-------------------------------------------------+
+
+11.3 O log do Fred registra versão, diretório de dados e URL do OpenHands na
+inicialização.
+
+12. BACKUP
+
+12.1 Backup do SQLite e dos anexos:
+
+a) copiar /srv/fred/data/fred.db e os arquivos WAL;
+b) copiar /srv/fred/data/uploads;
+c) guardar com data e versão no nome;
+d) testar restauração em ambiente local.
+
+12.1.1 A chave FRED_SECRETS_KEY precisa estar no cofre. Sem ela, o configurador
+não decifra as chaves gravadas.
+
+12.2 Backup do bundle:
+
+a) guardar build/fred-app.tgz de cada release;
+b) o bundle não contém segredo.
+
+12.3 Backup do Secret:
+
+a) não guarde em texto claro no Git;
+b) guarde em cofre ou no arquivo local protegido.
+
+13. CHECKLIST DE DEPLOY
+
+a) bun test passa.
+b) bun run build passa.
+c) dns-upsert confirmou os dois nameservers.
+d) deploy-k8s concluiu rollout sem erro.
+e) /health e /ready respondem 200.
+f) Certificado válido.
+g) Login funciona com o código novo.
+h) Versão correta em Ajustes.
+i) Modo voz e modo texto abrem.
+j) Instalação do PWA aparece.
+k) Código de acesso guardado em local seguro.
+
+14. LIMITAÇÕES OPERACIONAIS
+
+14.1 Uma réplica e um nó. Não há alta disponibilidade do Pod.
+
+14.2 SQLite local sem replicação.
+
+14.3 O bundle em hostPath prende o Pod ao nó do control plane.
+
+14.4 O domínio não está no inventário do gerenciador teintinu-net.
+
+14.5 A voz depende de rede e do navegador do PO.
+
+
+15. CONFIGURADOR NO AR
+
+15.1 Abrir Ajustes, aba Voz e LLM, e conferir o diagnóstico.
+
+15.2 Colar a chave DeepSeek, salvar e confirmar que o campo voltou mascarado e
+que Priorizar DeepSeek ficou habilitado.
+
+15.3 Testar integrações: LLM, runtime, Git e issues.
+
+15.4 Abrir a aba Integrações e testar teintinu-net.
+
+15.5 Anexos: abrir Anexos, enviar um texto no brainstorm, marcar, enviar uma
+mensagem e conferir o contexto. Remover o anexo ao final.
+
+15.6 Tópicos: enviar um prompt acima de 800 caracteres no modo texto e conferir
+o canvas de tópicos.
+
+15.7 Voz em cascata: segurar o microfone, falar, soltar e interromper a
+resposta com Parar.
+
+15.8 Protótipo: abrir Protótipo, escrever um objetivo e gerar. Sem chave, o
+resultado é local; com chave, vem do LLM. O HTML abre em sandbox e pode ser
+removido.
+
+15.8 A configuração do configurador sobrevive a reinício do Pod. Se
+FRED_SECRETS_KEY mudar, ela se perde; trate a chave como segredo de backup.
+
+
+16. DESCOBERTA AUTOMÁTICA DE LAYA E OPENHANDS
+
+16.1 O laya-serve roda no namespace fred em http://laya-serve:8000, com imagem
+laya-serve:0.5.12, checkpoint multilingual e cache em /srv/fred/laya. O Fred
+sonda o serviço e usa LAYA_URL.
+
+16.2 O OpenHands roda no namespace openhands em
+https://openhands.teintinu.com/canvas, com imagem openhands-canvas:latest,
+estado em /srv/openhands/state e projetos em /srv/openhands/projects. A chave de
+sessão fica no Secret openhands-env e no configurador cifrado do Fred.
+
+16.3 POST /api/openhands/conversation usa a chave e o modelo DeepSeek no
+servidor para criar conversas. A interface pode ser aberta em nova aba se o
+iframe ficar em branco no onboarding.
+
+16.3 Sem serviço encontrado, o runtime local e as regras locais continuam. O
+deploy não falha por ausência desses serviços.
+
+
+17. LOGIN GITHUB E SINCRONISMO DE LLM
+
+17.1 Crie um OAuth App no GitHub com homepage https://fred.teintinu.com e
+callback https://fred.teintinu.com/auth/github/callback.
+
+17.2 No configurador, seção Git e issues, informe GITHUB_OAUTH_CLIENT_ID,
+GITHUB_OAUTH_CLIENT_SECRET e GITHUB_OAUTH_CALLBACK_URL. O botão Entrar com
+GitHub aparece na tela de acesso.
+
+17.3 A autorização pede read:user, user:email, repo, project e read:org. Sem
+repo, project e read:org o Fred recusa o login.
+
+17.4 O token do login fica cifrado no SQLite e alimenta commit, push, issues,
+milestones e projects. Com o OAuth App configurado, o Fred entra somente por
+GitHub; o código de acesso existe apenas para o primeiro acesso e para cadastrar
+o OAuth App.
+
+17.5 O LLM do OpenHands é sincronizado com o provedor ativo do Fred. A
+sincronização ocorre ao salvar configuração, ao mudar a programação horária, na
+inicialização e em POST /api/openhands/configure.
+
+
+18. DEFINIÇÃO DE PUBLICAR
+
+18.1 Publicar ou publique significa git add, git commit, git push e deploy
+manual em https://fred.teintinu.com.
+
+18.2 Publicar não inclui merge, marcação do PR como pronto, force push ou
+promoção de beta.
+
+18.3 O deploy usa scripts/deploy-k8s.sh com versão alfa explícita.
+
+
+19. SINCRONIZAÇÃO ENTRE SESSÕES
+
+19.1 O endpoint autenticado /api/live usa SSE com heartbeat de 25 segundos.
+
+19.2 O cliente reconecta automaticamente e aplica o evento com debounce de
+220 ms, sem recarregar a página.
+
+19.3 A troca de workspace e as mutações de kanban, brainstorm, configuração e
+conversa são transmitidas para todas as sessões conectadas.

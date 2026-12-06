@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fred — entrar</title>
+    <meta name="theme-color" content="#06090c" />
+    <meta name="robots" content="noindex" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body class="login-body">
+    <main class="login-card">
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <div class="brand-name">FRED</div>
+          <div class="brand-sub">copiloto do PO</div>
+        </div>
+      </div>
+      <h1>Acesso do dono</h1>
+      <p id="login-intro">O Fred é privado. Entre com GitHub para autorizar commit/push, issues, milestones e projects, ou use o código de acesso.</p>
+      <a id="github-login" class="btn accent wide login-github" href="/auth/github" hidden>Entrar com GitHub</a>
+      <p id="github-note" class="hint" hidden>O GitHub pedirá autorização para repo, project e read:org.</p>
+      <div id="github-error" class="login-error" role="alert"></div>
+      <div id="code-separator" class="login-separator"><span>ou use o código de acesso</span></div>
+      <form id="login-form" autocomplete="off">
+        <label class="hint" for="code">Código de acesso</label>
+        <input id="code" name="code" type="password" inputmode="text" autocomplete="current-password" spellcheck="false" required autofocus />
+        <button class="btn accent" type="submit" id="submit">Entrar</button>
+        <div id="login-error" class="login-error" role="alert"></div>
+      </form>
+      <p id="login-foot" class="login-foot">
+        A sessão dura 30 dias neste dispositivo. O código não é enviado a terceiros; ele valida um cookie assinado no servidor do Fred.
+      </p>
+    </main>
+    <script src="/login.js"></script>
+  </body>
+</html>

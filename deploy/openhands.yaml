@@ -1,0 +1,253 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openhands
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: openhands
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: forward-auth
+  namespace: openhands
+spec:
+  forwardAuth:
+    address: http://fred.fred.svc.cluster.local/api/auth/verify
+    trustForwardHeader: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openhands
+  namespace: openhands
+  labels:
+    app: openhands
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: openhands
+  template:
+    metadata:
+      labels:
+        app: openhands
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: srv1550081.hstgr.cloud
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        supplementalGroups: [1000]
+      containers:
+        - name: openhands
+          image: openhands-canvas:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: AGENT_CANVAS_BASE_PATH
+              value: /canvas
+            - name: AGENT_CANVAS_ALLOW_LAN_SESSION_KEY
+              value: "true"
+            - name: LOCAL_BACKEND_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: openhands-env
+                  key: LOCAL_BACKEND_API_KEY
+            - name: TZ
+              value: America/Sao_Paulo
+            - name: HOME
+              value: /home/openhands
+          volumeMounts:
+            - name: state
+              mountPath: /home/openhands/.openhands
+            - name: projects
+              mountPath: /projects
+            - name: fred-workspaces
+              mountPath: /srv/fred/data/workspaces
+            - name: fred-workspaces
+              mountPath: /data/workspaces
+          resources:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              cpu: "2"
+              memory: 5Gi
+          startupProbe:
+            httpGet:
+              path: /alive
+              port: http
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            httpGet:
+              path: /alive
+              port: http
+            periodSeconds: 15
+            failureThreshold: 4
+          livenessProbe:
+            httpGet:
+              path: /alive
+              port: http
+            periodSeconds: 30
+            failureThreshold: 6
+      volumes:
+        - name: state
+          hostPath:
+            path: /srv/openhands/state
+            type: DirectoryOrCreate
+        - name: projects
+          hostPath:
+            path: /srv/openhands/projects
+            type: DirectoryOrCreate
+        - name: fred-workspaces
+          hostPath:
+            path: /srv/fred/data/workspaces
+            type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openhands
+  namespace: openhands
+spec:
+  selector:
+    app: openhands
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openhands
+  namespace: openhands
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: openhands-redirect-https@kubernetescrd,openhands-forward-auth@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - openhands.teintinu.com
+      secretName: openhands-teintinu-tls
+  rules:
+    - host: openhands.teintinu.com
+      http:
+        paths:
+          - path: /canvas
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openhands-backend
+  namespace: openhands
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: openhands-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - openhands.teintinu.com
+      secretName: openhands-teintinu-tls
+  rules:
+    - host: openhands.teintinu.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /sockets
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /server_info
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /alive
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /health
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /ready
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /docs
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /redoc
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /openapi.json
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000
+          - path: /vscode
+            pathType: Prefix
+            backend:
+              service:
+                name: openhands
+                port:
+                  number: 8000

@@ -1,0 +1,507 @@
+1. OBJETIVO
+
+1.1 Fixar o modelo de integração do Fred: todo fornecedor externo entra por um
+port e um adapter, com configuração e fallback declarados.
+
+1.2 Garantir que trocar Gemini por OpenAI, GitHub por GitLab ou Linear por Jira
+seja configuração, não reescrita.
+
+1.3 Este documento é a referência para adicionar, testar e desativar provedor.
+
+2. PRINCÍPIOS
+
+2.1 O domínio não conhece fornecedor. Nenhum caso de uso importa nome de marca.
+
+2.2 O cliente não conhece segredo. Chave fica no servidor; o navegador recebe
+apenas token efêmero quando o provedor exigir.
+
+2.3 Descriptor é contrato. Todo provedor declara id, rótulo, capacidade,
+disponibilidade, motivo e documentação.
+
+2.4 Fallback declarado. A ausência de chave nunca deixa o produto sem resposta.
+
+2.5 Teste de integração real. O provedor só é considerado conectado depois de
+uma sondagem que devolve evidência.
+
+2.6 Nada de acoplamento por nome. O código nunca faz condicional do tipo "se for
+Gemini, faça diferente". Comportamento comum fica no caso de uso.
+
+3. CAPACIDADES E FORNECEDORES
+
++-------------+--------------------------------------------------------------+
+| Capacidade  | Responsabilidade                                             |
++-------------+--------------------------------------------------------------+
+| voice       | Abrir sessão de fala e devolver modo, idioma e handshake    |
+| llm         | Responder texto livre quando não há comando reconhecido      |
+| runtime     | Executar o trabalho de agente e expor interface              |
+| scm         | Ler repositórios e, no futuro, operar branches e PRs        |
+| issues      | Ler projetos e issues do rastreador                          |
++-------------+--------------------------------------------------------------+
+
++-------------+----------------+---------------+---------------------------+
+| Capacidade  | id             | Tipo          | Configuração necessária   |
++-------------+----------------+---------------+---------------------------+
+| voice       | browser        | navegador     | nenhuma                   |
+| voice       | gemini-live    | realtime      | GEMINI_API_KEY            |
+| voice       | openai-realtime| realtime      | OPENAI_API_KEY            |
+| voice       | grok-voice     | realtime      | XAI_API_KEY               |
+| llm         | deepseek       | compatível    | DEEPSEEK_API_KEY          |
+| llm         | openai         | compatível    | OPENAI_API_KEY            |
+| llm         | gemini         | google        | GEMINI_API_KEY            |
+| llm         | grok           | compatível    | XAI_API_KEY               |
+| llm         | offline        | regras        | nenhuma                   |
+| runtime     | local          | interno       | nenhuma                   |
+| runtime     | openhands      | remoto        | FRED_OPENHANDS_URL        |
+| scm         | github         | REST          | GITHUB_TOKEN              |
+| scm         | gitlab         | REST          | GITLAB_TOKEN              |
+| issues      | github         | REST          | GITHUB_TOKEN              |
+| issues      | gitlab         | REST          | GITLAB_TOKEN              |
+| issues      | linear         | GraphQL       | LINEAR_API_KEY            |
+| issues      | jira           | REST          | JIRA_BASE_URL e credenciais|
++-------------+----------------+---------------+---------------------------+
+
+4. CONTRATOS
+
+4.1 VoiceProvider.
+
+a) descriptor: ProviderDescriptor.
+b) createSession(): Promise de VoiceSession.
+
+4.2 VoiceSession.
+
+a) provider: identificador.
+b) mode: browser ou realtime.
+c) language: pt-BR.
+d) speech: reconhecimento, síntese e dica de voz.
+e) realtime: opcional com url, token, model, protocol e expiração.
+f) note: explicação legível para a interface.
+
+4.3 LlmProvider.
+
+a) descriptor.
+b) complete com system e mensagens de usuário e assistente.
+c) Devolve texto puro.
+
+4.4 RuntimeProvider.
+
+a) descriptor.
+b) status(): Promise de ok e detalhe.
+c) openUrl: URL da interface web ou nulo.
+
+4.5 ScmProvider.
+
+a) descriptor.
+b) listRepositories(limit): lista com nome, nome completo, URL e branch padrão.
+
+4.6 IssueTrackerProvider.
+
+a) descriptor.
+b) listProjects(limit): lista com id e nome.
+
+5. VARIÁVEIS DE AMBIENTE
+
+5.1 Runtime e aplicação:
+
++-----------------------------+----------------------------------------------+
+| Variável                    | Default                                      |
++-----------------------------+----------------------------------------------+
+| NODE_ENV ou FRED_ENV        | development; production exige código         |
+| HOST                        | 127.0.0.1 em dev; 0.0.0.0 em produção        |
+| PORT                        | 17010                                        |
+| DATA_DIR                    | ./data                                       |
+| APP_VERSION                 | v0.4.0-dev, injetada no deploy               |
+| FRED_ACCESS_CODE            | fred-dev em dev; obrigatório em produção      |
+| FRED_SESSION_SECRET         | aleatório em dev; obrigatório em produção     |
+| FRED_SESSION_TTL_DAYS       | 30                                           |
+| FRED_PUBLIC_ORIGIN          | vazio; usa a origem da requisição            |
+| FRED_OPENHANDS_URL          | vazio                                        |
+| FRED_WORKSPACE_ROOT         | ./workspace                                  |
++-----------------------------+----------------------------------------------+
+
+5.2 Voz:
+
++-----------------------------+----------------------------------------------+
+| Variável                    | Uso                                          |
++-----------------------------+----------------------------------------------+
+| GEMINI_LIVE_MODEL           | Modelo do Gemini Live                        |
+| OPENAI_REALTIME_MODEL       | Modelo do OpenAI Realtime                    |
+| XAI_VOICE_MODEL             | Modelo de voz da xAI                         |
+| XAI_REALTIME_URL            | Endpoint WSS do Grok                         |
++-----------------------------+----------------------------------------------+
+
+5.3 Linguagem:
+
++-----------------------------+----------------------------------------------+
+| Variável                    | Uso                                          |
++-----------------------------+----------------------------------------------+
+| DEEPSEEK_API_KEY            | Chave DeepSeek                               |
+| DEEPSEEK_BASE_URL           | https://api.deepseek.com                     |
+| DEEPSEEK_MODEL              | deepseek-chat                                |
+| OPENAI_API_KEY              | Chave OpenAI                                 |
+| OPENAI_BASE_URL             | https://api.openai.com/v1                    |
+| OPENAI_MODEL                | gpt-4.1-mini                                 |
+| GEMINI_API_KEY              | Chave Google                                 |
+| GEMINI_BASE_URL             | https://generativelanguage.googleapis.com/v1beta |
+| GEMINI_MODEL                | gemini-2.5-flash                             |
+| XAI_API_KEY                 | Chave xAI                                    |
+| XAI_BASE_URL                | https://api.x.ai/v1                          |
+| XAI_MODEL                   | grok-4-fast                                  |
++-----------------------------+----------------------------------------------+
+
+5.4 Git e issues:
+
++-----------------------------+----------------------------------------------+
+| Variável                    | Uso                                          |
++-----------------------------+----------------------------------------------+
+| GITHUB_TOKEN                | Token REST do GitHub                         |
+| GITHUB_OAUTH_CLIENT_ID      | Client ID do OAuth App de login              |
+| GITHUB_OAUTH_CLIENT_SECRET  | Client secret do OAuth App                   |
+| GITHUB_OAUTH_CALLBACK_URL   | Callback exato do OAuth App                  |
+| GITHUB_OAUTH_SCOPES         | read:user user:email repo project read:org   |
+| GITHUB_API_URL              | https://api.github.com                       |
+| GITLAB_TOKEN                | Token do GitLab                              |
+| GITLAB_API_URL              | https://gitlab.com/api/v4                    |
+| LINEAR_API_KEY              | Chave GraphQL do Linear                      |
+| JIRA_BASE_URL               | URL base do Jira Cloud                       |
+| JIRA_EMAIL                  | E-mail da conta                              |
+| JIRA_API_TOKEN              | Token de API                                 |
++-----------------------------+----------------------------------------------+
+
+6. SELEÇÃO DO PROVEDOR ATIVO
+
+6.1 A preferência fica em settings, chave provider.capacidade.
+
+6.2 Ordem de resolução:
+
+a) preferência salva pelo PO;
+b) padrão da capacidade;
+c) primeiro provedor disponível no catálogo;
+d) fallback mínimo: browser para voz, offline para linguagem, local para
+   runtime.
+
+6.3 Trocar provedor não reinicia o servidor. A próxima requisição usa a nova
+escolha.
+
+6.4 Um provedor sem chave aparece na lista, desabilitado, com o motivo. Ele não
+desaparece da interface.
+
+7. HANDSHAKE DE VOZ
+
+7.1 Navegador.
+
+a) Não há chamada de rede.
+b) O cliente usa reconhecimento e síntese do dispositivo.
+c) É o modo padrão e não gera custo de terceiro.
+
+7.2 Gemini Live.
+
+a) O servidor chama o endpoint de token efêmero v1alpha com a chave.
+b) Devolve nome do token, modelo e URL WSS do serviço.
+c) O token expira; uma nova sessão precisa de novo handshake.
+
+7.3 OpenAI Realtime.
+
+a) O servidor cria uma sessão em realtime/sessions com a chave.
+b) Devolve client_secret, modelo e URL WSS.
+c) A chave nunca chega ao navegador.
+
+7.4 Grok Voice.
+
+a) Mesmo formato do OpenAI Realtime, apontado para o endpoint da xAI.
+b) Endpoint e modelo são configuráveis.
+
+7.5 A cascata é o modo padrão. O handshake live e a emissão de token continuam
+implementados no servidor, mas a condução de áudio bidirecional no cliente do
+modo live segue como incremento de backlog.
+
+8. OPENHANDS
+
+8.1 O runtime oficial é externo ao Pod do Fred.
+
+8.2 Configuração: FRED_OPENHANDS_URL com a URL acessível pelo navegador do PO.
+
+8.3 O Fred usa o OpenHands como executor interno, sem iframe exposto ao PO.
+
+8.4 O status é verificado por /api/openhands/status, que faz uma requisição
+simples e devolve ok com detalhe.
+
+8.5 CSP permite frame apenas da própria origem e da origem exata configurada.
+
+8.6 Quando a URL não existe, o Fred explica como conectar e mantém o modo texto
+nativo.
+
+8.7 Por que não embutir o OpenHands no cluster: ele precisa de Docker para criar
+sandboxes. Rodar Docker dentro do Pod exigiria privilégio e complexidade que não
+se justificam nesta fase.
+
+9. ADICIONAR UM PROVEDOR
+
+9.1 Passo 1: definir o identificador e a capacidade.
+
+9.2 Passo 2: implementar a classe do provedor em src/providers/registry.ts.
+
+9.3 Passo 3: preencher o descriptor com disponibilidade baseada na configuração.
+
+9.4 Passo 4: registrar a instância em buildCatalog.
+
+9.5 Passo 5: expor a configuração em src/config.ts, com default seguro.
+
+9.6 Passo 6: documentar a variável neste arquivo e em .env.example.
+
+9.7 Passo 7: adicionar teste em tests/providers.test.ts cobrindo disponível,
+indisponível e catálogo sem segredo.
+
+9.8 Passo 8: se o provedor precisar de teste de rede, incluir no endpoint
+/api/integrations/test e tratar erro de forma legível.
+
+9.9 Passo 9: atualizar a interface de ajustes se houver campo específico.
+
+9.10 Passo 10: registrar a decisão em docs/HISTORICO-DECISOES.txt.
+
+10. TESTE DE INTEGRAÇÃO
+
+10.1 O endpoint /api/integrations/test recebe capacidade e identificador.
+
+10.2 Comportamento por capacidade:
+
+a) runtime: status do provedor;
+b) git: lista até três repositórios;
+c) issues: lista até três projetos;
+d) linguagem: pedido mínimo e resposta;
+e) voz: descreve disponibilidade; provedor realtime pode emitir sessão de teste.
+
+10.3 O resultado é ok e detalhe, exibido no painel de ajustes.
+
+10.4 Falha de rede não vira erro 500. A resposta é 502 com motivo legível.
+
+11. SEGURANÇA DAS INTEGRAÇÕES
+
+11.1 Nenhuma chave é enviada ao navegador, nem no HTML, nem em JavaScript, nem
+em resposta de API.
+
+11.2 O catálogo público é uma projeção dos descriptors. Teste automatizado
+garante que a palavra apiKey e a palavra token não aparecem nessa resposta.
+
+11.3 Requisições para fora usam timeout. Nenhuma chamada de provedor pode
+prender a resposta por mais de 25 segundos.
+
+11.4 Log não inclui cabeçalho de autorização.
+
+11.5 Ao remover uma chave do ambiente, o provedor passa a indisponível na
+próxima leitura do catálogo.
+
+12. LIMITAÇÕES CONHECIDAS
+
+12.1 A integração de issues ainda não alimenta o kanban automaticamente. O
+workspace já clona repositórios e submódulos e alimenta o diff; as issues reais
+dependem do próximo incremento de ingestão.
+
+12.2 O adapter de Grok assume protocolo compatível com OpenAI Realtime. Se a xAI
+mudar o formato, o handshake precisa de ajuste.
+
+12.3 Não há armazenamento de credencial por usuário. Uma chave por instância.
+
+12.4 Provedores realtime têm custo por uso. O modo navegador é o padrão para
+evitar custo involuntário.
+
+13. MATRIZ DE FALLBACK
+
++----------------+------------------------+-------------------------------+
+| Capacidade     | Falha                  | Fallback                      |
++----------------+------------------------+-------------------------------+
+| voz            | sem chave              | browser                       |
+| voz            | handshake com erro     | browser com nota              |
+| linguagem      | sem chave              | offline                       |
+| linguagem      | erro de rede           | offline com lista de comandos |
+| runtime        | OpenHands ausente      | local                         |
+| git            | sem token              | sem repositório; diff demo    |
+| issues         | sem token              | sem projetos                  |
++----------------+------------------------+-------------------------------+
+
+
+13. CASCATA DE VOZ
+
+13.1 O modo cascata separa ouvir, pensar e falar. O microfone abre apenas
+durante a fala do PO.
+
+13.2 Matriz de STT:
+
++-------------+----------------------+---------------------------+----------------+
+| id          | Fornecedor           | Configuração              | Modelo padrão  |
++-------------+----------------------+---------------------------+----------------+
+| browser     | Navegador            | nenhuma                   | Web Speech     |
+| openai      | OpenAI Transcribe    | OPENAI_API_KEY            | gpt-4o-transcribe |
+| grok        | Grok Transcribe      | XAI_API_KEY               | grok-voice-transcribe |
+| gemini      | Gemini               | GEMINI_API_KEY            | gemini-2.5-flash |
++-------------+----------------------+---------------------------+----------------+
+
+13.3 Matriz de TTS:
+
++-------------+----------------------+---------------------------+----------------+
+| id          | Fornecedor           | Configuração              | Modelo padrão  |
++-------------+----------------------+---------------------------+----------------+
+| browser     | Navegador            | nenhuma                   | Speech Synthesis |
+| openai      | OpenAI TTS           | OPENAI_API_KEY            | gpt-4o-mini-tts |
+| gemini      | Gemini TTS           | GEMINI_API_KEY            | gemini-2.5-flash-preview-tts |
++-------------+----------------------+---------------------------+----------------+
+
+13.4 O botão Parar interrompe o áudio em reprodução e aborta o pedido de
+síntese ou de comando em andamento.
+
+13.5 O modo live é experimental e não é o padrão. A cascata evita reenviar
+histórico de áudio a cada turno.
+
+13.6 O prompt de voz pede respostas curtas e deixa o detalhe para o canvas.
+
+14. CONFIGURADOR
+
+14.1 O configurador é a porta oficial para chave, modelo, base URL, provedor de
+voz, URL do OpenHands, tokens de Git, issues e teintinu-net.
+
+14.2 Valores ficam cifrados em AES-256-GCM no SQLite. A chave de cifra vem de
+FRED_SECRETS_KEY ou, na falta dela, do segredo de sessão.
+
+14.3 A API devolve values sem segredo, configured com o estado e o schema de
+campos. Nenhuma chave volta ao navegador.
+
+14.4 Trocar fornecedor não reinicia o servidor: a configuração é aplicada e o
+catálogo é reconstruído.
+
+15. DEEPSEEK COMO PRIORIDADE
+
+15.1 DeepSeek é o padrão para raciocínio e conversa.
+
+15.2 A ordem de preferência é DeepSeek, depois Gemini, OpenAI e Grok.
+
+15.3 Imagens exigem modelo com visão. Se o ativo não tiver, o servidor escolhe
+Gemini, OpenAI ou Grok disponível e registra a escolha.
+
+15.4 O configurador mostra DeepSeek primeiro, com uma ação Priorizar DeepSeek.
+
+16. VISÃO E ANEXOS
+
+16.1 Imagens são enviadas ao LLM como conteúdo multimodal quando o provedor
+suporta visão.
+
+16.2 Texto de documento é extraído e injetado no contexto do comando.
+
+16.3 Vídeo é armazenado e citado por nome e tipo; a análise de vídeo é
+pendência.
+
+16.4 O contexto tem limite de 60 mil caracteres de texto e 8 MB de imagem.
+
+17. TEINTINU-NET
+
+17.1 O configurador guarda FRED_TEINTINU_URL e FRED_TEINTINU_TOKEN.
+
+17.2 O teste consulta /health e /api/projects para verificar alcance e token.
+
+17.3 Quando o gerenciador expuser API estável para projetos e segredos, o Fred
+pode importar configuração e cadastrar o próprio domínio. Hoje o teste é o
+primeiro passo.
+
+
+18. LIMPEZA DE ÁUDIO
+
+18.1 O cliente decodifica o áudio gravado, calcula energia por quadro de 20
+milissegundos, remove silêncio de borda e encurta pausas internas longas.
+
+18.2 O resultado é WAV mono de 16 bits. O servidor valida e, se for WAV,
+aplica uma segunda limpeza.
+
+18.3 Se a decodificação falhar, o áudio original segue para o STT. A limpeza é
+melhor esforço, nunca bloqueio.
+
+18.4 O texto transcrito é o que chega ao LLM; o áudio original não é persistido.
+
+
+19. GERAÇÃO DE PROTÓTIPO
+
+19.1 A geração usa o LLM ativo. Se houver imagem no briefing e o LLM ativo não
+tiver visão, o servidor escolhe o primeiro provedor disponível com visão.
+
+19.2 O provedor precisa devolver um documento HTML. Texto sem HTML válido é
+descartado.
+
+19.3 Sem LLM, o fallback local monta o protótipo. Ele não é uma simulação de
+modelo: é um artefato determinístico criado a partir do briefing.
+
+19.4 O HTML é sanitizado e servido em sandbox. Recursos externos são bloqueados.
+
+
+20. WORKSPACES E SUBMÓDULOS GIT
+
+20.1 O servidor usa git CLI, nunca shell. A URL é validada e os argumentos são
+passados como lista.
+
+20.2 HTTPS e SSH são aceitos. URL HTTPS com usuário ou token embutido é
+recusada; o token vem do configurador.
+
+20.3 O token de clone é selecionado pelo host: GitHub usa x-access-token e
+GitLab usa oauth2. O valor é entregue por GIT_ASKPASS e não entra na linha de
+comando nem no banco do workspace.
+
+20.4 O clone é raso, com --depth 1 e --single-branch. Submódulos também usam
+--depth 1.
+
+20.5 O token do GitHub também serve para issues e PRs; o do GitLab para API e
+repositório. Nenhum token é devolvido ao navegador.
+
+
+21. PROGRAMAÇÃO E TOKENS EM JSON
+
+21.1 LLM_SCHEDULE_JSON escolhe o provedor por faixa horária. O formato é:
+
+{
+  "version": 1,
+  "timezone": "America/Sao_Paulo",
+  "defaultProvider": "deepseek",
+  "rules": [
+    { "id": "faixa-1", "from": "00:00", "to": "23:59",
+      "provider": "deepseek", "reason": "DeepSeek em qualquer horário" }
+  ]
+}
+
+21.2 LLM_PROVIDER_KEYS_JSON aceita apiKey, baseUrl e model por provedor. O
+conteúdo é cifrado e sobrepõe os campos individuais.
+
+21.3 O assistente consulta o catálogo público do OpenRouter em
+https://openrouter.ai/api/v1/models, com timeout de oito segundos. Se a consulta
+falhar, usa a tabela local. Não envia token do PO ao OpenRouter.
+
+21.4 A resolução por faixa só escolhe provedor disponível. Sem chave, o ativo
+continua valendo.
+
+
+22. LAYA
+
+22.1 Laya é Apache-2.0 e roda como serviço Python laya-serve no namespace fred,
+em http://laya-serve:8000, com o checkpoint multilingual. O Fred fala HTTP em
+/v1/systemone.
+
+22.2 O Fred envia state e questions do tipo choice. O Laya devolve choice,
+probabilidades, prediction_set e route. O Fred só aceita choice com route auto e
+sem abstain; caso contrário usa a regra local.
+
+22.3 LAYA_URL e LAYA_API_KEY são configurados no configurador. Sem URL ou sem
+resposta em 2,5 segundos, a escolha local continua valendo.
+
+22.4 O Laya recebe apenas o comando e as opções. Nenhum token de LLM é enviado.
+
+23. OPENHANDS AUTOMÁTICO
+
+23.1 A URL do OpenHands é opcional. Quando existe, o runtime openhands é
+selecionado automaticamente.
+
+23.2 Na inicialização em produção, o Fred sonda http://openhands:3000,
+http://openhands-serve:3000 e https://openhands.teintinu.com. Se um responder,
+a URL é gravada no configurador.
+
+23.3 A instância roda em https://openhands.teintinu.com/canvas com a imagem
+openhands-canvas:latest. O Fred usa iframe, status e criação de conversa por
+API autenticada com X-Session-API-Key.
+
+23.4 A conversa nasce com workspace /projects e usa o mesmo provedor de LLM
+ativo no Fred. Ao mudar o provedor, a chave, o modelo ou a programação horária, o
+Fred sincroniza o LLM do OpenHands por PATCH /api/settings. O endpoint
+/api/openhands/configure força a sincronização e devolve provedor e modelo.
