@@ -71,7 +71,9 @@ proprio bloco prototype.
 
 5.2 Se PRD e SPEC existirem, o Fred le e inicia o brainstorm por comentarios.
 
-5.3 Se nao existirem, o Fred cria os esqueletos e comeca as perguntas.
+5.3 Se nao existirem, o Fred cria os esqueletos e abre uma pendencia de
+descoberta inicial no PRD, perguntando problema, publico e resultado
+observavel.
 
 5.4 A primeira fatia entrega shell, artefatos, editor somente leitura, threads,
 work items, propostas de edicao, renderizadores e criacao dos documentos
@@ -93,10 +95,13 @@ iniciais.
 7.2 O conteudo textual e extraido e guardado no contexto da thread; ele nao entra
 no documento consolidado.
 
-7.3 Video exige LLM multimodal. Sem essa capacidade, a thread retorna erro
+7.3 Imagens sao enviadas ao PM como imagem quando o provedor aceita visao.
+
+7.4 Video exige LLM multimodal. Sem essa capacidade, a thread retorna erro
 explicito.
 
-7.4 O PM le os anexos junto com o documento e a conversa.
+7.5 O PM le os anexos junto com o documento e a conversa. Quando o provedor nao
+consegue ler o anexo, a thread volta para o PO com a explicacao.
 
 8. PROPOSTAS
 

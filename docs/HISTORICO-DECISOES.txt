@@ -1420,3 +1420,12 @@ documento.
 101.3 Propostas before/after sao aprovadas ou rejeitadas pelo PO.
 
 101.4 Aprovacao altera o documento; rejeicao exclui a thread.
+
+
+102. 2026-12-06 15:00, VISAO E DESCOBERTA INICIAL
+
+102.1 Imagens sao enviadas ao LLM como visao; video exige multimodal.
+
+102.2 Falha multimodal volta como pendencia explicada ao PO.
+
+102.3 Repositorio sem PRD recebe uma thread de descoberta inicial no PRD.

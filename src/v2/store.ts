@@ -61,6 +61,7 @@ export interface V2Proposal {
 export interface V2Attachment {
   id: number;
   threadId: number;
+  sourceId: number;
   filename: string;
   mime: string;
   markdown: string;
@@ -134,12 +135,19 @@ export class V2Store {
       CREATE TABLE IF NOT EXISTS v2_attachments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         thread_id INTEGER NOT NULL,
+        source_id INTEGER NOT NULL DEFAULT 0,
         filename TEXT NOT NULL,
         mime TEXT NOT NULL,
         markdown TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
     `);
+    const attachmentColumns = (this.db.query("PRAGMA table_info(v2_attachments)").all() as Array<{ name: string }>).map(
+      (column) => column.name,
+    );
+    if (!attachmentColumns.includes("source_id")) {
+      this.db.exec("ALTER TABLE v2_attachments ADD COLUMN source_id INTEGER NOT NULL DEFAULT 0;");
+    }
   }
 
   close(): void {
@@ -339,16 +347,22 @@ export class V2Store {
     return this.getWorkItem(id);
   }
 
-  addAttachment(input: { threadId: number; filename: string; mime: string; markdown: string }): V2Attachment {
+  addAttachment(input: {
+    threadId: number;
+    sourceId?: number;
+    filename: string;
+    mime: string;
+    markdown: string;
+  }): V2Attachment {
     const now = new Date().toISOString();
     const result = this.db
       .query(
-        "INSERT INTO v2_attachments (thread_id, filename, mime, markdown, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO v2_attachments (thread_id, source_id, filename, mime, markdown, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       )
-      .run(input.threadId, input.filename, input.mime, input.markdown, now);
+      .run(input.threadId, input.sourceId ?? 0, input.filename, input.mime, input.markdown, now);
     return this.db
       .query<V2Attachment, [number]>(
-        `SELECT id, thread_id AS threadId, filename, mime, markdown, created_at AS createdAt
+        `SELECT id, thread_id AS threadId, source_id AS sourceId, filename, mime, markdown, created_at AS createdAt
          FROM v2_attachments WHERE id = ?`,
       )
       .get(Number(result.lastInsertRowid))!;
@@ -403,7 +417,7 @@ export class V2Store {
   listAttachments(threadId: number): V2Attachment[] {
     return this.db
       .query<V2Attachment, [number]>(
-        `SELECT id, thread_id AS threadId, filename, mime, markdown, created_at AS createdAt
+        `SELECT id, thread_id AS threadId, source_id AS sourceId, filename, mime, markdown, created_at AS createdAt
          FROM v2_attachments WHERE thread_id = ? ORDER BY id ASC`,
       )
       .all(threadId);

@@ -25,6 +25,7 @@ export interface V2Deps {
   llm: () => LlmProvider | null;
   parallelism: () => number;
   attachments: (ids: number[]) => V2AttachmentInput[];
+  attachmentImages: (ids: number[]) => Array<{ name: string; mime: string; dataBase64: string }>;
   broadcast?: (areas: string[], detail?: Record<string, unknown>) => void;
 }
 
@@ -130,6 +131,9 @@ async function processQueue(deps: V2Deps): Promise<void> {
         const thread = item.threadId ? deps.store.getThread(item.threadId) : null;
         const messages = thread ? deps.store.listMessages(thread.id) : [];
         const attachments = thread ? deps.store.listAttachments(thread.id) : [];
+        const images = deps.attachmentImages(
+          attachments.map((attachment) => attachment.sourceId).filter((id) => id > 0),
+        );
         const context = [
           artifact ? `DOCUMENTO ${artifact.path}\n${artifact.content}` : "",
           thread ? `TRECHO COMENTADO: ${thread.quote}` : "",
@@ -147,6 +151,7 @@ async function processQueue(deps: V2Deps): Promise<void> {
             "Use proposal somente quando a conversa pedir uma alteração concreta. O before precisa existir no documento.",
           ].join("\n"),
           messages: [{ role: "user", content: context.slice(0, 48_000) }],
+          images: images.length ? images : undefined,
         });
         if (thread) {
           let reply = response.trim();
@@ -206,8 +211,26 @@ async function processQueue(deps: V2Deps): Promise<void> {
         }
         deps.store.updateWorkItem(item.id, { status: "done" });
         deps.broadcast?.(["v2", "conversations"], { artifactId: item.artifactId });
-      } catch {
-        deps.store.updateWorkItem(item.id, { status: "queued" });
+      } catch (error) {
+        const thread = item.threadId ? deps.store.getThread(item.threadId) : null;
+        if (thread) {
+          deps.store.addMessage(
+            thread.id,
+            "pm",
+            `Não consegui ler os anexos deste comentário (${(error as Error).message.slice(0, 160)}). Preciso de um LLM multimodal para imagens e vídeos.`,
+          );
+          deps.store.updateThreadStatus(thread.id, "waiting_po");
+          deps.store.createWorkItem({
+            workspaceId: workspace.id,
+            artifactId: item.artifactId,
+            threadId: thread.id,
+            kind: "attachment",
+            title: "Revisar anexo multimodal",
+            assigned: "po",
+            priority: item.priority,
+          });
+        }
+        deps.store.updateWorkItem(item.id, { status: "done" });
       }
     }),
   );
@@ -235,6 +258,7 @@ export async function handleV2Request(request: Request, deps: V2Deps): Promise<R
 
   if (path === "/api/v2/bootstrap" && method === "POST") {
     if (!workspace) return json({ code: "NO_WORKSPACE", error: "Nenhum workspace ativo." }, 409);
+    const hadPrd = existsSync(join(workspace.path, "product/PRD.md"));
     const created: V2Artifact[] = [];
     for (const skeleton of SKELETONS) {
       let content = skeleton.content;
@@ -257,6 +281,30 @@ export async function handleV2Request(request: Request, deps: V2Deps): Promise<R
           content,
         }),
       );
+    }
+    const prd = created.find((artifact) => artifact.path === "product/PRD.md");
+    if (!hadPrd && prd && deps.store.listThreads(prd.id).length === 0) {
+      const thread = deps.store.createThread({
+        artifactId: prd.id,
+        quote: "## Problema",
+        startOffset: 0,
+        endOffset: 11,
+      });
+      deps.store.addMessage(
+        thread.id,
+        "pm",
+        "O workspace ainda não tem PRD. Para começar: qual problema o produto resolve, para quem, e qual resultado precisa ser observável? Pode responder por partes ou anexar uma especificação.",
+      );
+      deps.store.updateThreadStatus(thread.id, "waiting_po");
+      deps.store.createWorkItem({
+        workspaceId: workspace.id,
+        artifactId: prd.id,
+        threadId: thread.id,
+        kind: "discovery",
+        title: "Responder descoberta inicial do produto",
+        assigned: "po",
+        priority: 10,
+      });
     }
     return json({ artifacts: created }, 201);
   }
@@ -300,6 +348,7 @@ export async function handleV2Request(request: Request, deps: V2Deps): Promise<R
     for (const attachment of sourceAttachments) {
       deps.store.addAttachment({
         threadId: thread.id,
+        sourceId: attachment.id,
         filename: attachment.name,
         mime: attachment.mime,
         markdown: attachment.text || `Arquivo ${attachment.name} (${attachment.mime}); conteúdo textual não extraído.`,

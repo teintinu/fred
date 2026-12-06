@@ -1651,6 +1651,7 @@ export function createApp(ctx: AppContext, v2Store = new V2Store(ctx.config.data
               mime: attachment.mime,
               text: attachment.text,
             })),
+        attachmentImages: (ids) => ctx.attachments.buildContext(ids).images,
         broadcast: (areas, detail) => broadcastLive(areas, detail),
       });
       if (v2Response) {
