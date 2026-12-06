@@ -225,3 +225,15 @@ sugestões.
 
 10.17 A conversa da feature herda as features irmãs na árvore, mas o PM mantém o
 foco na feature aberta e não separa novas features dentro dela.
+
+
+10.18 Cada feature da árvore tem menu de ações:
+
+a) conversar sobre a feature;
+b) fechar a feature;
+c) deixar para depois;
+d) reabrir;
+e) excluir, apenas enquanto draft e sem PR ou planejamento.
+
+10.19 Fechar ou deixar para depois não fecha a conversa do brainstorm. A conversa
+continua disponível; a feature apenas muda de grupo na árvore.

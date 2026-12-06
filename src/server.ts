@@ -3778,6 +3778,41 @@ ${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: $
       }
     }
 
+    const featureBrainstormStateMatch = pathname.match(/^\/api\/features\/(\d+)\/brainstorm-state$/);
+    if (featureBrainstormStateMatch && method === "POST") {
+      const feature = ctx.store.getFeature(Number.parseInt(featureBrainstormStateMatch[1]!, 10));
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (feature.status !== "draft") {
+        return json({ code: "FEATURE_ACTIVE", error: "Só feature draft pode mudar o estado do brainstorm." }, 409, headers);
+      }
+      let body: Record<string, unknown>;
+      try {
+        body = await readJson(request);
+      } catch (error) {
+        return json({ code: "BAD_BODY", error: (error as Error).message }, 400, headers);
+      }
+      const state = body.state === "open" || body.state === "closed" || body.state === "deferred" ? body.state : null;
+      if (!state) return json({ code: "INVALID_STATE", error: "Estado deve ser open, closed ou deferred." }, 400, headers);
+      const updated = ctx.store.setFeatureBrainstormState(feature.id, state);
+      ctx.store.addEvent("brainstorm", `Feature ${feature.title}: ${state}`, "Decisão do PO na árvore do brainstorm.");
+      broadcastLive(["kanban", "features", "conversations"]);
+      return json({ feature: updated }, 200, headers);
+    }
+
+    const featureDeleteMatch = pathname.match(/^\/api\/features\/(\d+)$/);
+    if (featureDeleteMatch && method === "DELETE") {
+      const feature = ctx.store.getFeature(Number.parseInt(featureDeleteMatch[1]!, 10));
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (feature.status !== "draft" || feature.specPrUrl || feature.planningIssueNumber) {
+        return json({ code: "FEATURE_IN_USE", error: "Só feature draft sem PR ou planejamento pode ser excluída." }, 409, headers);
+      }
+      const removed = ctx.store.deleteDraftFeature(feature.id);
+      if (!removed) return json({ code: "NOT_REMOVED", error: "Feature não foi removida." }, 409, headers);
+      ctx.store.addEvent("brainstorm", `Feature excluída: ${feature.title}`, "Removida da árvore do brainstorm.");
+      broadcastLive(["kanban", "features", "conversations"]);
+      return json({ removed: true }, 200, headers);
+    }
+
     const activateFeatureMatch = pathname.match(/^\/api\/features\/(\d+)\/activate$/);
     if (activateFeatureMatch && method === "POST") {
       const id = Number.parseInt(activateFeatureMatch[1]!, 10);

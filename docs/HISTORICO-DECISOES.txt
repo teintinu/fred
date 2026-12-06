@@ -1290,3 +1290,14 @@ resolvidas.
 recomendacoes e sugestoes.
 
 90.5 Novas features nao sao separadas dentro da conversa de uma feature.
+
+
+91. 2026-12-06 18:40, ACOES DA ARVORE
+
+91.1 Cada feature da arvore tem menu de acoes.
+
+91.2 Fechar, deixar para depois e reabrir mudam o estado da feature.
+
+91.3 Excluir so vale para draft sem PR e sem planejamento.
+
+91.4 Fechar ou adiar nao encerra a conversa do brainstorm.

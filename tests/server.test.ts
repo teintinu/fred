@@ -656,6 +656,31 @@ describe("servidor HTTP", () => {
     expect(store.activeWorkspace()?.name).toBe("Workspace de teste");
   });
 
+  test("feature draft pode ser fechada, adiada, reaberta e excluída", async () => {
+    if (!cookie) cookie = await login();
+    const feature = store.createDraftFeature({ title: "Feature com ações" });
+    const closed = await fetch(`${base}/api/features/${feature.id}/brainstorm-state`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ state: "closed" }),
+    });
+    expect(closed.status).toBe(200);
+    expect(store.getFeature(feature.id)?.brainstormState).toBe("closed");
+    const reopened = await fetch(`${base}/api/features/${feature.id}/brainstorm-state`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ state: "open" }),
+    });
+    expect(reopened.status).toBe(200);
+    expect(store.getFeature(feature.id)?.brainstormState).toBe("open");
+    const removed = await fetch(`${base}/api/features/${feature.id}`, {
+      method: "DELETE",
+      headers: { cookie },
+    });
+    expect(removed.status).toBe(200);
+    expect(store.getFeature(feature.id)).toBeNull();
+  });
+
   test("feature abre conversa própria com entendimento inicial", async () => {
     if (!cookie) cookie = await login();
     const origin = store.createConversation(store.activeWorkspace()?.id ?? 1, "Origem da feature");

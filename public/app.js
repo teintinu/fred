@@ -75,6 +75,7 @@ const state = {
   conversations: [],
   currentConversationId: null,
   brainstormFeatures: [],
+  featureMenuId: null,
   currentJobs: [],
   pullRequests: null,
   roles: [],
@@ -3986,6 +3987,10 @@ function setupCommentListeners() {
     }
   });
   document.addEventListener("mousedown", (event) => {
+    const menu = $("#feature-menu");
+    if (menu && !menu.classList.contains("hidden") && !menu.contains(event.target) && !event.target.closest?.("[data-feature-menu]")) {
+      closeFeatureMenu();
+    }
     const popover = $("#comment-popover");
     if (!popover || popover.classList.contains("hidden")) return;
     if (popover.contains(event.target) || event.target.closest?.("#comment-trigger, mark.comment-highlight")) return;
@@ -4054,7 +4059,9 @@ function setupEventListeners() {
   scrim.addEventListener("click", closeCanvas);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      if (!$("#comment-popover")?.classList.contains("hidden")) {
+      if (!$("#feature-menu")?.classList.contains("hidden")) {
+        closeFeatureMenu();
+      } else if (!$("#comment-popover")?.classList.contains("hidden")) {
         closeCommentPopover(true);
       } else if (document.getElementById("token-tip")?.classList.contains("open")) {
         hideTokenTip();
@@ -4283,18 +4290,96 @@ function renderBrainstormTree() {
     return;
   }
   const current = state.conversations.find((conversation) => conversation.id === state.currentConversationId);
-  tree.innerHTML = features
-    .map(
-      (feature) => `<li class="brainstorm-feature ${feature.id === current?.featureId ? "active" : ""}">
-        <button type="button" data-open-feature="${feature.id}">
-          <span class="tree-branch" aria-hidden="true">├─</span>
-          <span><strong>${escapeHtml(feature.title)}</strong><small>${escapeHtml(feature.key || "draft")} · ${escapeHtml(feature.phase)}</small></span>
-        </button>
-      </li>`,
-    )
+  const groups = [
+    ["open", "Abertas"],
+    ["deferred", "Depois"],
+    ["closed", "Fechadas"],
+  ];
+  tree.innerHTML = groups
+    .map(([key, label]) => {
+      const items = features.filter((feature) => (feature.brainstormState ?? "open") === key);
+      if (!items.length) return "";
+      return `<li class="brainstorm-group"><span class="brainstorm-group-label">${label}</span>
+        <ul>${items
+          .map(
+            (feature) => `<li class="brainstorm-feature ${feature.id === current?.featureId ? "active" : ""}">
+              <button type="button" class="brainstorm-open" data-open-feature="${feature.id}">
+                <span class="tree-branch" aria-hidden="true">├─</span>
+                <span><strong>${escapeHtml(feature.title)}</strong><small>${escapeHtml(feature.key || "draft")} · ${escapeHtml(feature.phase)}</small></span>
+              </button>
+              <button type="button" class="brainstorm-menu-trigger" data-feature-menu="${feature.id}" aria-label="Ações da feature">⋯</button>
+            </li>`,
+          )
+          .join("")}</ul></li>`;
+    })
     .join("");
   $$("[data-open-feature]", tree).forEach((button) => {
     button.addEventListener("click", () => void openFeatureConversation(Number(button.getAttribute("data-open-feature"))));
+  });
+  $$("[data-feature-menu]", tree).forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const feature = features.find((item) => item.id === Number(button.getAttribute("data-feature-menu")));
+      if (feature) openFeatureMenu(feature, button.getBoundingClientRect());
+    });
+  });
+}
+
+function closeFeatureMenu() {
+  state.featureMenuId = null;
+  $("#feature-menu")?.classList.add("hidden");
+}
+
+function openFeatureMenu(feature, rect) {
+  const menu = $("#feature-menu");
+  if (!menu) return;
+  state.featureMenuId = feature.id;
+  const stateName = feature.brainstormState ?? "open";
+  menu.innerHTML = `
+    <button type="button" data-feature-action="talk">Conversar sobre a feature</button>
+    ${stateName === "open" ? '<button type="button" data-feature-action="defer">Deixar para depois</button><button type="button" data-feature-action="close">Fechar feature</button>' : '<button type="button" data-feature-action="open">Reabrir feature</button>'}
+    <button type="button" data-feature-action="delete" class="danger">Excluir feature</button>
+  `;
+  const width = 220;
+  const left = Math.min(Math.max(10, rect.left - width + 28), window.innerWidth - width - 10);
+  const top = Math.min(rect.bottom + 6, window.innerHeight - 190);
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+  menu.classList.remove("hidden");
+  $$("[data-feature-action]", menu).forEach((button) => {
+    button.addEventListener("click", async () => {
+      const action = button.getAttribute("data-feature-action");
+      closeFeatureMenu();
+      if (action === "talk") {
+        await openFeatureConversation(feature.id);
+        return;
+      }
+      if (action === "delete") {
+        if (!window.confirm(`Excluir a feature "${feature.title}"?`)) return;
+        try {
+          await api(`/api/features/${feature.id}`, { method: "DELETE" });
+          state.brainstormFeatures = state.brainstormFeatures.filter((item) => item.id !== feature.id);
+          renderBrainstormTree();
+          toast("Feature excluída.");
+        } catch (error) {
+          toast(error.message);
+        }
+        return;
+      }
+      const nextState = action === "close" ? "closed" : action === "defer" ? "deferred" : "open";
+      try {
+        const result = await api(`/api/features/${feature.id}/brainstorm-state`, {
+          method: "POST",
+          body: JSON.stringify({ state: nextState }),
+        });
+        const index = state.brainstormFeatures.findIndex((item) => item.id === feature.id);
+        if (index >= 0 && result.feature) state.brainstormFeatures[index] = result.feature;
+        renderBrainstormTree();
+        toast(nextState === "closed" ? "Feature fechada." : nextState === "deferred" ? "Feature deixada para depois." : "Feature reaberta.");
+      } catch (error) {
+        toast(error.message);
+      }
+    });
   });
 }
 
