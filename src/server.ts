@@ -1993,6 +1993,7 @@ export function createApp(ctx: AppContext) {
           conversation,
           workspaceRootUrl: active.rootUrl,
           llm: activeLlm?.descriptor.available ? activeLlm : null,
+          features: ctx.store.listFeaturesForConversation(conversation.id),
         });
         const updated = ctx.store.updateConversation(conversation.id, {
           status: "pr",
@@ -2002,7 +2003,7 @@ export function createApp(ctx: AppContext) {
           conversationId: conversation.id,
           role: "assistant",
           agentRole: "pm",
-          content: `Especificação consolidada e enviada em PR draft: ${result.url}\nArquivo: ${result.path}`,
+          content: `Especificação consolidada e enviada em PR draft: ${result.url}\nArquivos: ${result.paths.join(", ")}`,
           mode: "text",
           intent: "brainstorm.spec",
         });
@@ -2014,6 +2015,7 @@ export function createApp(ctx: AppContext) {
             prUrl: result.url,
             branch: result.branch,
             path: result.path,
+            paths: result.paths,
             reused: false,
           },
           201,

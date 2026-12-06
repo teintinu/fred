@@ -8,10 +8,18 @@ interface BrainstormGithub {
   apiUrl: string;
 }
 
+interface BrainstormFeature {
+  id: number;
+  key: string;
+  title: string;
+  summary: string;
+}
+
 interface ConcludedBrainstorm {
   url: string;
   branch: string;
   path: string;
+  paths: string[];
   spec: string;
 }
 
@@ -33,6 +41,11 @@ function slug(value: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 48) || "brainstorm";
+}
+
+export function featureSpecPath(feature: BrainstormFeature): string {
+  const folder = feature.key || `draft-${feature.id}`;
+  return `docs/features/${folder}-${slug(feature.title)}/spec.pt-BR.txt`;
 }
 
 function parseRepo(url: string): { owner: string; repo: string } | null {
@@ -80,6 +93,7 @@ A consolidar quando o PO concluir o brainstorm.
     conversation: ConversationRecord;
     workspaceRootUrl: string;
     llm: LlmProvider | null;
+    features?: BrainstormFeature[];
   }): Promise<ConcludedBrainstorm> {
     const github = this.github();
     if (!github.token) throw new Error("GitHub sem token para abrir o PR da especificação.");
@@ -102,7 +116,20 @@ A consolidar quando o PO concluir o brainstorm.
       }
     }
     spec = plain(spec).slice(0, 30_000);
-    const path = `docs/brainstorm/${slug(input.conversation.title)}.txt`;
+    const features = (input.features ?? []).slice(0, 20);
+    const files = features.length
+      ? features.map((feature) => ({
+          path: featureSpecPath(feature),
+          content: plain(`FEATURE: ${feature.key || `draft-${feature.id}`}
+TITULO: ${feature.title}
+FASE: brainstorm
+STATUS: draft
+
+${feature.summary ? `RESUMO: ${feature.summary}\n\n` : ""}${spec}`),
+        }))
+      : [{ path: `docs/brainstorm/${slug(input.conversation.title)}.txt`, content: spec }];
+    const path = files[0]!.path;
+    const paths = files.map((file) => file.path);
     const branch = `brainstorm/${input.conversation.id}-${slug(input.conversation.title)}`;
     const api = github.apiUrl.replace(/\/+$/, "");
     const headers = {
@@ -132,22 +159,24 @@ A consolidar quando o PO concluir o brainstorm.
       throw new Error(`GitHub não criou a branch do brainstorm (HTTP ${refResponse.status}): ${detail}`);
     }
 
-    const contentResponse = await fetch(
-      `${api}/repos/${repo.owner}/${repo.repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}`,
-      {
-        method: "PUT",
-        headers,
-        body: JSON.stringify({
-          message: `brainstorm: ${input.conversation.title}`,
-          content: Buffer.from(spec, "utf8").toString("base64"),
-          branch,
-        }),
-        signal: AbortSignal.timeout(15_000),
-      },
-    );
-    if (!contentResponse.ok) {
-      const detail = (await contentResponse.text()).slice(0, 300);
-      throw new Error(`GitHub não gravou a especificação (HTTP ${contentResponse.status}): ${detail}`);
+    for (const file of files) {
+      const contentResponse = await fetch(
+        `${api}/repos/${repo.owner}/${repo.repo}/contents/${file.path.split("/").map(encodeURIComponent).join("/")}`,
+        {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({
+            message: `brainstorm: ${input.conversation.title}`,
+            content: Buffer.from(file.content, "utf8").toString("base64"),
+            branch,
+          }),
+          signal: AbortSignal.timeout(15_000),
+        },
+      );
+      if (!contentResponse.ok) {
+        const detail = (await contentResponse.text()).slice(0, 300);
+        throw new Error(`GitHub não gravou a especificação (HTTP ${contentResponse.status}): ${detail}`);
+      }
     }
 
     const prResponse = await fetch(`${api}/repos/${repo.owner}/${repo.repo}/pulls`, {
@@ -160,7 +189,9 @@ A consolidar quando o PO concluir o brainstorm.
         draft: true,
         body: plain(`Especificação consolidada do brainstorm "${input.conversation.title}".
 Este PR contém apenas a especificação, não código de produto.
-Aprovação e merge são do PO ou do fluxo de review do Fred.`),
+Aprovação e merge são do PO ou do fluxo de review do Fred.
+
+Arquivos: ${paths.join(", ")}`),
       }),
       signal: AbortSignal.timeout(20_000),
     });
@@ -170,6 +201,6 @@ Aprovação e merge são do PO ou do fluxo de review do Fred.`),
     }
     const pr = (await prResponse.json()) as { html_url?: unknown };
     if (typeof pr.html_url !== "string") throw new Error("GitHub não devolveu a URL do PR.");
-    return { url: pr.html_url, branch, path, spec };
+    return { url: pr.html_url, branch, path, paths, spec };
   }
 }

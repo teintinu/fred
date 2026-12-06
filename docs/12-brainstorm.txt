@@ -191,3 +191,10 @@ arquivo em docs/.
 10.8 A conversa pode originar várias features draft. Cada vínculo fica em
 conversation_features; a primeira também preenche feature_id da conversa. A
 feature continua draft até o merge da especificação.
+
+10.9 Ao concluir, o PR grava uma especificação por feature vinculada em
+docs/features/draft-<id>-<slug>/spec.pt-BR.txt. Sem feature vinculada, mantém
+docs/brainstorm/<slug>.txt.
+
+10.10 A identificação F-NNN e o índice entram na ativação posterior; o caminho
+draft é preservado até essa etapa.

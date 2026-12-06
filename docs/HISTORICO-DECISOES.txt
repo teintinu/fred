@@ -1037,3 +1037,14 @@ feature_plan_tasks.
 68.3 A primeira feature tambem preenche feature_id da conversa.
 
 68.4 A conversa oferece a criacao de feature draft pelo popover.
+
+
+69. 2026-12-06 06:30, ESPECIFICACOES EM DOCS/FEATURES
+
+69.1 O PR do brainstorm grava uma especificacao por feature vinculada.
+
+69.2 Feature ainda draft usa docs/features/draft-<id>-<slug>/spec.pt-BR.txt.
+
+69.3 Sem feature vinculada, o comportamento antigo de docs/brainstorm e mantido.
+
+69.4 A identificacao F-NNN e o indice ficam para a ativacao.

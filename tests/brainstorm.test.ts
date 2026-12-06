@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BrainstormService } from "../src/brainstorm";
+import { BrainstormService, featureSpecPath } from "../src/brainstorm";
 import type { ConversationRecord } from "../src/store";
 
 const dirs: string[] = [];
@@ -11,6 +11,15 @@ afterEach(() => {
 });
 
 describe("brainstorm", () => {
+  test("especificação de feature usa pasta em docs/features", () => {
+    expect(
+      featureSpecPath({ id: 12, key: "F-012", title: "Cobrança recorrente", summary: "" }),
+    ).toBe("docs/features/F-012-cobranca-recorrente/spec.pt-BR.txt");
+    expect(featureSpecPath({ id: 13, key: "", title: "Feature draft", summary: "" })).toBe(
+      "docs/features/draft-13-feature-draft/spec.pt-BR.txt",
+    );
+  });
+
   test("mantém rascunho de especificação sem criar branch", () => {
     const dir = mkdtempSync(join(tmpdir(), "fred-brainstorm-"));
     dirs.push(dir);
