@@ -434,6 +434,7 @@ estado vazio; nenhum número é inventado.
 | /api/features/:id/architecture/sync | POST | Aprovar partes mergeadas |
 | /api/features/:id/architecture/consolidate | POST | Publicar consolidação |
 | /api/features/:id/architecture/consolidation/sync | POST | Aprovar consolidação |
+| /api/github/protection       | POST   | Proteger branch main          |
 | /api/architecture/consolidate | POST | Consolidar o workspace        |
 | /api/architecture/consolidation/sync | POST | Aprovar consolidação global |
 | /api/feature-prototypes/:id/content | GET | Servir HTML em sandbox   |

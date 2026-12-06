@@ -19,6 +19,7 @@ import { FeaturePrototypeService } from "./feature-prototypes";
 import { GitHubPrototypePublisher, slugify } from "./github-prototype";
 import { buildArchitectureYaml, buildConsolidationHtml, buildDependenciesSvg } from "./architecture-consolidation";
 import { cleanupMergedAgentPRs } from "./pr-cleanup";
+import { GitHubProtection } from "./github-protection";
 import {
   buildConsolidationLock,
   buildWorkspaceArchitectureHtml,
@@ -93,6 +94,7 @@ export interface AppContext {
   prototypes: PrototypeService;
   featurePrototypes?: FeaturePrototypeService;
   githubPrototypes?: GitHubPrototypePublisher;
+  githubProtection?: GitHubProtection;
   workspaces: WorkspaceService;
   laya: LayaService;
   openhands: OpenHandsService;
@@ -3466,6 +3468,26 @@ export function createApp(ctx: AppContext) {
       return json({ feature, features: ctx.store.listFeatures() }, 200, headers);
     }
 
+    if (pathname === "/api/github/protection" && method === "POST") {
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Nenhum workspace ativo." }, 409, headers);
+      if (!ctx.githubProtection) return json({ code: "NO_GITHUB", error: "Proteção GitHub indisponível." }, 409, headers);
+      let body: Record<string, unknown> = {};
+      try {
+        body = await readJson(request);
+      } catch {
+        // corpo vazio usa main
+      }
+      const branch = typeof body.branch === "string" && body.branch.trim() ? body.branch.trim() : "main";
+      try {
+        const result = await ctx.githubProtection.protect(workspace.rootUrl, branch);
+        ctx.store.addEvent("github", "Proteção de branch aplicada", `${result.repo} · ${result.branch}`);
+        return json({ protection: result }, 200, headers);
+      } catch (error) {
+        return json({ code: "PROTECTION_FAILED", error: (error as Error).message }, 502, headers);
+      }
+    }
+
     if (pathname === "/api/architecture/consolidate" && method === "POST") {
       const workspace = ctx.workspaces.active();
       if (!workspace) return json({ code: "NO_WORKSPACE", error: "Nenhum workspace ativo." }, 409, headers);
@@ -4149,6 +4171,13 @@ export function startServer(baseConfig: AppConfig): {
       apiUrl: current.scm.github.apiUrl || "https://api.github.com",
     };
   });
+  const githubProtection = new GitHubProtection(() => {
+    const current = settings.apply();
+    return {
+      token: current.scm.github.token,
+      apiUrl: current.scm.github.apiUrl || "https://api.github.com",
+    };
+  });
   const workspaces = new WorkspaceService(store, config);
   const laya = new LayaService(config);
   const openhands = new OpenHandsService(config);
@@ -4202,6 +4231,7 @@ export function startServer(baseConfig: AppConfig): {
     prototypes,
     featurePrototypes,
     githubPrototypes,
+    githubProtection,
     workspaces,
     laya,
     openhands,

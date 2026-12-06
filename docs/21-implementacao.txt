@@ -109,4 +109,5 @@ banco, testes, build, deploy, GitHub Actions e observabilidade.
 
 10.3 O Fred detecta PR mergeado e remove branch/worktree do job.
 
-10.4 A aprovação de PR ainda depende do GitHub e do fluxo de review.
+10.4 A proteção de branch exige uma aprovação, checks verdes, bloqueia force
+push e vale para administradores.
