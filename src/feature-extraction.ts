@@ -19,7 +19,7 @@ export function parseFeatureCandidates(raw: string): FeatureCandidate[] {
     if (!Array.isArray(payload.features)) return [];
     const seen = new Set<string>();
     const result: FeatureCandidate[] = [];
-    for (const item of payload.features.slice(0, 5)) {
+    for (const item of payload.features.slice(0, 20)) {
       if (!item || typeof item !== "object") continue;
       const row = item as Record<string, unknown>;
       const title = text(row.title, 160);
@@ -53,7 +53,8 @@ Regras:
 - Só separe uma feature quando houver valor de negócio claro.
 - Não crie feature para saudação, comando, dúvida isolada ou ideia vaga.
 - Não repita features existentes.
-- Use no máximo 3 features nesta rodada.
+- Liste todas as features claras, sem limite artificial. Se houver uma lista numerada na conversa, cubra cada item que for feature.
+- Não transforme tarefa, comando, risco ou dúvida em feature.
 - Se não houver feature clara, responda {"features":[]}.
 Features existentes: ${input.existingTitles.length ? input.existingTitles.join("; ") : "nenhuma"}.`,
       messages: [

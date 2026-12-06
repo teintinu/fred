@@ -446,23 +446,28 @@ f) Cada etapa tem PR e pendência próprios. O PR não precisa de draft; o merge
 
 3.35 Brainstorm e especificação.
 
-a) O brainstorm não cria feature no início. A feature nasce quando o valor de
+a) O brainstorm é exploratório e investigativo: entender, expandir, criticar,
+   comparar alternativas e pesquisar. Não consolidar nem declarar feature
+   consolidada durante a conversa.
+b) Toda feature clara percebida aparece na árvore, mesmo sem confirmação; a
+   extração cobre a conversa inteira e não tem limite artificial de três.
+c) O brainstorm não cria feature no início. A feature nasce quando o valor de
    negócio fica claro, e pode ser alterada, dividida ou removida durante a
    conversa.
-b) Uma conversa pode terminar com nenhuma, uma ou várias features. Sem feature,
+d) Uma conversa pode terminar com nenhuma, uma ou várias features. Sem feature,
    não há arquivo em docs/.
-c) A feature fica draft até o merge. O índice docs/features/INDEX.txt registra a
+e) A feature fica draft até o merge. O índice docs/features/INDEX.txt registra a
    identificação e a fase depois do merge.
-d) A documentação é de features, com especificação consolidada e histórico
+f) A documentação é de features, com especificação consolidada e histórico
    separado. O nível A e o glossário entram no mesmo PR quando mudarem.
-e) O brainstorm mantém um mapa leve de repositórios; o grafo detalhado pertence
+g) O brainstorm mantém um mapa leve de repositórios; o grafo detalhado pertence
    à arquitetura.
-f) Ao concluir, o Fred cria uma branch a partir de main, grava as especificações,
+h) Ao concluir, o Fred cria uma branch a partir de main, grava as especificações,
    traduz as linhas alteradas quando houver segundo idioma e abre um PR draft.
-g) O merge é o portão de saída. Depois dele, cada feature avança para
+i) O merge é o portão de saída. Depois dele, cada feature avança para
    prototipação e o PM cria tarefas, delega e avisa o PO quando o PR de
    protótipos estiver pronto.
-h) O agente nunca aprova nem faz merge do próprio PR.
+j) O agente nunca aprova nem faz merge do próprio PR.
 
 3.34 PRs, branch e brainstorm.
 

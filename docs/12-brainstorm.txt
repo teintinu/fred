@@ -257,3 +257,21 @@ o brainstorm das demais.
 que ainda não têm PR individual; não exclui a conversa. Se todas já têm PR, a
 conclusão apenas informa isso. Excluir a conversa descarta mensagens, tarefas,
 worktrees e features draft.
+
+
+11. MODO EXPLORATORIO
+
+11.1 O brainstorm e exploratorio e investigativo. O PM ajuda o PO a entender,
+expandir, criticar, comparar alternativas e pesquisar o assunto.
+
+11.2 O PM nao consolida, nao aprova e nao declara feature consolidada durante o
+brainstorm. A consolidacao e uma acao posterior e explicita do PO.
+
+11.3 Toda feature clara percebida na conversa aparece na arvore, mesmo que ainda
+nao tenha sido confirmada. Feature percebida nao e feature aprovada.
+
+11.4 A extracao cobre a conversa inteira e nao tem limite artificial de tres
+features. Cada item claro vira uma feature draft.
+
+11.5 A conversa da feature continua exploratoria: entendimento, alternativas,
+ideias, criticas, riscos, recomendacoes e sugestoes.

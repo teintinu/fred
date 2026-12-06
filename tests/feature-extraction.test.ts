@@ -19,3 +19,13 @@ describe("extração de features", () => {
     expect(parseFeatureCandidates("não há features")).toEqual([]);
   });
 });
+
+test("não corta uma lista longa de features", () => {
+  const features = Array.from({ length: 13 }, (_, index) => ({
+    title: `Feature ${index + 1}`,
+    summary: `Resumo ${index + 1}`,
+    details: "",
+  }));
+  const parsed = parseFeatureCandidates(JSON.stringify({ features }));
+  expect(parsed).toHaveLength(13);
+});

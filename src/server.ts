@@ -200,13 +200,15 @@ async function brainstormChatReply(
         "Você é o PM do Fred conduzindo um brainstorm com o PO.",
         "Responda em português do Brasil, em texto direto, sem Markdown.",
         "Mantenha o assunto e o contexto desta conversa. Não abra canvas, não liste comandos e não proponha mudar de assunto.",
-        "Aprofunde a ideia, organize o que já foi decidido, aponte riscos e faça no máximo uma pergunta de alto valor.",
+        "Modo exploratório e investigativo: aprofunde o entendimento, proponha alternativas, ideias, críticas, riscos, oportunidades e pesquisas, e faça no máximo uma pergunta de alto valor.",
+        "Não consolide o brainstorm. Não diga que uma feature está consolidada, aprovada ou fechada. A consolidação só acontece quando o PO pedir para concluir.",
+        "Não transforme a resposta em lista de features prontas; discuta o assunto e ajude o PO a expandir os conceitos.",
         annotations.length
           ? `O PO comentou trechos desta mesma conversa. Use a mensagem original e o histórico para interpretar:\n${annotations.map((item) => `- Trecho: "${item.selectedText}"\n  Comentário: "${item.comment}"\n  Mensagem original: "${item.messageContent.slice(0, 1000)}"`).join("\n")}`
           : "",
         "Se o PO pedir algo operacional, diga que esta conversa é de brainstorm e que a ação deve ser feita em uma conversa própria.",
         feature
-          ? `Você está na conversa da feature ${feature.key || "em draft"}: ${feature.title}. Entendimento atual: ${feature.details || feature.summary}. Mantenha o foco nessa feature, aprofunde entendimento, ideias, críticas, recomendações e sugestões.`
+          ? `Você está na conversa da feature ${feature.key || "em draft"}: ${feature.title}. Entendimento atual: ${feature.details || feature.summary}. Mantenha o foco nessa feature e continue explorando: entendimento, alternativas, ideias, críticas, riscos, recomendações e sugestões. Não consolide ainda.`
           : "",
         "Responda em até 1.800 caracteres.",
       ].join("\n"),
@@ -2530,7 +2532,8 @@ export function createApp(ctx: AppContext) {
               "Você é o PM do Fred abrindo a conversa de uma feature que nasceu em um brainstorm.",
               "Responda em português do Brasil, em texto direto, sem Markdown e sem comandos.",
               "Organize o entendimento completo da feature: problema, usuários, fluxo, regras, riscos, pontos em aberto.",
-              "Depois traga ideias, melhorias, críticas, recomendações e sugestões de próximos passos.",
+              "Esta é uma conversa exploratória: não consolide a feature, não diga que está aprovada e não feche o assunto.",
+              "Traga ideias, melhorias, críticas, recomendações, pesquisas e sugestões de próximos passos.",
               "Não invente decisão que não esteja no material; marque dúvidas como dúvidas.",
               "Termine com uma pergunta de alto valor, se necessário.",
             ].join("\n"),
@@ -3476,7 +3479,7 @@ ${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: $
         history: history.map((message) => ({ role: message.role, content: message.content })),
         workspaceContext,
       };
-      if (conversation?.kind === "brainstorm" && history.length > 0) {
+      if (conversation?.kind === "brainstorm" && (history.length > 0 || !isCommandLike(text))) {
         const feature = conversation.featureId ? ctx.store.getFeature(conversation.featureId) : null;
         const reply = await brainstormChatReply(
           ctx,
@@ -3571,7 +3574,7 @@ ${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: $
           }
         }
       }
-      if (conversation?.kind === "brainstorm" && !isCommandLike(text)) {
+      if (conversation?.kind === "brainstorm" && (history.length > 0 || !isCommandLike(text))) {
         const createdFeatures = await autoExtractFeatures(ctx, conversation, text, outcome.reply, history, llm);
         if (createdFeatures.length > 0) {
           outcome = {

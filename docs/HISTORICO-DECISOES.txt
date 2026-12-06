@@ -1345,3 +1345,17 @@ individual.
 95.2 Se todas ja tem PR, a conversa apenas informa; nao cria PR duplicado.
 
 95.3 Excluir a conversa descarta alteracoes e nao e a mesma acao de concluir.
+
+
+96. 2026-12-06 21:30, BRAINSTORM EXPLORATORIO
+
+96.1 O brainstorm e exploratorio e investigativo; nao declara features
+consolidadas.
+
+96.2 O PM aprofunda entendimento, alternativas, riscos, pesquisas e sugestoes,
+com no maximo uma pergunta de alto valor.
+
+96.3 Toda feature percebida aparece na arvore, sem limite artificial de tres.
+
+96.4 A consolidacao so acontece quando o PO confirma uma feature ou pede para
+concluir.
