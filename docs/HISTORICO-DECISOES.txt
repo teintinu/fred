@@ -1322,3 +1322,16 @@ draft; features ativas permanecem.
 93.2 Ficam tipo, titulo, estado, papel, ticket, PR e acoes.
 
 93.3 O titulo e limpo de Markdown e cabecalhos antes de aparecer.
+
+
+94. 2026-12-06 20:40, FEATURE COM PR PROPRIO
+
+94.1 A criacao manual de feature no popover foi removida; a extracao e
+automatica.
+
+94.2 Cada feature pode ser confirmada e abrir seu proprio PR de especificacao.
+
+94.3 O PR da feature pode ser revisado e segue para prototipacao depois do merge.
+
+94.4 Concluir brainstorm abre especificacao em PR e nao exclui a conversa;
+excluir descarta as alteracoes.

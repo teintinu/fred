@@ -3849,6 +3849,50 @@ ${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: $
       }
     }
 
+    const featureSpecPrMatch = pathname.match(/^\/api\/features\/(\d+)\/spec-pr$/);
+    if (featureSpecPrMatch && method === "POST") {
+      const feature = ctx.store.getFeature(Number.parseInt(featureSpecPrMatch[1]!, 10));
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (feature.specPrUrl) {
+        return json({ feature, prUrl: feature.specPrUrl, reused: true }, 200, headers);
+      }
+      if (feature.status !== "draft") {
+        return json({ code: "FEATURE_ACTIVE", error: "Só feature draft pode abrir PR de especificação." }, 409, headers);
+      }
+      const source = feature.originConversationId
+        ? ctx.store.getConversation(feature.originConversationId)
+        : ctx.store.findConversationByFeature(feature.id);
+      if (!source) {
+        return json({ code: "NO_CONVERSATION", error: "A feature não tem conversa de brainstorm." }, 409, headers);
+      }
+      const workspace = ctx.workspaces.active();
+      if (!workspace) return json({ code: "NO_WORKSPACE", error: "Selecione um workspace." }, 409, headers);
+      const activeLlm = findProvider(ctx.catalog.llm, activeProviders(ctx).llm);
+      ctx.brainstorm.updateDraft(source, ctx.store.listConversationMessages(80, source.id));
+      try {
+        const result = await ctx.brainstorm.conclude({
+          conversation: source,
+          workspaceRootUrl: workspace.rootUrl,
+          llm: activeLlm?.descriptor.available ? activeLlm : null,
+          features: [feature],
+        });
+        const updated = ctx.store.setFeatureSpecPr(feature.id, result.url);
+        ctx.store.addConversationMessage({
+          conversationId: source.id,
+          role: "assistant",
+          agentRole: "pm",
+          content: `PR de especificação da feature ${feature.title}: ${result.url}`,
+          mode: "text",
+          intent: "brainstorm.feature-spec",
+        });
+        ctx.store.addEvent("brainstorm", `PR da feature: ${feature.title}`, result.url);
+        broadcastLive(["conversations", "features", "kanban"], { conversationId: source.id });
+        return json({ feature: updated, prUrl: result.url, reused: false }, 201, headers);
+      } catch (error) {
+        return json({ code: "SPEC_PR_FAILED", error: (error as Error).message }, 409, headers);
+      }
+    }
+
     const featureBrainstormStateMatch = pathname.match(/^\/api\/features\/(\d+)\/brainstorm-state$/);
     if (featureBrainstormStateMatch && method === "POST") {
       const feature = ctx.store.getFeature(Number.parseInt(featureBrainstormStateMatch[1]!, 10));

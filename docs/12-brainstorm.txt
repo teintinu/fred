@@ -237,3 +237,21 @@ e) excluir, apenas enquanto draft e sem PR ou planejamento.
 
 10.19 Fechar ou deixar para depois não fecha a conversa do brainstorm. A conversa
 continua disponível; a feature apenas muda de grupo na árvore.
+
+
+10.20 A criação de feature é automática. Não existe ação manual para criar
+feature draft no popover da conversa.
+
+10.21 Cada feature da árvore pode ser confirmada individualmente:
+
+a) confirmar e abrir o PR de especificação;
+b) revisar o PR da feature;
+c) continuar o brainstorm para as outras features;
+d) fechar, adiar, reabrir ou excluir a feature.
+
+10.22 O brainstorm pode gerar nenhuma, uma ou várias features. Cada PR de
+feature segue para prototipação depois do merge da especificação, sem encerrar
+o brainstorm das demais.
+
+10.23 Concluir o brainstorm cria a especificação e o PR; não exclui a conversa.
+Excluir a conversa descarta mensagens, tarefas, worktrees e features draft.

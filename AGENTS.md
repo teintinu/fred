@@ -231,8 +231,12 @@ e) Uma conversa de brainstorm continua no assunto dela. Depois da primeira
 f) O PM separa features claras automaticamente e as mostra em árvore à esquerda.
 g) Cada feature abre uma conversa própria com entendimento completo e continua
    como brainstorm de ideias, críticas, recomendações e sugestões.
-h) A árvore permite conversar, fechar, deixar para depois, reabrir e excluir a
-   feature draft. Fechar não encerra a conversa do brainstorm.
+h) A árvore permite conversar, confirmar e abrir o PR da feature, revisar o PR,
+   fechar, deixar para depois, reabrir e excluir a feature draft. Fechar não
+   encerra a conversa do brainstorm.
+i) A criação de feature é automática e não existe ação manual no popover.
+j) Concluir brainstorm abre a especificação em PR e mantém a conversa; excluir
+   descarta as alterações.
 
 3.17 Conversa entre voz e texto.
 

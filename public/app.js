@@ -4340,7 +4340,7 @@ function renderBrainstormTree() {
             (feature) => `<li class="brainstorm-feature ${feature.id === current?.featureId ? "active" : ""}">
               <button type="button" class="brainstorm-open" data-open-feature="${feature.id}">
                 <span class="tree-branch" aria-hidden="true">├─</span>
-                <span><strong>${escapeHtml(feature.title)}</strong><small>${escapeHtml(feature.key || "draft")} · ${escapeHtml(feature.phase)}</small></span>
+                <span><strong>${escapeHtml(feature.title)}</strong><small>${escapeHtml(feature.key || "draft")} · ${escapeHtml(feature.phase)}${feature.specPrUrl ? " · PR" : ""}</small></span>
               </button>
               <button type="button" class="brainstorm-menu-trigger" data-feature-menu="${feature.id}" aria-label="Ações da feature">⋯</button>
             </li>`,
@@ -4372,6 +4372,9 @@ function openFeatureMenu(feature, rect) {
   const stateName = feature.brainstormState ?? "open";
   menu.innerHTML = `
     <button type="button" data-feature-action="talk">Conversar sobre a feature</button>
+    ${feature.specPrUrl
+      ? '<button type="button" data-feature-action="review">Revisar PR da feature</button>'
+      : '<button type="button" data-feature-action="spec">Confirmar e abrir PR</button>'}
     ${stateName === "open" ? '<button type="button" data-feature-action="defer">Deixar para depois</button><button type="button" data-feature-action="close">Fechar feature</button>' : '<button type="button" data-feature-action="open">Reabrir feature</button>'}
     <button type="button" data-feature-action="delete" class="danger">Excluir feature</button>
   `;
@@ -4387,6 +4390,22 @@ function openFeatureMenu(feature, rect) {
       closeFeatureMenu();
       if (action === "talk") {
         await openFeatureConversation(feature.id);
+        return;
+      }
+      if (action === "review") {
+        if (feature.specPrUrl) startReview(0, feature.specPrUrl);
+        return;
+      }
+      if (action === "spec") {
+        try {
+          const result = await api(`/api/features/${feature.id}/spec-pr`, { method: "POST" });
+          const index = state.brainstormFeatures.findIndex((item) => item.id === feature.id);
+          if (index >= 0 && result.feature) state.brainstormFeatures[index] = result.feature;
+          renderBrainstormTree();
+          toast(result.reused ? "PR da feature já existia." : `PR draft criado para ${feature.title}.`);
+        } catch (error) {
+          toast(error.message);
+        }
         return;
       }
       if (action === "delete") {
@@ -4668,7 +4687,6 @@ function renderConversationPopover(conversation) {
     </dl>
     <div class="conversation-popover-actions-row">
       ${conversation.prUrl ? `<button class="btn accent" type="button" id="conversation-review">Revisar PR</button>` : ""}
-      <button class="btn ghost" type="button" id="conversation-create-feature">Nova feature</button>
       ${conversation.kind === "brainstorm" && !conversation.prUrl ? `<button class="btn ghost" type="button" id="conversation-conclude">Concluir brainstorm</button>` : ""}
     </div>
   `;
@@ -4679,21 +4697,6 @@ function renderConversationPopover(conversation) {
   $("#conversation-review")?.addEventListener("click", () => {
     toggleConversationPopover(false);
     startReview(0, conversation.prUrl);
-  });
-  $("#conversation-create-feature")?.addEventListener("click", async () => {
-    const title = window.prompt("Título da feature draft", displayConversationTitle(conversation.title));
-    if (!title?.trim()) return;
-    try {
-      await api(`/api/conversations/${conversation.id}/features`, {
-        method: "POST",
-        body: JSON.stringify({ title: title.trim() }),
-      });
-      toggleConversationPopover(false);
-      toast("Feature draft criada e vinculada à conversa.");
-      await refreshState();
-    } catch (error) {
-      toast(error.message);
-    }
   });
   $("#conversation-conclude")?.addEventListener("click", () => {
     toggleConversationPopover(false);
