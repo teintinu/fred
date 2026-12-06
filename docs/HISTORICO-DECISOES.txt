@@ -1254,3 +1254,12 @@ resolvidas.
 87.2 O PR mostra o executor e a origem da politica de merge.
 
 87.3 O PM so executa merge com checks verdes; falha ou conflito gera pendencia.
+
+
+88. 2026-12-06 16:50, ASSUNTO TRAVADO NO BRAINSTORM
+
+88.1 A conversa de brainstorm nao reinterpreta mensagens como comandos.
+
+88.2 Depois da primeira mensagem, o PM responde com o historico e sem acoes.
+
+88.3 Canvas, kanban, diff e configurador exigem outra conversa.

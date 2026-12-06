@@ -656,7 +656,33 @@ describe("servidor HTTP", () => {
     expect(store.activeWorkspace()?.name).toBe("Workspace de teste");
   });
 
+  test("brainstorm continua no assunto e não abre canvas", async () => {
+    if (!cookie) cookie = await login();
+    const conversation = store.createConversation(store.activeWorkspace()?.id ?? 1, "Brainstorm travado");
+    store.updateConversation(conversation.id, { kind: "brainstorm" });
+    store.addConversationMessage({
+      conversationId: conversation.id,
+      role: "user",
+      content: "quero discutir a experiência de onboarding",
+      mode: "text",
+    });
+    const response = await fetch(`${base}/api/command`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        text: "configurar provedores e abrir o configurador",
+        conversationId: conversation.id,
+      }),
+    });
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { intent: string; actions: unknown[] };
+    expect(payload.intent).toBe("brainstorm.chat");
+    expect(payload.actions).toEqual([]);
+    store.deleteConversation(conversation.id);
+  });
+
   test("fala de voz é persistida e correção é consolidada", async () => {
+    if (!cookie) cookie = await login();
     const response = await fetch(`${base}/api/conversation`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },

@@ -204,3 +204,8 @@ draft é preservado até essa etapa.
 
 10.12 O PR do brainstorm também atualiza docs/features/INDEX.txt, preservando as
 linhas existentes e atualizando a linha da feature.
+
+
+10.13 Uma conversa de brainstorm continua no assunto dela. Depois da primeira
+mensagem, o Fred não interpreta a fala como comando de canvas, kanban, diff ou
+configurador. A resposta vem do PM com o histórico da conversa e sem ações.

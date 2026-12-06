@@ -225,6 +225,9 @@ b) Comando operacional no início da primeira mensagem, como mostrar o diff,
 c) O botão Brainstorm da barra lateral foi removido.
 d) O ícone ao lado da aba Conversa e o popover mostram o estado: brainstorm
    aguardando resposta, trabalhando, ticket, PR ou ociosa.
+e) Uma conversa de brainstorm continua no assunto dela. Depois da primeira
+   mensagem, a fala não abre canvas nem vira comando operacional; o PM responde
+   com o histórico e sem ações. Para outro assunto, abra outra conversa.
 
 3.17 Conversa entre voz e texto.
 

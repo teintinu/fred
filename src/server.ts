@@ -128,6 +128,54 @@ function openHandsContextBrief(
   ].join("\n\n");
 }
 
+async function brainstormChatReply(
+  ctx: AppContext,
+  text: string,
+  history: Array<{ role: string; content: string }>,
+  attachmentText: string,
+): Promise<CommandResult> {
+  const active = activeProviders(ctx);
+  const llm = findProvider(ctx.catalog.llm, active.llm);
+  if (!llm?.descriptor.available) {
+    return {
+      intent: "brainstorm.chat",
+      reply: "Continuo no brainstorm. O provedor de linguagem não está disponível agora; registrei sua fala e sigo sem abrir outra tela.",
+      speech: "Continuo no brainstorm. O provedor de linguagem não está disponível agora.",
+      actions: [],
+      source: "rules",
+    };
+  }
+  try {
+    const messages = history.slice(-14).map((message) => ({
+      role: message.role === "user" ? ("user" as const) : ("assistant" as const),
+      content: message.content.slice(0, 1_800),
+    }));
+    const reply = await llm.complete({
+      system: [
+        "Você é o PM do Fred conduzindo um brainstorm com o PO.",
+        "Responda em português do Brasil, em texto direto, sem Markdown.",
+        "Mantenha o assunto e o contexto desta conversa. Não abra canvas, não liste comandos e não proponha mudar de assunto.",
+        "Aprofunde a ideia, organize o que já foi decidido, aponte riscos e faça no máximo uma pergunta de alto valor.",
+        "Se o PO pedir algo operacional, diga que esta conversa é de brainstorm e que a ação deve ser feita em uma conversa própria.",
+        "Responda em até 1.800 caracteres.",
+      ].join("\n"),
+      messages: [
+        ...messages,
+        { role: "user", content: `${text}${attachmentText ? `\n\nAnexos:\n${attachmentText.slice(0, 4_000)}` : ""}` },
+      ],
+    });
+    return { intent: "brainstorm.chat", reply, speech: reply, actions: [], source: "llm" };
+  } catch (error) {
+    return {
+      intent: "brainstorm.chat",
+      reply: `Continuo no brainstorm. Não consegui falar com o provedor agora (${(error as Error).message.slice(0, 160)}), mas sua fala foi registrada.`,
+      speech: "Continuo no brainstorm. Não consegui falar com o provedor agora.",
+      actions: [],
+      source: "rules",
+    };
+  }
+}
+
 function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -3197,6 +3245,17 @@ export function createApp(ctx: AppContext) {
         history: history.map((message) => ({ role: message.role, content: message.content })),
         workspaceContext,
       };
+      if (conversation?.kind === "brainstorm" && history.length > 0) {
+        const reply = await brainstormChatReply(
+          ctx,
+          text,
+          history.map((message) => ({ role: message.role, content: message.content })),
+          attachmentContext.text,
+        );
+        ctx.store.addEvent("brainstorm", "Continuação do brainstorm", text.slice(0, 180));
+        return json(reply, 200, headers);
+      }
+
       const annotationOutcome = await handleAnnotation(ctx, text);
       if (annotationOutcome) return json(annotationOutcome, 200, headers);
       const openHandsMatch = text.match(
