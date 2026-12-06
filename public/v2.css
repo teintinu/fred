@@ -126,3 +126,9 @@ button { cursor: pointer; }
 .v2-proposal { margin: 10px 0; padding: 9px; border: 1px solid rgba(124,247,160,.22); border-radius: 8px; background: rgba(124,247,160,.035); }
 .v2-proposal pre { margin: 4px 0 8px; padding: 6px; background: #06090c; border: 1px solid var(--line); border-radius: 5px; font-size: 9.5px; white-space: pre-wrap; max-height: 90px; overflow: auto; }
 .v2-proposal .v2-kicker { font-size: 8px; margin-top: 5px; }
+.v2-file-label { display: block; margin: 7px 0 4px; color: var(--muted); font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
+.v2-file-label input { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; }
+.v2-file-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.v2-file-chip, .v2-attachment { font-size: 9px; color: var(--muted); border: 1px solid var(--line); padding: 3px 6px; border-radius: 5px; }
+.v2-attachment { margin: 5px 0; }
+.v2-attachment span { opacity: .6; margin-left: 4px; }

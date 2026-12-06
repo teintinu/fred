@@ -805,6 +805,54 @@ describe("servidor HTTP", () => {
     expect(resolve.status).toBe(200);
   });
 
+  test("thread v2 recebe anexo convertido em contexto", async () => {
+    if (!cookie) cookie = await login();
+    if (!store.activeWorkspace()) {
+      const ws = store.addWorkspace({
+        name: "Workspace v2",
+        rootUrl: "https://github.com/octocat/Hello-World.git",
+        branch: "master",
+        path: join(dir, "workspace-v2"),
+        status: "ready",
+      });
+      store.setActiveWorkspace(ws.id);
+    }
+    const form = new FormData();
+    form.append("phase", "brainstorm");
+    form.append("file", new File(["Contexto do anexo sobre o problema."], "contexto.txt", { type: "text/plain" }));
+    const upload = await fetch(`${base}/api/attachments`, {
+      method: "POST",
+      headers: { cookie },
+      body: form,
+    });
+    expect(upload.status).toBe(201);
+    const uploaded = (await upload.json()) as { attachment: { id: number } };
+    const v2 = new V2Store(dir);
+    const workspaceId = store.activeWorkspace()?.id ?? 1;
+    const target = v2.createArtifact({
+      workspaceId,
+      path: `product/TEST-ATTACHMENT-${Date.now()}.md`,
+      title: "Teste de anexo",
+      type: "prd",
+      content: "# Teste\n\n## Problema\n",
+    });
+    const response = await fetch(`${base}/api/v2/threads`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        artifactId: target.id,
+        quote: "## Problema",
+        body: "Leia o anexo.",
+        attachmentIds: [uploaded.attachment.id],
+      }),
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as { thread: { id: number; attachments: Array<{ markdown: string }> } };
+    expect(payload.thread.attachments[0]?.markdown).toContain("Contexto do anexo");
+    await fetch(`${base}/api/v2/threads/${payload.thread.id}/resolve`, { method: "POST", headers: { cookie } });
+    v2.close();
+  });
+
   test("proposta v2 aplica o diff aprovado no documento", async () => {
     if (!cookie) cookie = await login();
     const v2 = new V2Store(dir);

@@ -84,3 +84,29 @@ iniciais.
 6.1 Arquitetura, planejamento, implementacao e deploy ficam ocultos.
 
 6.2 O foco atual e PRD e SPECs.
+
+
+7. ANEXOS
+
+7.1 O PO pode anexar PDF, texto, imagem ou video em um comentario.
+
+7.2 O conteudo textual e extraido e guardado no contexto da thread; ele nao entra
+no documento consolidado.
+
+7.3 Video exige LLM multimodal. Sem essa capacidade, a thread retorna erro
+explicito.
+
+7.4 O PM le os anexos junto com o documento e a conversa.
+
+8. PROPOSTAS
+
+8.1 O PM responde em JSON com mensagem e, quando necessario, uma proposta
+before/after.
+
+8.2 A proposta vira uma pendencia assigned=po.
+
+8.3 Aprovar aplica a substituicao no documento e versiona o artefato.
+
+8.4 Rejeitar exclui a thread e as tarefas locais.
+
+8.5 O documento continua sem edicao direta.

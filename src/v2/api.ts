@@ -12,11 +12,19 @@ export interface V2Workspace {
   rootUrl: string;
 }
 
+export interface V2AttachmentInput {
+  id: number;
+  name: string;
+  mime: string;
+  text: string;
+}
+
 export interface V2Deps {
   store: V2Store;
   workspace: () => V2Workspace | null;
   llm: () => LlmProvider | null;
   parallelism: () => number;
+  attachments: (ids: number[]) => V2AttachmentInput[];
   broadcast?: (areas: string[], detail?: Record<string, unknown>) => void;
 }
 
@@ -272,6 +280,16 @@ export async function handleV2Request(request: Request, deps: V2Deps): Promise<R
     const text = typeof body.body === "string" ? body.body.trim().slice(0, 8_000) : "";
     if (!text) return json({ code: "EMPTY", error: "Comentário vazio." }, 400);
     const quote = typeof body.quote === "string" ? body.quote.trim().slice(0, 4_000) : "";
+    const attachmentIds = Array.isArray(body.attachmentIds)
+      ? body.attachmentIds.map(Number).filter((id) => Number.isInteger(id) && id > 0).slice(0, 12)
+      : [];
+    const sourceAttachments = deps.attachments(attachmentIds);
+    if (sourceAttachments.some((attachment) => attachment.mime.startsWith("video/"))) {
+      return json(
+        { code: "VIDEO_MULTIMODAL_REQUIRED", error: "Vídeo exige um LLM multimodal; o runtime atual não assiste vídeo." },
+        422,
+      );
+    }
     const thread = deps.store.createThread({
       artifactId,
       quote,
@@ -279,6 +297,14 @@ export async function handleV2Request(request: Request, deps: V2Deps): Promise<R
       endOffset: Number(body.endOffset) || 0,
     });
     deps.store.addMessage(thread.id, "po", text);
+    for (const attachment of sourceAttachments) {
+      deps.store.addAttachment({
+        threadId: thread.id,
+        filename: attachment.name,
+        mime: attachment.mime,
+        markdown: attachment.text || `Arquivo ${attachment.name} (${attachment.mime}); conteúdo textual não extraído.`,
+      });
+    }
     deps.store.updateThreadStatus(thread.id, "waiting_pm");
     deps.store.createWorkItem({
       workspaceId: workspace.id,

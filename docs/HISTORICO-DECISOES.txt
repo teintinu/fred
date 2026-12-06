@@ -1408,3 +1408,15 @@ SPEC/PRD.
 100.2 O PO aprova ou rejeita no documento; aprovar aplica a alteracao.
 
 100.3 Rejeitar exclui a thread e as tarefas locais.
+
+
+101. 2026-12-06 14:00, ANEXOS E PROPOSTAS V2
+
+101.1 Anexos entram na thread e sao extraidos para contexto; nao entram no
+documento.
+
+101.2 Video exige LLM multimodal e falha explicitamente sem ela.
+
+101.3 Propostas before/after sao aprovadas ou rejeitadas pelo PO.
+
+101.4 Aprovacao altera o documento; rejeicao exclui a thread.

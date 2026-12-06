@@ -1641,6 +1641,16 @@ export function createApp(ctx: AppContext, v2Store = new V2Store(ctx.config.data
           return provider?.descriptor.available ? provider : null;
         },
         parallelism: () => Number(ctx.store.getSetting("v2.parallelism") ?? "2") || 2,
+        attachments: (ids) =>
+          ids
+            .map((id) => ctx.store.getAttachment(id))
+            .filter((attachment): attachment is NonNullable<typeof attachment> => Boolean(attachment))
+            .map((attachment) => ({
+              id: attachment.id,
+              name: attachment.name,
+              mime: attachment.mime,
+              text: attachment.text,
+            })),
         broadcast: (areas, detail) => broadcastLive(areas, detail),
       });
       if (v2Response) {

@@ -10,6 +10,7 @@ const state = {
   pending: [],
   jobs: [],
   selection: null,
+  pendingFiles: [],
   polling: 0,
 };
 
@@ -141,6 +142,9 @@ function renderThread(thread) {
       </div>`,
     )
     .join("");
+  const attachments = (thread.attachments ?? [])
+    .map((attachment) => `<div class="v2-attachment">${escapeHtml(attachment.filename)} <span>${escapeHtml(attachment.mime)}</span></div>`)
+    .join("");
   const messages = (thread.messages ?? [])
     .map((message) => `<div class="v2-msg ${message.author}"><span class="v2-msg-author">${message.author === "po" ? "PO" : "PM"}</span>${escapeHtml(message.body)}</div>`)
     .join("");
@@ -148,6 +152,7 @@ function renderThread(thread) {
     <section class="v2-thread" data-thread="${thread.id}">
       <div class="v2-thread-meta"><span>${escapeHtml(thread.status)}</span><span>#${thread.id}</span></div>
       ${thread.quote ? `<blockquote>${escapeHtml(thread.quote)}</blockquote>` : ""}
+      ${attachments}
       ${messages || '<p class="v2-loading">Aguardando o PM...</p>'}
       ${proposals}
       <textarea data-reply="${thread.id}" rows="2" placeholder="Responder..."></textarea>
@@ -332,6 +337,8 @@ function bindSelection() {
 }
 
 function openComposer() {
+  state.pendingFiles = [];
+  $("#v2-composer-files-list").innerHTML = "";
   if (!state.selection) return;
   $("#v2-composer-quote").textContent = state.selection.quote;
   $("#v2-composer-text").value = "";
@@ -342,8 +349,22 @@ function openComposer() {
 async function sendComment() {
   if (!state.selection || !state.artifact) return;
   const body = $("#v2-composer-text").value.trim();
-  if (!body) return;
+  if (!body && state.pendingFiles.length === 0) return;
   try {
+    const attachmentIds = [];
+    for (const file of state.pendingFiles) {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("phase", "brainstorm");
+      const response = await fetch("/api/attachments", {
+        method: "POST",
+        credentials: "same-origin",
+        body: form,
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Falha no anexo.");
+      attachmentIds.push(payload.attachment.id);
+    }
     await api("/api/v2/threads", {
       method: "POST",
       body: JSON.stringify({
@@ -351,9 +372,13 @@ async function sendComment() {
         quote: state.selection.quote,
         startOffset: state.selection.start,
         endOffset: state.selection.end,
-        body,
+        body: body || "Analise o anexo e comente os pontos relevantes.",
+        attachmentIds,
       }),
     });
+    state.pendingFiles = [];
+    $("#v2-composer-files").value = "";
+    $("#v2-composer-files-list").innerHTML = "";
     state.selection = null;
     $("#v2-composer").classList.add("hidden");
     $("#v2-selection").classList.add("hidden");
@@ -384,6 +409,12 @@ function bindGlobal() {
   $("#v2-comment-selection").addEventListener("click", openComposer);
   $("#v2-composer-close").addEventListener("click", () => $("#v2-composer").classList.add("hidden"));
   $("#v2-composer-send").addEventListener("click", () => void sendComment());
+  $("#v2-composer-files").addEventListener("change", (event) => {
+    state.pendingFiles = Array.from(event.target.files ?? []);
+    $("#v2-composer-files-list").innerHTML = state.pendingFiles
+      .map((file) => `<span class="v2-file-chip">${escapeHtml(file.name)}</span>`)
+      .join("");
+  });
   $("#v2-refresh").addEventListener("click", () => void poll());
   $("#v2-jobs").addEventListener("click", () => {
     toast(state.jobs.length ? `${state.jobs.length} trabalho(s) do PM na fila.` : "Nenhum trabalho do PM agora.");
