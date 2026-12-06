@@ -910,3 +910,24 @@ o PO.
 inclusive brainstorm.
 
 60.6 GitHub Issues e milestones agora; Projects, Linear e Jira depois.
+
+
+61. 2026-12-06 02:45, AJUSTE DA IMPLEMENTACAO
+
+61.1 Nao existe aprovacao individual de tarefa nesta versao. O plano aprovado
+autoriza a execucao.
+
+61.2 Todo PR de implementacao exige aprovacao do PO antes do merge.
+
+61.3 O PR deve conter instrucoes de teste local.
+
+61.4 O PO pode aprovar diretamente no GitHub; o Fred espelha o estado.
+
+61.5 O bloqueio de decisao apenas bloqueia a tarefa e gera pendencia; nao muda a
+fase automaticamente.
+
+61.6 O Fred pode criar repositorio no GitHub conforme a arquitetura; o
+programador documenta e ajusta GitHub Actions para package ou app.
+
+61.7 Arquiteto, QA, Backend e Frontend entram como papeis. O desenvolvedor
+generico nao entra; entram skills de linguagem, banco, framework e deploy.

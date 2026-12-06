@@ -27,19 +27,17 @@ ordem recomendada.
 3.4 O PO pode aprovar pelo Fred ou diretamente no GitHub. O Fred observa e
 espelha o estado.
 
-4. APROVAÇÃO POR TAREFA
+4. APROVAÇÃO DE TAREFA E DE PR
 
-4.1 Por padrão, o PM aprova as tarefas e a execução segue.
+4.1 O plano aprovado autoriza a execução das tarefas.
 
-4.2 O PO pode marcar tarefas específicas para aprovação dele.
+4.2 Não existe aprovação individual de tarefa nesta versão.
 
-4.3 A marcação usa a etiqueta approval:po na issue filha ou a marcação
-correspondente na lista da issue de planejamento.
+4.3 Todo PR de implementação precisa de aprovação do PO antes do merge.
 
-4.4 Tarefa com approval:po vira pendência e espera aprovação do PO antes de
-executar.
+4.4 O PR deve conter instruções de teste local.
 
-4.5 Tarefa sem approval:po segue com aprovação do PM.
+4.5 O PO pode aprovar diretamente no GitHub; o Fred espelha o estado.
 
 5. O QUE É CRIADO DEPOIS DA APROVAÇÃO
 
@@ -49,8 +47,7 @@ a) milestone;
 b) issues de implementação;
 c) etiquetas de papel, repositório, flag e dependência;
 d) tarefas no kanban;
-e) conversas de implementação;
-f) pendências de aprovação por tarefa quando marcadas.
+e) conversas de implementação.
 
 5.2 A criação é idempotente: repetir a aprovação não duplica issues ou tarefas.
 

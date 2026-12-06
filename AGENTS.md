@@ -361,7 +361,8 @@ a) A fonte do planejamento é o GitHub Issues, sem arquivos de plano e sem PR de
    planejamento.
 b) A issue de planejamento fechada como concluída aprova e inicia a execução;
    fechada como não planejada cancela.
-c) Por padrão o PM aprova as tarefas. Tarefas com approval:po esperam o PO.
+c) O plano aprovado autoriza a execução. Todo PR de implementação exige
+   aprovação do PO, e o PR contém instruções de teste local.
 d) A aprovação cria milestone, issues, tarefas, conversas e pendências.
 e) Falta de decisão usa blocked/blocked:decision e vira pendência; pode voltar
    a qualquer fase, inclusive brainstorm.
