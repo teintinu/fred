@@ -433,3 +433,7 @@ d) O projeto Fred usa pt-BR; não há segundo idioma nesta fase.
 6.6 O detalhamento da arquitetura está em docs/19-arquitetura.txt. As etapas são
 problema, solução, infraestrutura e consolidação da feature. A consolidação do
 workspace é gerada em lote.
+
+
+7.6 O detalhamento do planejamento está em docs/20-planejamento.txt. A fonte é o
+GitHub Issues; não há arquivo de plano nem PR de planejamento.

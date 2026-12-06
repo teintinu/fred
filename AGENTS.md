@@ -355,6 +355,18 @@ f) O DeepSeek Harness é avaliado como cérebro/planejador alternativo, atrás d
    mesma porta de execução; não substitui o OpenHands nesta fase.
 g) Qualidade do agente é a prioridade; custo é a segunda.
 
+3.37 Planejamento.
+
+a) A fonte do planejamento é o GitHub Issues, sem arquivos de plano e sem PR de
+   planejamento.
+b) A issue de planejamento fechada como concluída aprova e inicia a execução;
+   fechada como não planejada cancela.
+c) Por padrão o PM aprova as tarefas. Tarefas com approval:po esperam o PO.
+d) A aprovação cria milestone, issues, tarefas, conversas e pendências.
+e) Falta de decisão usa blocked/blocked:decision e vira pendência; pode voltar
+   a qualquer fase, inclusive brainstorm.
+f) O PO define prioridade; o PM propõe a ordem técnica.
+
 3.36 Arquitetura.
 
 a) A arquitetura é sequencial: problema, solução, infraestrutura e consolidação
@@ -513,6 +525,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   | + 16-papeis-dos-agentes.txt Papéis, avatares e tooltips
   | + 17-tarefas-delegadas.txt Tarefas paralelas, worktrees e agent_jobs
   | + 19-arquitetura.txt Fases de arquitetura, consolidação e PRs
+  | + 20-planejamento.txt Planejamento no GitHub, tarefas e aprovação
   + rascunhos/                     Material legado, leitura só sob pedido
   + src/
   | + config.ts                    Leitura de ambiente e defaults

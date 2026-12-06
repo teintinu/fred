@@ -1,0 +1,103 @@
+1. OBJETIVO
+
+1.1 Transformar a arquitetura aprovada em trabalho executável sem criar
+arquivos de plano no repositório.
+
+1.2 A fonte do planejamento é o GitHub Issues. O Fred mantém uma projeção local
+para o kanban, as pendências e as conversas.
+
+2. ENTRADA
+
+2.1 A feature já teve a consolidação da arquitetura aprovada e mergeada.
+
+2.2 O PM cria a issue de planejamento da feature.
+
+2.3 A issue contém resumo, milestones propostos, tarefas, dependências,
+repositórios, papéis, flags, critérios de aceite, cenários, personas, riscos e
+ordem recomendada.
+
+3. APROVAÇÃO DO PLANO
+
+3.1 A issue de planejamento fica aberta enquanto o PO discute.
+
+3.2 Fechar a issue como concluída aprova o plano e inicia a execução.
+
+3.3 Fechar a issue como não planejada cancela o plano.
+
+3.4 O PO pode aprovar pelo Fred ou diretamente no GitHub. O Fred observa e
+espelha o estado.
+
+4. APROVAÇÃO POR TAREFA
+
+4.1 Por padrão, o PM aprova as tarefas e a execução segue.
+
+4.2 O PO pode marcar tarefas específicas para aprovação dele.
+
+4.3 A marcação usa a etiqueta approval:po na issue filha ou a marcação
+correspondente na lista da issue de planejamento.
+
+4.4 Tarefa com approval:po vira pendência e espera aprovação do PO antes de
+executar.
+
+4.5 Tarefa sem approval:po segue com aprovação do PM.
+
+5. O QUE É CRIADO DEPOIS DA APROVAÇÃO
+
+5.1 O Fred cria automaticamente:
+
+a) milestone;
+b) issues de implementação;
+c) etiquetas de papel, repositório, flag e dependência;
+d) tarefas no kanban;
+e) conversas de implementação;
+f) pendências de aprovação por tarefa quando marcadas.
+
+5.2 A criação é idempotente: repetir a aprovação não duplica issues ou tarefas.
+
+6. BLOQUEIO E DECISÃO
+
+6.1 O planejamento não decide arquitetura.
+
+6.2 Se faltar uma decisão, a issue ou tarefa recebe a etiqueta blocked.
+
+6.3 A etiqueta blocked:decision indica que a decisão precisa de conversa.
+
+6.4 A issue bloqueada vira pendência para o PO e inicia uma conversa.
+
+6.5 O bloqueio pode ser resolvido apenas removendo a etiqueta, sem criar outra
+issue, quando a decisão for simples.
+
+6.6 Se a decisão for complexa, uma issue de decisão pode ser criada.
+
+6.7 O planejamento pode retornar ao brainstorm, prototipação, solução ou
+infraestrutura.
+
+7. PRIORIDADE
+
+7.1 O PO define a prioridade do portfólio.
+
+7.2 O PM propõe a ordem técnica e explica dependências e riscos.
+
+8. TAREFAS
+
+8.1 Cada tarefa tem issue própria, papel, repositório, critérios de aceite,
+cenários, personas, dependências, flag e definição de pronto.
+
+8.2 Nenhuma tarefa entra em execução sem critério de aceite.
+
+8.3 Cada tarefa de implementação gera uma conversa no Fred.
+
+9. GITHUB
+
+9.1 A primeira versão usa GitHub Issues e milestones.
+
+9.2 O kanban do Fred é uma projeção das issues.
+
+9.3 GitHub Projects, Linear e Jira ficam para depois, atrás do mesmo port de
+issues.
+
+10. ESTADO ATUAL
+
+10.1 A fase ainda não está implementada no código.
+
+10.2 Este documento é a referência para a implementação.

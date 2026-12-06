@@ -891,3 +891,22 @@ consolidador.
 
 59.6 PRs de arquitetura nao precisam de draft; o merge ocorre depois da aprovacao
 na conversa.
+
+
+60. 2026-12-06 02:10, REVISAO DO PLANEJAMENTO
+
+60.1 O planejamento vive no GitHub Issues, sem arquivos locais de plano e sem PR
+de planejamento.
+
+60.2 A issue de planejamento fechada como concluida aprova e inicia a execucao;
+fechada como nao planejada cancela.
+
+60.3 O PM aprova as tarefas por padrao; tarefas marcadas com approval:po esperam
+o PO.
+
+60.4 A aprovacao cria milestone, issues, tarefas, conversas e pendencias.
+
+60.5 Falta de decisao usa blocked/blocked:decision; pode voltar a qualquer fase,
+inclusive brainstorm.
+
+60.6 GitHub Issues e milestones agora; Projects, Linear e Jira depois.

@@ -177,7 +177,10 @@ a partir de main; o merge libera a prototipação.
 feature. A consolidação do workspace gera YAML, SVG e HTML a partir dos
 fragmentos das features e não bloqueia o planejamento individual.
 
-2.41 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.41 O planejamento vive no GitHub Issues. A issue de planejamento fechada como
+concluída aprova e inicia a execução; tarefas com approval:po esperam o PO.
+
+2.42 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa
