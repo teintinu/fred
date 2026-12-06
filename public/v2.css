@@ -188,3 +188,6 @@ button { cursor: pointer; }
 .v2-workspace-form strong { display: block; font-size: 11px; margin-bottom: 7px; }
 .v2-workspace-form input { display: block; width: 100%; margin: 6px 0; background: #06090c; border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 7px; font-size: 10px; }
 .v2-workspace-form div { display: flex; gap: 6px; margin-top: 7px; }
+.v2-hover-body { user-select: text; cursor: text; }
+.v2-hover #v2-hover-comment { margin-top: 10px; }
+.v2-msg-quote { margin: 3px 0 6px; padding: 3px 7px; border-left: 2px solid #7aa7ff; color: #b8c9dd; font-size: 10px; max-height: 42px; overflow: hidden; }

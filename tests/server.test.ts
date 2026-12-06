@@ -805,6 +805,12 @@ describe("servidor HTTP", () => {
     expect(threadResponse.status).toBe(201);
     const thread = (await threadResponse.json()) as { thread: { id: number; messages: unknown[] } };
     expect(thread.thread.id).toBeGreaterThan(0);
+    const reply = await fetch(`${base}/api/v2/threads/${thread.thread.id}/replies`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ author: "po", body: "Respondendo ao trecho.", quote: "## Problema" }),
+    });
+    expect(reply.status).toBe(200);
     const list = await fetch(`${base}/api/v2/artifacts/${artifactId}`, { headers: { cookie } });
     const payload = (await list.json()) as { threads: Array<{ id: number }> };
     expect(payload.threads.some((item) => item.id === thread.thread.id)).toBe(true);

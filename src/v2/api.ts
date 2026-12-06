@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { LlmProvider } from "../providers/types";
 import type { V2Artifact, V2Store, V2WorkItem } from "./store";
 import { renderMarkdown, renderMermaid, renderPrototype } from "./renderers";
+import { parsePmResponse } from "./worker-response";
 
 export interface V2Workspace {
   id: number;
@@ -176,29 +177,9 @@ async function processQueue(deps: V2Deps): Promise<void> {
           images: images.length ? images : undefined,
         });
         if (thread) {
-          let reply = response.trim();
-          let proposal: { before: string; after: string } | null = null;
-          try {
-            const start = reply.indexOf("{");
-            const end = reply.lastIndexOf("}");
-            if (start >= 0 && end > start) {
-              const parsed = JSON.parse(reply.slice(start, end + 1)) as {
-                reply?: unknown;
-                proposal?: { before?: unknown; after?: unknown } | null;
-              };
-              if (typeof parsed.reply === "string" && parsed.reply.trim()) reply = parsed.reply.trim();
-              if (
-                parsed.proposal &&
-                typeof parsed.proposal.before === "string" &&
-                typeof parsed.proposal.after === "string" &&
-                parsed.proposal.after.trim()
-              ) {
-                proposal = { before: parsed.proposal.before, after: parsed.proposal.after };
-              }
-            }
-          } catch {
-            // mantém a resposta textual
-          }
+          const parsed = parsePmResponse(response);
+          const reply = parsed.reply;
+          const proposal = parsed.proposal;
           const body = reply || "Li o comentário. O que você quer consolidar neste trecho?";
           deps.store.addMessage(thread.id, "pm", body);
           if (proposal && artifact) {
@@ -402,7 +383,8 @@ export async function handleV2Request(request: Request, deps: V2Deps): Promise<R
     const text = typeof body.body === "string" ? body.body.trim().slice(0, 80_000) : "";
     if (!text) return json({ code: "EMPTY", error: "Resposta vazia." }, 400);
     const author: "po" | "pm" = body.author === "pm" ? "pm" : "po";
-    deps.store.addMessage(thread.id, author, text);
+    const quote = typeof body.quote === "string" ? body.quote.trim().slice(0, 4_000) : "";
+    deps.store.addMessage(thread.id, author, text, quote);
     const items = deps.store.listWorkItems(workspace.id);
     for (const item of items.filter((item) => item.threadId === thread.id && item.assigned === author && item.status === "queued")) {
       deps.store.updateWorkItem(item.id, { status: "done" });

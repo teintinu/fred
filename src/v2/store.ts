@@ -30,6 +30,7 @@ export interface V2Message {
   threadId: number;
   author: "po" | "pm";
   body: string;
+  quote: string;
   createdAt: string;
 }
 
@@ -104,6 +105,7 @@ export class V2Store {
         thread_id INTEGER NOT NULL,
         author TEXT NOT NULL,
         body TEXT NOT NULL,
+        quote TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_v2_messages_thread ON v2_messages(thread_id);
@@ -147,6 +149,12 @@ export class V2Store {
     );
     if (!attachmentColumns.includes("source_id")) {
       this.db.exec("ALTER TABLE v2_attachments ADD COLUMN source_id INTEGER NOT NULL DEFAULT 0;");
+    }
+    const messageColumns = (this.db.query("PRAGMA table_info(v2_messages)").all() as Array<{ name: string }>).map(
+      (column) => column.name,
+    );
+    if (!messageColumns.includes("quote")) {
+      this.db.exec("ALTER TABLE v2_messages ADD COLUMN quote TEXT NOT NULL DEFAULT '';");
     }
   }
 
@@ -250,11 +258,11 @@ export class V2Store {
       .run(status, new Date().toISOString(), id);
   }
 
-  addMessage(threadId: number, author: "po" | "pm", body: string): V2Message {
+  addMessage(threadId: number, author: "po" | "pm", body: string, quote = ""): V2Message {
     const now = new Date().toISOString();
     const result = this.db
-      .query("INSERT INTO v2_messages (thread_id, author, body, created_at) VALUES (?, ?, ?, ?)")
-      .run(threadId, author, body, now);
+      .query("INSERT INTO v2_messages (thread_id, author, body, quote, created_at) VALUES (?, ?, ?, ?, ?)")
+      .run(threadId, author, body, quote, now);
     return this.getMessage(Number(result.lastInsertRowid))!;
   }
 
@@ -262,7 +270,7 @@ export class V2Store {
     return (
       this.db
         .query<V2Message, [number]>(
-          `SELECT id, thread_id AS threadId, author, body, created_at AS createdAt
+          `SELECT id, thread_id AS threadId, author, body, quote, created_at AS createdAt
            FROM v2_messages WHERE id = ?`,
         )
         .get(id) ?? null
@@ -272,7 +280,7 @@ export class V2Store {
   listMessages(threadId: number): V2Message[] {
     return this.db
       .query<V2Message, [number]>(
-        `SELECT id, thread_id AS threadId, author, body, created_at AS createdAt
+        `SELECT id, thread_id AS threadId, author, body, quote, created_at AS createdAt
          FROM v2_messages WHERE thread_id = ? ORDER BY id ASC`,
       )
       .all(threadId);

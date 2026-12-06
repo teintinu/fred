@@ -134,6 +134,12 @@ sidebar.
 9.2 Ao passar o mouse, abre um popover com quase toda a tela, posicionado a
 esquerda do mouse, com scroll interno.
 
+9.2.1 Depois de aberto, o popover fica parado mesmo que o mouse se mova. Ele so
+fecha quando o mouse sai da mensagem e do proprio popover.
+
+9.2.2 Dentro do popover e possivel rolar, selecionar texto e criar uma resposta
+ancorada naquele trecho, na mesma thread.
+
 9.3 Comentarios e respostas aceitam ate 80 mil caracteres para receber uma
 especificacao completa.
 
@@ -143,3 +149,6 @@ preenchimento em vez de pedir ao PO para repetir o conteudo.
 
 9.5 Perguntas sao limitadas a lacunas reais que nao estejam no documento, no
 anexo ou na conversa.
+
+9.6 A resposta do PM e JSON. Se vier malformada, o Fred recupera o reply e a
+proposta antes de exibir, sem mostrar JSON cru ao PO.

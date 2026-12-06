@@ -11,6 +11,7 @@ const state = {
   pending: [],
   jobs: [],
   selection: null,
+  replyThreadId: 0,
   pendingFiles: [],
   polling: 0,
 };
@@ -48,18 +49,48 @@ function currentArtifact() {
 }
 
 let hoverMessage = null;
+let hoverTimer = 0;
+
+function clearHoverTimer() {
+  clearTimeout(hoverTimer);
+  hoverTimer = 0;
+}
+
+function scheduleHideHover() {
+  clearHoverTimer();
+  hoverTimer = window.setTimeout(() => hideMessageHover(), 280);
+}
+
+function hoverSelectionText() {
+  const popover = $("#v2-hover");
+  const selection = window.getSelection();
+  if (!popover || !selection || selection.isCollapsed || !selection.rangeCount) return "";
+  const range = selection.getRangeAt(0);
+  if (!popover.contains(range.commonAncestorContainer)) return "";
+  return selection.toString().trim();
+}
 
 function showMessageHover(message, event) {
   if (!message) return;
+  clearHoverTimer();
   let popover = $("#v2-hover");
   if (!popover) {
     popover = document.createElement("div");
     popover.id = "v2-hover";
     popover.className = "v2-hover hidden";
     document.body.appendChild(popover);
+    popover.addEventListener("mouseenter", clearHoverTimer);
+    popover.addEventListener("mouseleave", scheduleHideHover);
   }
-  popover.innerHTML = `<span class="v2-hover-head">${message.author === "po" ? "PO" : "PM"} · mensagem completa</span>${escapeHtml(message.body)}`;
-  const width = Math.min(760, window.innerWidth * 0.78);
+  hoverMessage = message;
+  popover.innerHTML = `<span class="v2-hover-head">${message.author === "po" ? "PO" : "PM"} · mensagem completa</span><div class="v2-hover-body">${escapeHtml(message.body)}</div><button id="v2-hover-comment" class="v2-chip" type="button">Comentar trecho selecionado</button>`;
+  popover.querySelector("#v2-hover-comment")?.addEventListener("mousedown", (event) => event.preventDefault());
+  popover.querySelector("#v2-hover-comment")?.addEventListener("click", () => {
+    const quote = hoverSelectionText();
+    if (!quote) return toast("Selecione um trecho dentro da mensagem.");
+    openReplyComposer(message.threadId, quote);
+  });
+  const width = Math.min(900, window.innerWidth * 0.82);
   const left = Math.max(10, Math.min(event.clientX - width - 18, window.innerWidth - width - 10));
   const top = Math.max(10, Math.min(event.clientY - 40, window.innerHeight - 120));
   popover.style.width = `${width}px`;
@@ -69,6 +100,7 @@ function showMessageHover(message, event) {
 }
 
 function hideMessageHover() {
+  clearHoverTimer();
   $("#v2-hover")?.classList.add("hidden");
   hoverMessage = null;
 }
@@ -166,7 +198,7 @@ function renderThread(thread) {
     .map((attachment) => `<div class="v2-attachment">${escapeHtml(attachment.filename)} <span>${escapeHtml(attachment.mime)}</span></div>`)
     .join("");
   const messages = (thread.messages ?? [])
-    .map((message) => `<div class="v2-msg ${message.author}" data-hover-author="${message.author}" data-hover-body="${escapeHtml(message.body)}"><span class="v2-msg-author">${message.author === "po" ? "PO" : "PM"}</span>${escapeHtml(message.body)}</div>`)
+    .map((message) => `<div class="v2-msg ${message.author}" data-hover-author="${message.author}" data-hover-thread="${thread.id}" data-hover-body="${escapeHtml(message.body)}"><span class="v2-msg-author">${message.author === "po" ? "PO" : "PM"}</span>${message.quote ? `<blockquote class="v2-msg-quote">${escapeHtml(message.quote)}</blockquote>` : ""}${escapeHtml(message.body)}</div>`)
     .join("");
   return `
     <section class="v2-thread" data-thread="${thread.id}">
@@ -385,7 +417,19 @@ function bindSelection() {
   });
 }
 
+function openReplyComposer(threadId, quote) {
+  hideMessageHover();
+  state.replyThreadId = threadId;
+  state.selection = { quote, start: 0, end: 0 };
+  state.pendingFiles = [];
+  $("#v2-composer-quote").textContent = quote;
+  $("#v2-composer-text").value = "";
+  $("#v2-composer").classList.remove("hidden");
+  $("#v2-composer-text").focus();
+}
+
 function openComposer() {
+  state.replyThreadId = 0;
   state.pendingFiles = [];
   $("#v2-composer-files-list").innerHTML = "";
   if (!state.selection) return;
@@ -414,21 +458,29 @@ async function sendComment() {
       if (!response.ok) throw new Error(payload.error || "Falha no anexo.");
       attachmentIds.push(payload.attachment.id);
     }
-    await api("/api/v2/threads", {
-      method: "POST",
-      body: JSON.stringify({
-        artifactId: state.artifact.id,
-        quote: state.selection.quote,
-        startOffset: state.selection.start,
-        endOffset: state.selection.end,
-        body: body || "Analise o anexo e comente os pontos relevantes.",
-        attachmentIds,
-      }),
-    });
+    if (state.replyThreadId) {
+      await api(`/api/v2/threads/${state.replyThreadId}/replies`, {
+        method: "POST",
+        body: JSON.stringify({ author: "po", body, quote: state.selection.quote }),
+      });
+    } else {
+      await api("/api/v2/threads", {
+        method: "POST",
+        body: JSON.stringify({
+          artifactId: state.artifact.id,
+          quote: state.selection.quote,
+          startOffset: state.selection.start,
+          endOffset: state.selection.end,
+          body: body || "Analise o anexo e comente os pontos relevantes.",
+          attachmentIds,
+        }),
+      });
+    }
     state.pendingFiles = [];
     $("#v2-composer-files").value = "";
     $("#v2-composer-files-list").innerHTML = "";
     state.selection = null;
+    state.replyThreadId = 0;
     $("#v2-composer").classList.add("hidden");
     $("#v2-selection").classList.add("hidden");
     await loadArtifact();
@@ -494,26 +546,24 @@ function bindGlobal() {
   $("#v2-menu").addEventListener("click", () => toast("Menu da primeira fatia: em construção."));
   document.addEventListener("mouseover", (event) => {
     const message = event.target instanceof Element ? event.target.closest(".v2-msg") : null;
-    if (!message || message.scrollHeight <= message.clientHeight + 2) return;
-    showMessageHover({ author: message.getAttribute("data-hover-author"), body: message.getAttribute("data-hover-body") ?? "" }, event);
-  });
-  document.addEventListener("mousemove", (event) => {
-    if (!hoverMessage) {
-      const message = event.target instanceof Element ? event.target.closest(".v2-msg") : null;
-      if (!message || message.scrollHeight <= message.clientHeight + 2) return;
-      hoverMessage = { author: message.getAttribute("data-hover-author"), body: message.getAttribute("data-hover-body") ?? "" };
-    }
-    const popover = $("#v2-hover");
-    if (popover && !popover.classList.contains("hidden")) {
-      const width = popover.offsetWidth || Math.min(760, window.innerWidth * 0.78);
-      popover.style.left = `${Math.max(10, Math.min(event.clientX - width - 18, window.innerWidth - width - 10))}px`;
-      popover.style.top = `${Math.max(10, Math.min(event.clientY - 40, window.innerHeight - 120))}px`;
-    }
+    if (!message) return;
+    if (message.scrollHeight <= message.clientHeight + 2) return;
+    if (hoverMessage && hoverMessage.threadId === Number(message.getAttribute("data-hover-thread"))) return;
+    showMessageHover(
+      {
+        threadId: Number(message.getAttribute("data-hover-thread")),
+        author: message.getAttribute("data-hover-author"),
+        body: message.getAttribute("data-hover-body") ?? "",
+      },
+      event,
+    );
   });
   document.addEventListener("mouseout", (event) => {
     const message = event.target instanceof Element ? event.target.closest(".v2-msg") : null;
     if (!message) return;
-    hideMessageHover();
+    const related = event.relatedTarget;
+    if (related instanceof Element && related.closest("#v2-hover")) return;
+    scheduleHideHover();
   });
   document.addEventListener("mousedown", (event) => {
     if ($("#v2-selection").contains(event.target) || $("#v2-composer").contains(event.target)) return;

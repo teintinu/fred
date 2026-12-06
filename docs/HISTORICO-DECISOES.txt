@@ -1450,3 +1450,12 @@ contexto.
 
 104.3 O design system passa a ser product/design-system.css, com variaveis CSS
 em :root. Nao existe design-system.json.
+
+
+105. 2026-12-06 21:00, POPOVER ESTAVEL E RESPOSTA DO PM
+
+105.1 O popover de mensagem fica parado e aceita scroll e selecao.
+
+105.2 Selecao dentro do popover cria resposta ancorada na mesma thread.
+
+105.3 Respostas JSON do PM sao parseadas com recuperacao de JSON malformado.
