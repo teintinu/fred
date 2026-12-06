@@ -461,4 +461,4 @@ feature ativa.
 5.12 O protótipo da feature é um único HTML com abas A, B e C, seletor de cenário,
 seletor de persona e escolha registrada. O HTML é publicado em PR draft; após a
 escolha, as alternativas rejeitadas são removidas, o PR é atualizado e marcado
-como pronto.
+como pronto. A arquitetura só começa depois do merge desse PR.

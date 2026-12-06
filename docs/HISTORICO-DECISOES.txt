@@ -1092,3 +1092,15 @@ arquitetura.
 73.3 Depois da escolha, o HTML aprovado remove as alternativas rejeitadas.
 
 73.4 O arquivo do PR e atualizado e o PR e marcado como pronto.
+
+
+74. 2026-12-06 09:05, MERGE DO PROTOTIPO LIBERA ARQUITETURA
+
+74.1 A escolha da alternativa nao muda mais a fase diretamente.
+
+74.2 A feature guarda a URL do PR do prototipo.
+
+74.3 O servidor sincroniza o PR; somente o merge, com alternativa escolhida,
+muda a fase para arquitetura.
+
+74.4 O endpoint de sincronizacao manual exige escolha e merge.

@@ -866,6 +866,35 @@ async function syncMergedSpecPRs(ctx: AppContext): Promise<void> {
   }
 }
 
+const prototypeMerges = new Set<number>();
+
+async function syncPrototypeMerges(ctx: AppContext): Promise<void> {
+  const features = ctx.store
+    .listFeatures()
+    .filter((feature) => feature.phase === "prototipacao" && feature.prototypePrUrl);
+  for (const feature of features) {
+    if (prototypeMerges.has(feature.id)) continue;
+    prototypeMerges.add(feature.id);
+    try {
+      const latest = ctx.featurePrototypes?.latest(feature.id);
+      if (!latest || latest.status !== "chosen") continue;
+      const pr = await ctx.githubPulls.pullRequest(feature.prototypePrUrl);
+      if (!pr.merged) continue;
+      ctx.store.setFeaturePhase(feature.id, "arquitetura");
+      ctx.store.addEvent(
+        "prototype",
+        `Arquitetura liberada: ${feature.key}`,
+        `PR do protótipo mergeado: ${pr.url}`,
+      );
+      broadcastLive(["kanban", "features", "prototype"]);
+    } catch {
+      // PR aberto, credencial ausente ou falha transitória
+    } finally {
+      prototypeMerges.delete(feature.id);
+    }
+  }
+}
+
 const planningStarts = new Set<number>();
 
 async function materializePlanning(
@@ -3387,6 +3416,7 @@ export function createApp(ctx: AppContext) {
               ].join("\n\n"),
             });
             prototype = ctx.featurePrototypes.viewWithPr(feature.id, published.prUrl, published.branch) ?? prototype;
+            ctx.store.setFeaturePrototypePr(feature.id, published.prUrl);
             publishNote = published.note;
           } catch (error) {
             publishNote = `PR não criado: ${(error as Error).message.slice(0, 300)}`;
@@ -3439,10 +3469,33 @@ export function createApp(ctx: AppContext) {
           }
         }
       }
-      ctx.store.setFeaturePhase(feature.id, "arquitetura");
       ctx.store.addEvent("prototype", `Protótipo escolhido: ${feature.key}`, `Alternativa ${prototype.chosenVariant}`);
       broadcastLive(["kanban", "features", "prototype"]);
       return json({ feature: ctx.store.getFeature(feature.id), prototype, publishNote }, 200, headers);
+    }
+
+    const featurePrototypeSyncMatch = pathname.match(/^\/api\/features\/(\d+)\/prototype\/sync$/);
+    if (featurePrototypeSyncMatch && method === "POST") {
+      const id = Number.parseInt(featurePrototypeSyncMatch[1]!, 10);
+      const feature = ctx.store.getFeature(id);
+      if (!feature) return json({ code: "NOT_FOUND", error: "Feature não encontrada." }, 404, headers);
+      if (!feature.prototypePrUrl) {
+        return json({ code: "NO_PROTOTYPE_PR", error: "A feature não tem PR de protótipo." }, 409, headers);
+      }
+      try {
+        const latest = ctx.featurePrototypes?.latest(feature.id);
+        if (!latest || latest.status !== "chosen") {
+          return json({ code: "NO_CHOICE", error: "Escolha uma alternativa antes de liberar a arquitetura." }, 409, headers);
+        }
+        const pr = await ctx.githubPulls.pullRequest(feature.prototypePrUrl);
+        if (!pr.merged) {
+          return json({ code: "PR_NOT_MERGED", error: "O PR do protótipo ainda não foi mergeado.", pr }, 409, headers);
+        }
+        const updated = ctx.store.setFeaturePhase(feature.id, "arquitetura");
+        return json({ feature: updated, pr }, 200, headers);
+      } catch (error) {
+        return json({ code: "PROTOTYPE_SYNC_FAILED", error: (error as Error).message }, 409, headers);
+      }
     }
 
     const featurePrototypeContentMatch = pathname.match(/^\/api\/feature-prototypes\/(\d+)\/content$/);
@@ -3679,11 +3732,13 @@ export function startServer(baseConfig: AppConfig): {
   const planningTimer = setInterval(() => {
     void syncPlanningApprovals(ctx);
     void syncMergedSpecPRs(ctx);
+    void syncPrototypeMerges(ctx);
   }, 60_000);
   (planningTimer as { unref?: () => void }).unref?.();
   setTimeout(() => {
     void syncPlanningApprovals(ctx);
     void syncMergedSpecPRs(ctx);
+    void syncPrototypeMerges(ctx);
   }, 2_000);
   const handler = createApp(ctx);
 

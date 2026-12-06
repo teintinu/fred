@@ -208,7 +208,10 @@ personas e escolha registrada.
 2.49 O protótipo da feature é publicado em PR draft, atualizado para a
 alternativa escolhida e marcado como pronto após a escolha.
 
-2.50 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.50 A arquitetura da feature só começa depois do merge do PR do protótipo; a
+escolha marca o PR como pronto.
+
+2.51 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa
