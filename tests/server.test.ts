@@ -280,17 +280,29 @@ describe("servidor HTTP", () => {
     const planning = await fetch(`${base}/api/features/${draft.id}/planning-issue`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ plan: "Tarefas e critérios de aceite." }),
+      body: JSON.stringify({
+        plan: "Tarefas e critérios de aceite.",
+        tasks: [
+          {
+            title: "Implementar fluxo",
+            role: "backend",
+            repo: "fred",
+            acceptance: "Fluxo funciona com teste local.",
+          },
+        ],
+      }),
     });
     expect(planning.status).toBe(201);
     const payload = (await planning.json()) as {
       feature: { phase: string; planningIssueNumber: number; milestoneNumber: number };
       issue: { number: number };
+      tasks: Array<{ githubIssueNumber: number }>;
     };
     expect(payload.feature.phase).toBe("planejamento");
     expect(payload.feature.planningIssueNumber).toBe(12);
     expect(payload.feature.milestoneNumber).toBe(0);
     expect(payload.issue.number).toBe(12);
+    expect(payload.tasks[0]?.githubIssueNumber).toBe(0);
 
     planningIssueClosed = true;
     const synced = await fetch(`${base}/api/features/${draft.id}/planning-sync`, {
@@ -302,11 +314,18 @@ describe("servidor HTTP", () => {
       feature: { phase: string };
       started: boolean;
       milestoneNumber: number;
+      issues: Array<{ number: number }>;
+      tasks: Array<{ id: number }>;
+      conversations: Array<{ id: number }>;
     };
     expect(syncedPayload.started).toBe(true);
     expect(syncedPayload.milestoneNumber).toBe(11);
     expect(store.getFeature(draft.id)?.phase).toBe("implementacao");
     expect(store.getFeature(draft.id)?.milestoneNumber).toBe(11);
+    expect(syncedPayload.issues).toHaveLength(1);
+    expect(syncedPayload.tasks).toHaveLength(1);
+    expect(syncedPayload.conversations).toHaveLength(1);
+    expect(store.listFeaturePlanTasks(draft.id)[0]?.githubIssueNumber).toBe(12);
     planningIssueClosed = false;
     if (planningWorkspaceId) store.deleteWorkspace(planningWorkspaceId);
   });

@@ -42,6 +42,24 @@ export interface Feature {
   updatedAt: string;
 }
 
+export interface FeaturePlanTask {
+  id: number;
+  featureId: number;
+  title: string;
+  role: string;
+  repo: string;
+  acceptance: string;
+  scenarios: string;
+  personas: string;
+  flag: string;
+  dependsOn: string;
+  position: number;
+  githubIssueNumber: number;
+  githubIssueUrl: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Task {
   id: number;
   featureId: number;
@@ -272,6 +290,23 @@ export class Store {
         flag TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS feature_plan_tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        feature_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        role TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        acceptance TEXT NOT NULL,
+        scenarios TEXT NOT NULL,
+        personas TEXT NOT NULL,
+        flag TEXT NOT NULL,
+        depends_on TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        github_issue_number INTEGER NOT NULL DEFAULT 0,
+        github_issue_url TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS tasks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         feature_id INTEGER NOT NULL,
@@ -441,6 +476,7 @@ export class Store {
       );
       CREATE INDEX IF NOT EXISTS idx_features_position ON features(position);
       CREATE INDEX IF NOT EXISTS idx_tasks_feature ON tasks(feature_id);
+      CREATE INDEX IF NOT EXISTS idx_plan_tasks_feature ON feature_plan_tasks(feature_id);
     `);
     const taskColumns = this.db
       .query<{ name: string }, []>("PRAGMA table_info(tasks)")
@@ -625,6 +661,75 @@ export class Store {
       .query("UPDATE features SET phase = ?, updated_at = ? WHERE id = ?")
       .run(phase, new Date().toISOString(), id);
     return this.getFeature(id);
+  }
+
+  replaceFeaturePlanTasks(
+    featureId: number,
+    tasks: Array<{
+      title: string;
+      role?: string;
+      repo?: string;
+      acceptance?: string;
+      scenarios?: string;
+      personas?: string;
+      flag?: string;
+      dependsOn?: string;
+    }>,
+  ): FeaturePlanTask[] {
+    const now = new Date().toISOString();
+    const tx = this.db.transaction(() => {
+      this.db.query("DELETE FROM feature_plan_tasks WHERE feature_id = ?").run(featureId);
+      const statement = this.db.query(
+        `INSERT INTO feature_plan_tasks
+          (feature_id, title, role, repo, acceptance, scenarios, personas, flag, depends_on, position, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      tasks.forEach((task, index) => {
+        statement.run(
+          featureId,
+          task.title,
+          task.role ?? "agent",
+          task.repo ?? "",
+          task.acceptance ?? "",
+          task.scenarios ?? "",
+          task.personas ?? "",
+          task.flag ?? "",
+          task.dependsOn ?? "",
+          index + 1,
+          now,
+          now,
+        );
+      });
+    });
+    tx();
+    return this.listFeaturePlanTasks(featureId);
+  }
+
+  listFeaturePlanTasks(featureId: number): FeaturePlanTask[] {
+    return this.db
+      .query<FeaturePlanTask, [number]>(
+        `SELECT id, feature_id AS featureId, title, role, repo, acceptance, scenarios, personas,
+                flag, depends_on AS dependsOn, position, github_issue_number AS githubIssueNumber,
+                github_issue_url AS githubIssueUrl, created_at AS createdAt, updated_at AS updatedAt
+         FROM feature_plan_tasks WHERE feature_id = ? ORDER BY position ASC, id ASC`,
+      )
+      .all(featureId);
+  }
+
+  setFeaturePlanTaskIssue(id: number, issueNumber: number, issueUrl: string): FeaturePlanTask | null {
+    this.db
+      .query("UPDATE feature_plan_tasks SET github_issue_number = ?, github_issue_url = ?, updated_at = ? WHERE id = ?")
+      .run(issueNumber, issueUrl, new Date().toISOString(), id);
+    return (
+      this.db
+        .query<FeaturePlanTask, [number]>(
+          `SELECT id, feature_id AS featureId, title, role, repo, acceptance, scenarios, personas,
+                  flag, depends_on AS dependsOn, position, github_issue_number AS githubIssueNumber,
+                  github_issue_url AS githubIssueUrl, created_at AS createdAt, updated_at AS updatedAt
+           FROM feature_plan_tasks WHERE id = ?`,
+        )
+        .get(id) ?? null
+    );
   }
 
   setFeaturePlanning(

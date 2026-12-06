@@ -1001,3 +1001,17 @@ features.
 para implementacao.
 
 65.4 O fechamento como nao planejada nao inicia a execucao.
+
+
+66. 2026-12-06 05:10, MATERIALIZACAO DO PLANEJAMENTO
+
+66.1 A issue de planejamento recebe tarefas estruturadas, guardadas em
+feature_plan_tasks.
+
+66.2 A aprovacao cria milestone, issues filhas, tarefas locais e conversas.
+
+66.3 A aprovacao e idempotente: tarefa com issue criada nao duplica.
+
+66.4 O servidor sincroniza planejamentos na inicializacao e a cada minuto.
+
+66.5 A edicao posterior do corpo da issue nao altera as tarefas guardadas.

@@ -95,9 +95,13 @@ issues.
 
 10. ESTADO ATUAL
 
-10.1 A criação da issue de planejamento e a leitura da aprovação já existem.
+10.1 A criação da issue de planejamento e a leitura da aprovação existem.
 
-10.2 A issue fechada como concluída cria o milestone e inicia a implementação.
+10.2 O plano guarda tarefas estruturadas no SQLite para materialização.
 
-10.3 A criação automática das issues filhas, tarefas e conversas ainda será
-implementada.
+10.3 A issue fechada como concluída cria o milestone, as issues filhas, as
+tarefas e as conversas, e inicia a implementação.
+
+10.4 O servidor sincroniza planejamentos a cada minuto e na inicialização.
+
+10.5 A edição posterior do corpo da issue não altera as tarefas guardadas.

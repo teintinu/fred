@@ -339,6 +339,7 @@ do OpenHands configurado.
 | versions    | Tags e status de promoção                           |
 | attachments | Metadados e texto extraído dos anexos               |
 | generated_prototypes | Protótipos gerados e caminho do HTML       |
+| feature_plan_tasks | Tarefas estruturadas do planejamento        |
 | workspaces   | Raiz Git, branch, clone, status e ativo           |
 | workspace_repos | Submódulos de cada workspace                   |
 | brainstorm_sessions | Sessões de anotação por workspace            |

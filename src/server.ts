@@ -16,7 +16,7 @@ import { SettingsService, SETTINGS_FIELDS } from "./settings";
 import { AttachmentService } from "./attachments";
 import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml } from "./prototypes";
 import { WorkspaceService, WorkspaceError } from "./workspaces";
-import type { FeaturePhase, TaskStatus } from "./store";
+import type { Feature, FeaturePhase, TaskStatus } from "./store";
 import {
   artifactCriteria,
   GitHubReview,
@@ -822,6 +822,122 @@ async function testIntegration(
     }
   }
   return { ok: false, detail: "Capacidade desconhecida." };
+}
+
+async function startImplementationFromPlanning(
+  ctx: AppContext,
+  feature: Feature,
+  issue: { number: number; url: string },
+): Promise<Record<string, unknown>> {
+  const workspace = ctx.workspaces.active();
+  if (!workspace) throw new Error("Nenhum workspace ativo.");
+  if (!ctx.githubIssues) throw new Error("Integração GitHub Issues indisponível.");
+  let milestoneNumber = feature.milestoneNumber;
+  if (!milestoneNumber) {
+    const milestone = await ctx.githubIssues.createMilestone(workspace.rootUrl, {
+      title: `${feature.key} · ${feature.title}`,
+      description: `Implementação da feature ${feature.key}.`,
+    });
+    milestoneNumber = milestone.number;
+    ctx.store.setFeatureMilestone(feature.id, milestoneNumber);
+  }
+  const planTasks = ctx.store.listFeaturePlanTasks(feature.id);
+  const createdIssues: Array<{ taskId: number; number: number; url: string }> = [];
+  const createdTasks: Array<{ id: number }> = [];
+  const createdConversations: Array<{ id: number }> = [];
+  for (const task of planTasks) {
+    if (task.githubIssueNumber > 0) continue;
+    const child = await ctx.githubIssues.createIssue(workspace.rootUrl, {
+      title: `[${feature.key}] ${task.title}`,
+      body: [
+        `Feature: ${feature.key} · ${feature.title}`,
+        `Tarefa: ${task.title}`,
+        `Papel: ${task.role}`,
+        `Repositório: ${task.repo || feature.repo}`,
+        "",
+        `Critério de aceite: ${task.acceptance || "não informado"}`,
+        `Cenários: ${task.scenarios || "não informados"}`,
+        `Personas: ${task.personas || "não informadas"}`,
+        `Flag: ${task.flag || "não informada"}`,
+        `Dependências: ${task.dependsOn || "nenhuma"}`,
+        "",
+        "O PR desta tarefa deve conter instruções de teste local e exige aprovação do PO.",
+      ].join("\n"),
+      labels: [
+        "phase:implementacao",
+        `feature:${feature.key}`,
+        `role:${task.role}`,
+        `repo:${task.repo || feature.repo}`,
+        "status:todo",
+      ],
+      milestone: milestoneNumber,
+    });
+    const conversation = ctx.store.createConversation(workspace.id, `[${feature.key}] ${task.title}`);
+    ctx.store.updateConversation(conversation.id, {
+      kind: "task",
+      featureId: feature.id,
+      agentRole: task.role,
+    });
+    const localTask = ctx.store.createTask({
+      title: task.title,
+      featureId: feature.id,
+      workspaceId: workspace.id,
+      workspaceName: workspace.name,
+      role: task.role,
+      repo: task.repo || feature.repo,
+      conversationId: conversation.id,
+      status: "todo",
+    });
+    ctx.store.updateConversation(conversation.id, {
+      status: "ticket",
+      ticketId: localTask.id,
+      ticketTitle: localTask.title,
+    });
+    ctx.store.setFeaturePlanTaskIssue(task.id, child.number, child.url);
+    createdIssues.push({ taskId: task.id, number: child.number, url: child.url });
+    createdTasks.push({ id: localTask.id });
+    createdConversations.push({ id: conversation.id });
+  }
+  const updated = ctx.store.setFeaturePhase(feature.id, "implementacao");
+  ctx.store.addEvent(
+    "planejamento",
+    `Planejamento aprovado: ${feature.key}`,
+    `Issue ${issue.url} fechada como concluída; milestone ${milestoneNumber}; ${createdIssues.length} tarefa(s) criada(s).`,
+  );
+  broadcastLive(["kanban", "features", "conversations"]);
+  return {
+    feature: updated,
+    issue,
+    milestoneNumber,
+    started: true,
+    issues: createdIssues,
+    tasks: createdTasks,
+    conversations: createdConversations,
+  };
+}
+
+async function syncPlanningApprovals(ctx: AppContext): Promise<void> {
+  if (!ctx.githubIssues) return;
+  const workspace = ctx.workspaces.active();
+  if (!workspace) return;
+  const features = ctx.store
+    .listFeatures()
+    .filter((feature) => feature.phase === "planejamento" && feature.planningIssueNumber > 0);
+  for (const feature of features) {
+    try {
+      const issue = await ctx.githubIssues.getIssue(workspace.rootUrl, feature.planningIssueNumber);
+      if (issue.state === "closed" && issue.stateReason === "completed") {
+        await startImplementationFromPlanning(ctx, feature, issue);
+      }
+    } catch (error) {
+      if (error instanceof GitHubIssuesError) continue;
+      ctx.store.addEvent(
+        "planejamento",
+        `Falha ao sincronizar planejamento: ${feature.key}`,
+        (error as Error).message.slice(0, 300),
+      );
+    }
+  }
 }
 
 export function createApp(ctx: AppContext) {
@@ -2933,6 +3049,30 @@ export function createApp(ctx: AppContext) {
       if (!plan) {
         return json({ code: "INVALID_PLAN", error: "Informe o conteúdo do planejamento." }, 400, headers);
       }
+      const rawTasks = Array.isArray(body.tasks) ? body.tasks : [];
+      if (rawTasks.length === 0 || rawTasks.length > 100) {
+        return json({ code: "INVALID_TASKS", error: "Informe entre 1 e 100 tarefas." }, 400, headers);
+      }
+      const tasks = rawTasks.map((raw) => {
+        const task = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+        return {
+          title: typeof task.title === "string" ? task.title.trim().slice(0, 300) : "",
+          role: typeof task.role === "string" ? task.role.trim().slice(0, 80) : "agent",
+          repo: typeof task.repo === "string" ? task.repo.trim().slice(0, 200) : feature.repo,
+          acceptance: typeof task.acceptance === "string" ? task.acceptance.trim().slice(0, 4_000) : "",
+          scenarios: typeof task.scenarios === "string" ? task.scenarios.trim().slice(0, 2_000) : "",
+          personas: typeof task.personas === "string" ? task.personas.trim().slice(0, 2_000) : "",
+          flag: typeof task.flag === "string" ? task.flag.trim().slice(0, 120) : "",
+          dependsOn: typeof task.dependsOn === "string" ? task.dependsOn.trim().slice(0, 1_000) : "",
+        };
+      });
+      if (tasks.some((task) => !task.title || !task.acceptance)) {
+        return json(
+          { code: "INVALID_TASKS", error: "Cada tarefa precisa de título e critério de aceite." },
+          400,
+          headers,
+        );
+      }
       try {
         const issue = await ctx.githubIssues.createIssue(workspace.rootUrl, {
           title: `[${feature.key}] Planejamento: ${feature.title}`,
@@ -2940,6 +3080,12 @@ export function createApp(ctx: AppContext) {
             `Feature: ${feature.key} · ${feature.title}`,
             "",
             plan,
+            "",
+            "Tarefas:",
+            ...tasks.map(
+              (task, index) =>
+                `${index + 1}. ${task.title} · papel ${task.role} · repo ${task.repo}\n   Aceite: ${task.acceptance}`,
+            ),
             "",
             "Aprovação: feche esta issue como concluída para iniciar a execução.",
             "Cancelamento: feche como não planejada.",
@@ -2950,6 +3096,7 @@ export function createApp(ctx: AppContext) {
           issueNumber: issue.number,
           issueUrl: issue.url,
         });
+        const planTasks = ctx.store.replaceFeaturePlanTasks(feature.id, tasks);
         const planningFeature = ctx.store.setFeaturePhase(feature.id, "planejamento")!;
         ctx.store.addEvent(
           "planejamento",
@@ -2958,7 +3105,7 @@ export function createApp(ctx: AppContext) {
         );
         broadcastLive(["kanban", "features"]);
         return json(
-          { feature: planningFeature, previousFeature: updated, issue },
+          { feature: planningFeature, previousFeature: updated, issue, tasks: planTasks },
           201,
           headers,
         );
@@ -2984,23 +3131,15 @@ export function createApp(ctx: AppContext) {
       try {
         const issue = await ctx.githubIssues.getIssue(workspace.rootUrl, feature.planningIssueNumber);
         if (issue.state === "closed" && issue.stateReason === "completed" && feature.phase === "planejamento") {
-          let milestoneNumber = feature.milestoneNumber;
-          if (!milestoneNumber) {
-            const milestone = await ctx.githubIssues.createMilestone(workspace.rootUrl, {
-              title: `${feature.key} · ${feature.title}`,
-              description: `Implementação da feature ${feature.key}.`,
-            });
-            milestoneNumber = milestone.number;
-            ctx.store.setFeatureMilestone(feature.id, milestoneNumber);
+          try {
+            const payload = await startImplementationFromPlanning(ctx, feature, issue);
+            return json(payload, 200, headers);
+          } catch (error) {
+            if (error instanceof GitHubIssuesError) {
+              return json({ code: error.code, error: error.message }, error.status, headers);
+            }
+            return json({ code: "PLANNING_START_FAILED", error: (error as Error).message }, 502, headers);
           }
-          const updated = ctx.store.setFeaturePhase(feature.id, "implementacao");
-          ctx.store.addEvent(
-            "planejamento",
-            `Planejamento aprovado: ${feature.key}`,
-            `Issue ${issue.url} fechada como concluída; milestone ${milestoneNumber}; implementação autorizada.`,
-          );
-          broadcastLive(["kanban", "features"]);
-          return json({ feature: updated, issue, milestoneNumber, started: true }, 200, headers);
         }
         return json({ feature, issue, started: false }, 200, headers);
       } catch (error) {
@@ -3255,6 +3394,13 @@ export function startServer(baseConfig: AppConfig): {
     throttle: new LoginThrottle(),
   };
   agentJobs.resumeRunning();
+  const planningTimer = setInterval(() => {
+    void syncPlanningApprovals(ctx);
+  }, 60_000);
+  (planningTimer as { unref?: () => void }).unref?.();
+  setTimeout(() => {
+    void syncPlanningApprovals(ctx);
+  }, 2_000);
   const handler = createApp(ctx);
 
   const server = Bun.serve({
