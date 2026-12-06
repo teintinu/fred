@@ -75,6 +75,7 @@ const state = {
   conversations: [],
   currentConversationId: null,
   brainstormFeatures: [],
+  diffMeta: null,
   featureMenuId: null,
   currentJobs: [],
   pullRequests: null,
@@ -1720,6 +1721,10 @@ function closeCanvasIf(type) {
 const TEXT_ONLY_CANVASES = new Set(["settings", "llm-schedule", "workspaces", "install"]);
 
 function openCanvas(type, payload = {}) {
+  if (type === "diff" && !payload.keepDiff) {
+    state.diff = null;
+    state.diffMeta = null;
+  }
   if (state.mode === "voice" && TEXT_ONLY_CANVASES.has(type)) {
     setMode("text", false);
   }
@@ -1806,9 +1811,18 @@ async function renderDiffCanvas() {
     return;
   }
   const diff = state.diff;
+  const meta = state.diffMeta;
+  const metaHtml = meta
+    ? `<section class="conversation-diff-meta">
+        <h3>Alterações registradas pela conversa</h3>
+        ${meta.features?.length ? `<p><strong>Features:</strong> ${meta.features.map((feature) => `${escapeHtml(feature.title)} (${escapeHtml(feature.status)})`).join("; ")}</p>` : ""}
+        ${meta.tasks?.length ? `<p><strong>Tarefas:</strong> ${meta.tasks.map((task) => `${escapeHtml(task.title)} (${escapeHtml(task.status)})`).join("; ")}</p>` : ""}
+        ${meta.warnings?.length ? `<p class="hint warn">${meta.warnings.map((warning) => escapeHtml(warning)).join("<br>")}</p>` : ""}
+      </section>`
+    : "";
   if (diff.repos.length === 0) {
     canvasBody.innerHTML = `
-      <div class="empty-state">
+      ${metaHtml || `<div class="empty-state">
         <div class="empty-mark" aria-hidden="true"></div>
         <h2>${diff.source === "git" ? "Sem alterações pendentes" : "Nenhum workspace conectado"}</h2>
         <p>${
@@ -1817,7 +1831,7 @@ async function renderDiffCanvas() {
             : "Crie um workspace com o link do repositório raiz para ver o diff real. Nada de exemplo é exibido."
         }</p>
         <button class="btn ghost" type="button" id="diff-settings">Abrir workspaces</button>
-      </div>
+      </div>`}
     `;
     $("#diff-settings")?.addEventListener("click", () => openCanvas("workspaces"));
     return;
@@ -1826,6 +1840,7 @@ async function renderDiffCanvas() {
   const repo = diff.repos[state.diffRepo];
 
   canvasBody.innerHTML = `
+    ${metaHtml}
     <p class="source-tag">diff do repositório conectado · ${escapeHtml(diff.branch)}</p>
     <div class="repo-tabs">
       ${diff.repos
@@ -4638,7 +4653,11 @@ function renderConversationPopover(conversation) {
   popover.innerHTML = `
     <header class="conversation-popover-head">
       <div><strong>${escapeHtml(kind)}</strong><small>${escapeHtml(conversation.title)}</small></div>
-      <button id="conversation-popover-close" class="btn icon ghost" type="button" aria-label="Fechar">×</button>
+      <div class="conversation-popover-actions">
+        <button id="conversation-diff" class="btn icon ghost" type="button" title="Ver alterações desta conversa" aria-label="Ver alterações">Δ</button>
+        <button id="conversation-delete" class="btn icon ghost danger" type="button" title="Excluir conversa" aria-label="Excluir conversa">🗑</button>
+        <button id="conversation-popover-close" class="btn icon ghost" type="button" aria-label="Fechar">×</button>
+      </div>
     </header>
     <div class="conversation-popover-status status-${meta.id}">
       <span class="conversation-popover-icon">${escapeHtml(meta.icon)}</span>
@@ -4660,6 +4679,8 @@ function renderConversationPopover(conversation) {
   `;
   popover.classList.remove("hidden");
   $("#conversation-popover-close")?.addEventListener("click", () => toggleConversationPopover(false));
+  $("#conversation-diff")?.addEventListener("click", () => void showConversationDiff(conversation.id));
+  $("#conversation-delete")?.addEventListener("click", () => void deleteConversation(conversation.id));
   $("#conversation-review")?.addEventListener("click", () => {
     toggleConversationPopover(false);
     startReview(0, conversation.prUrl);
@@ -4683,6 +4704,45 @@ function renderConversationPopover(conversation) {
     toggleConversationPopover(false);
     void concludeBrainstorm(conversation.id);
   });
+}
+
+async function showConversationDiff(conversationId) {
+  try {
+    const data = await api(`/api/conversations/${conversationId}/diff`);
+    state.diff = {
+      source: data.source,
+      branch: data.branch,
+      updatedAt: data.updatedAt,
+      repos: data.repos ?? [],
+    };
+    state.diffMeta = data;
+    state.diffRepo = 0;
+    toggleConversationPopover(false);
+    openCanvas("diff", { keepDiff: true });
+  } catch (error) {
+    toast(`Falha ao carregar alterações: ${error.message}`);
+  }
+}
+
+async function deleteConversation(conversationId) {
+  if (!window.confirm("Excluir esta conversa? As alterações locais feitas por ela serão descartadas e a conversa não poderá mais alterar nada.")) return;
+  try {
+    const result = await api(`/api/conversations/${conversationId}`, { method: "DELETE" });
+    safeStorageRemove(`fred.comments.${conversationId}`);
+    state.annotations = [];
+    state.annotationsConversationId = null;
+    state.currentConversationId = null;
+    state.messages = [];
+    state.brainstormFeatures = [];
+    renderMessages();
+    toggleConversationPopover(false);
+    await loadConversations(true);
+    const featureCount = result.features?.length ?? 0;
+    const taskCount = result.tasks ?? 0;
+    toast(`Conversa excluída. ${featureCount} feature(s) draft e ${taskCount} tarefa(s) removidas.${result.warnings?.length ? " Há PRs antigos que não foram fechados." : ""}`);
+  } catch (error) {
+    toast(`Falha ao excluir: ${error.message}`);
+  }
 }
 
 async function loadOpenHandsStatus() {

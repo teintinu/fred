@@ -1301,3 +1301,15 @@ recomendacoes e sugestoes.
 91.3 Excluir so vale para draft sem PR e sem planejamento.
 
 91.4 Fechar ou adiar nao encerra a conversa do brainstorm.
+
+
+92. 2026-12-06 19:20, DIFF E EXCLUSAO DE CONVERSA
+
+92.1 O popover da conversa tem acoes de diff e exclusao.
+
+92.2 O diff mostra worktrees, features e tarefas da conversa.
+
+92.3 Excluir remove mensagens, jobs, worktrees, branches, tarefas e features
+draft; features ativas permanecem.
+
+92.4 PRs abertos nao sao fechados e geram aviso.

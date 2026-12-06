@@ -681,6 +681,32 @@ describe("servidor HTTP", () => {
     expect(store.getFeature(feature.id)).toBeNull();
   });
 
+  test("conversa tem diff e exclusão descarta alterações locais", async () => {
+    if (!cookie) cookie = await login();
+    const conversation = store.createConversation(store.activeWorkspace()?.id ?? 1, "Conversa descartável");
+    const feature = store.createDraftFeature({ title: "Feature descartável", originConversationId: conversation.id });
+    store.linkFeatureToConversation(conversation.id, feature.id);
+    const task = store.createTask({
+      title: "Tarefa descartável",
+      featureId: feature.id,
+      conversationId: conversation.id,
+      status: "todo",
+    });
+    const diff = await fetch(`${base}/api/conversations/${conversation.id}/diff`, { headers: { cookie } });
+    expect(diff.status).toBe(200);
+    const diffPayload = (await diff.json()) as { features: Array<{ id: number }>; tasks: Array<{ id: number }> };
+    expect(diffPayload.features.some((item) => item.id === feature.id)).toBe(true);
+    expect(diffPayload.tasks.some((item) => item.id === task.id)).toBe(true);
+    const removed = await fetch(`${base}/api/conversations/${conversation.id}`, {
+      method: "DELETE",
+      headers: { cookie },
+    });
+    expect(removed.status).toBe(200);
+    expect(store.getFeature(feature.id)).toBeNull();
+    expect(store.getTask(task.id)).toBeNull();
+    expect(store.getConversation(conversation.id)).toBeNull();
+  });
+
   test("feature abre conversa própria com entendimento inicial", async () => {
     if (!cookie) cookie = await login();
     const origin = store.createConversation(store.activeWorkspace()?.id ?? 1, "Origem da feature");

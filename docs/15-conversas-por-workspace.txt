@@ -102,3 +102,23 @@ recarregar.
 
 12.7 O servidor inclui o trecho, o comentário e a mensagem original no contexto
 do LLM, para interpretar o comentário dentro da conversa onde ele foi feito.
+
+
+13. DIFF E EXCLUSÃO DA CONVERSA
+
+13.1 O popover da conversa tem ações para ver as alterações e excluir a conversa.
+
+13.2 O diff da conversa mostra os worktrees dos jobs, as features vinculadas e
+as tarefas criadas por ela.
+
+13.3 Excluir a conversa:
+
+a) remove mensagens, jobs e vínculos;
+b) remove worktrees e branches locais;
+c) remove tarefas criadas pela conversa;
+d) remove features draft originadas ou vinculadas;
+e) mantém features já ativas;
+f) não fecha PRs já abertos, e avisa sobre eles.
+
+13.4 Depois de excluída, a conversa não altera mais nada. As alterações locais
+são descartadas.

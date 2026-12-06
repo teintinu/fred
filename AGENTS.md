@@ -365,6 +365,15 @@ f) O DeepSeek Harness é avaliado como cérebro/planejador alternativo, atrás d
    mesma porta de execução; não substitui o OpenHands nesta fase.
 g) Qualidade do agente é a prioridade; custo é a segunda.
 
+3.41 Diff e exclusão de conversa.
+
+a) O popover lista as alterações da conversa, incluindo worktrees, features e
+   tarefas.
+b) Excluir a conversa remove mensagens, jobs, worktrees, branches, tarefas e
+   features draft.
+c) Features ativas e PRs já abertos não são apagados; PRs são avisados.
+d) Depois de excluída, a conversa não altera mais nada.
+
 3.40 Comentários de trecho.
 
 a) O PO pode selecionar trechos de mensagens próprias e antigas.

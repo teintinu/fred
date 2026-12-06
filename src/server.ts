@@ -18,7 +18,7 @@ import { PrototypeService, buildPrototypePrompt, extractHtml, localPrototypeHtml
 import { FeaturePrototypeService } from "./feature-prototypes";
 import { GitHubPrototypePublisher, slugify } from "./github-prototype";
 import { buildArchitectureYaml, buildConsolidationHtml, buildDependenciesSvg } from "./architecture-consolidation";
-import { cleanupMergedAgentPRs } from "./pr-cleanup";
+import { cleanupMergedAgentPRs, removeJobWorktrees } from "./pr-cleanup";
 import { extractFeatureCandidates } from "./feature-extraction";
 import {
   effectiveMergePolicy,
@@ -2589,7 +2589,77 @@ ${originMessages.map((message) => `${message.role === "user" ? "PO" : "Fred"}: $
       );
     }
 
+    const conversationDiffMatch = pathname.match(/^\/api\/conversations\/(\d+)\/diff$/);
+    if (conversationDiffMatch && method === "GET") {
+      const conversation = ctx.store.getConversation(Number.parseInt(conversationDiffMatch[1]!, 10));
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      const jobs = ctx.store.listAgentJobs(conversation.id);
+      const repos = jobs.flatMap((job) => {
+        if (!job.worktreePath) return [];
+        const snapshot = loadDiff(job.worktreePath, job.branch || "worktree");
+        return snapshot.repos.map((repo) => ({ ...repo, repo: `${job.title} · ${repo.repo}` }));
+      });
+      const features = ctx.store.listFeaturesForConversation(conversation.id);
+      const tasks = ctx.store.listTasksByConversation(conversation.id);
+      return json(
+        {
+          source: repos.length ? "git" : "empty",
+          branch: conversation.title,
+          updatedAt: new Date().toISOString(),
+          repos,
+          features,
+          tasks,
+          jobs: jobs.map((job) => ({ id: job.id, title: job.title, status: job.status, prUrl: job.prUrl, worktreePath: job.worktreePath })),
+          warnings: jobs.filter((job) => job.prUrl).map((job) => `PR aberto: ${job.prUrl}`),
+        },
+        200,
+        headers,
+      );
+    }
+
     const conversationMatch = pathname.match(/^\/api\/conversations\/(\d+)$/);
+    if (conversationMatch && method === "DELETE") {
+      const conversation = ctx.store.getConversation(Number.parseInt(conversationMatch[1]!, 10));
+      if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);
+      const jobs = ctx.store.listAgentJobs(conversation.id);
+      const warnings = jobs
+        .map((job) => (job.prUrl ? `PR existente não foi fechado: ${job.prUrl}` : ""))
+        .filter(Boolean);
+      const worktrees: string[] = [];
+      for (const job of jobs) {
+        const note = removeJobWorktrees(job);
+        if (note) worktrees.push(note);
+      }
+      const tasks = ctx.store.listTasksByConversation(conversation.id);
+      for (const task of tasks) ctx.store.deleteTask(task.id);
+      const features = [
+        ...ctx.store.listFeaturesForConversation(conversation.id),
+        ...(conversation.featureId
+          ? [ctx.store.getFeature(conversation.featureId)].filter((feature): feature is NonNullable<typeof feature> => Boolean(feature))
+          : []),
+      ];
+      const deletedFeatures: string[] = [];
+      for (const feature of new Map(features.map((item) => [item.id, item])).values()) {
+        if (feature.status === "draft" && ctx.store.deleteDraftFeature(feature.id)) {
+          deletedFeatures.push(feature.title);
+        }
+      }
+      ctx.store.deleteConversation(conversation.id);
+      ctx.store.addEvent("conversation", "Conversa excluída", `${conversation.title} · ${tasks.length} tarefa(s), ${deletedFeatures.length} feature(s) draft.`);
+      broadcastLive(["conversations", "kanban", "features"]);
+      return json(
+        {
+          removed: true,
+          tasks: tasks.length,
+          features: deletedFeatures,
+          warnings: [...warnings, ...worktrees],
+          conversations: ctx.store.listConversations(conversation.workspaceId),
+        },
+        200,
+        headers,
+      );
+    }
+
     if (conversationMatch && method === "GET") {
       const conversation = ctx.store.getConversation(Number.parseInt(conversationMatch[1]!, 10));
       if (!conversation) return json({ code: "NOT_FOUND", error: "Conversa não encontrada." }, 404, headers);

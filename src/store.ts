@@ -1572,6 +1572,17 @@ export class Store {
     return this.listVersions().find((item) => item.id === id) ?? null;
   }
 
+  listTasksByConversation(conversationId: number): Task[] {
+    return this.db
+      .query<Task, [number]>(
+        `SELECT id, feature_id AS featureId, workspace_id AS workspaceId, workspace_name AS workspaceName,
+                title, role, repo, status, pr_url AS prUrl, conversation_id AS conversationId,
+                worktree, merge_policy AS mergePolicy, merge_source AS mergeSource, updated_at AS updatedAt
+         FROM tasks WHERE conversation_id = ? ORDER BY id ASC`,
+      )
+      .all(conversationId);
+  }
+
   listTasksByFeature(featureId: number): Task[] {
     return this.db
       .query<Task, [number]>(
@@ -1945,6 +1956,7 @@ export class Store {
   deleteConversation(id: number): boolean {
     this.db.query("DELETE FROM conversation_messages WHERE conversation_id = ?").run(id);
     this.db.query("DELETE FROM agent_jobs WHERE conversation_id = ?").run(id);
+    this.db.query("DELETE FROM conversation_features WHERE conversation_id = ?").run(id);
     const result = this.db.query("DELETE FROM conversations WHERE id = ?").run(id);
     return result.changes > 0;
   }

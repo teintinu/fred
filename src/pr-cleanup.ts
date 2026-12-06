@@ -13,6 +13,42 @@ function git(root: string, args: string[]): { ok: boolean; out: string } {
   return { ok: result.status === 0, out: (result.stderr || result.stdout || "").trim() };
 }
 
+export function removeJobWorktrees(job: { id: number; worktreePath: string; branch: string }): string {
+  const worktree = job.worktreePath;
+  const prWorktree = worktree ? join(dirname(worktree), `pr-job-${job.id}`) : "";
+  const root = worktree ? join(dirname(dirname(worktree)), "root") : "";
+  let note = "";
+  try {
+    if (worktree && existsSync(worktree)) {
+      if (root && existsSync(root)) {
+        const removed = git(root, ["worktree", "remove", "--force", worktree]);
+        if (!removed.ok) {
+          rmSync(worktree, { recursive: true, force: true });
+          note = "worktree removido à força.";
+        }
+      } else {
+        rmSync(worktree, { recursive: true, force: true });
+      }
+    }
+    if (prWorktree && existsSync(prWorktree)) {
+      if (root && existsSync(root)) {
+        const removed = git(root, ["worktree", "remove", "--force", prWorktree]);
+        if (!removed.ok) rmSync(prWorktree, { recursive: true, force: true });
+      } else {
+        rmSync(prWorktree, { recursive: true, force: true });
+      }
+    }
+    if (root && existsSync(root)) {
+      git(root, ["worktree", "prune"]);
+      if (job.branch) git(root, ["branch", "-D", job.branch]);
+      git(root, ["branch", "-D", `agent/pr-job-${job.id}`]);
+    }
+  } catch (error) {
+    note = (error as Error).message.slice(0, 300);
+  }
+  return note;
+}
+
 export interface CleanupResult {
   jobId: number;
   prUrl: string;
@@ -34,35 +70,8 @@ export async function cleanupMergedAgentPRs(
       continue;
     }
     if (!merged) continue;
-    const worktree = job.worktreePath;
-    const prWorktree = worktree ? join(dirname(worktree), `pr-job-${job.id}`) : "";
-    const root = worktree ? join(dirname(dirname(worktree)), "root") : "";
-    let note = "";
+    const note = removeJobWorktrees(job);
     try {
-      if (worktree && existsSync(worktree)) {
-        if (root && existsSync(root)) {
-          const removed = git(root, ["worktree", "remove", "--force", worktree]);
-          if (!removed.ok) {
-            rmSync(worktree, { recursive: true, force: true });
-            note = "worktree removido à força.";
-          }
-        } else {
-          rmSync(worktree, { recursive: true, force: true });
-        }
-      }
-      if (prWorktree && existsSync(prWorktree)) {
-        if (root && existsSync(root)) {
-          const removed = git(root, ["worktree", "remove", "--force", prWorktree]);
-          if (!removed.ok) rmSync(prWorktree, { recursive: true, force: true });
-        } else {
-          rmSync(prWorktree, { recursive: true, force: true });
-        }
-      }
-      if (root && existsSync(root)) {
-        git(root, ["worktree", "prune"]);
-        if (job.branch) git(root, ["branch", "-D", job.branch]);
-        git(root, ["branch", "-D", `agent/pr-job-${job.id}`]);
-      }
       store.updateAgentJob(job.id, { cleanedAt: new Date().toISOString() });
       if (job.taskId) {
         const task = store.getTask(job.taskId);
