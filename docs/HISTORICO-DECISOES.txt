@@ -931,3 +931,27 @@ programador documenta e ajusta GitHub Actions para package ou app.
 
 61.7 Arquiteto, QA, Backend e Frontend entram como papeis. O desenvolvedor
 generico nao entra; entram skills de linguagem, banco, framework e deploy.
+
+
+62. 2026-12-06 03:05, REVISAO DA IMPLEMENTACAO
+
+62.1 Todo PR de implementacao precisa de aprovacao do PO; o PO pode revisar,
+comentar, perguntar, aprovar e mergear no GitHub.
+
+62.2 Um PR por issue, uma branch por issue e um worktree isolado. PRs
+independentes podem rodar em paralelo.
+
+62.3 Branch e worktree sao removidos automaticamente apos o merge de qualquer
+PR.
+
+62.4 O PR contem instrucoes de teste local e sai do draft com testes e build
+verdes.
+
+62.5 O Fred pode criar repositorio no GitHub com branch protection e workflow
+inicial; o programador documenta e ajusta GitHub Actions.
+
+62.6 Falta de decisao apenas bloqueia e gera pendencia; nao muda a fase
+automaticamente.
+
+62.7 Arquiteto, QA, Backend e Frontend entram como papeis; o desenvolvimento vem
+por skills.

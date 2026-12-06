@@ -181,7 +181,11 @@ fragmentos das features e não bloqueia o planejamento individual.
 concluída aprova e inicia a execução. Todo PR de implementação exige aprovação do
 PO e instruções de teste local.
 
-2.42 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
+2.42 Na implementação, cada issue tem PR, branch e worktree próprios. Todo PR
+exige aprovação do PO no Fred ou no GitHub, contém instruções de teste local e
+remove branch/worktree após o merge.
+
+2.43 O Fred é de uso pessoal e dono único. Cada conversa faz uma coisa; o PM pode
 delegar tarefas sem conversa com o PO, inclusive em paralelo. O OpenHands pode
 criar branch, commit e PR, mas nunca aprova, faz merge, cria tag ou faz deploy.
 O PR pode conter código, especificação, documento de arquitetura ou protótipo. Tarefa

@@ -437,3 +437,8 @@ workspace é gerada em lote.
 
 7.6 O detalhamento do planejamento está em docs/20-planejamento.txt. A fonte é o
 GitHub Issues; não há arquivo de plano nem PR de planejamento.
+
+
+8.7 A implementação está detalhada em docs/21-implementacao.txt. Cada issue tem
+PR, branch e worktree próprios; todo PR exige aprovação do PO; branch e worktree
+são removidos após o merge.

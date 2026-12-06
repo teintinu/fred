@@ -355,6 +355,23 @@ f) O DeepSeek Harness é avaliado como cérebro/planejador alternativo, atrás d
    mesma porta de execução; não substitui o OpenHands nesta fase.
 g) Qualidade do agente é a prioridade; custo é a segunda.
 
+3.38 Implementação.
+
+a) Um PR por issue, uma branch por issue e um worktree isolado.
+b) PRs independentes podem rodar em paralelo.
+c) Todo PR de implementação exige aprovação do PO antes do merge; o PO pode
+   revisar, comentar, perguntar, aprovar e mergear no GitHub.
+d) O PR contém instruções de teste local e só sai do draft com testes e build
+   verdes.
+e) Branch e worktree são removidos automaticamente após o merge, para qualquer
+   PR.
+f) O Fred pode criar repositório no GitHub, com branch protection e workflow
+   inicial; o programador documenta e ajusta GitHub Actions.
+g) Falta de decisão bloqueia a tarefa e gera pendência; a fase não muda
+   automaticamente.
+h) Arquiteto, QA, Backend e Frontend entram como papéis; o desenvolvimento vem
+   por skills de linguagem, banco, framework, testes e deploy.
+
 3.37 Planejamento.
 
 a) A fonte do planejamento é o GitHub Issues, sem arquivos de plano e sem PR de
@@ -527,6 +544,7 @@ arquivo passar de aproximadamente 900 linhas, proponha divisão ao PO.
   | + 17-tarefas-delegadas.txt Tarefas paralelas, worktrees e agent_jobs
   | + 19-arquitetura.txt Fases de arquitetura, consolidação e PRs
   | + 20-planejamento.txt Planejamento no GitHub, tarefas e aprovação
+  | + 21-implementacao.txt PRs, branches, worktrees e skills
   + rascunhos/                     Material legado, leitura só sob pedido
   + src/
   | + config.ts                    Leitura de ambiente e defaults

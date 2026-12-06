@@ -1,0 +1,108 @@
+1. OBJETIVO
+
+1.1 Executar as issues aprovadas no planejamento, produzindo código, testes,
+documentação, flags e PRs por issue.
+
+1.2 A implementação não decide arquitetura, não muda escopo e não promove
+deploy.
+
+2. ENTRADA
+
+2.1 A issue de planejamento foi fechada como concluída.
+
+2.2 O Fred criou milestone, issues, tarefas e conversas de implementação.
+
+2.3 Cada issue tem papel, repositório, critérios de aceite, cenários, personas,
+dependências, flag e definição de pronto.
+
+3. APROVAÇÃO
+
+3.1 O plano aprovado autoriza a execução das tarefas.
+
+3.2 Não existe aprovação individual de tarefa nesta versão.
+
+3.3 Todo PR de implementação exige aprovação do PO antes do merge.
+
+3.4 O PO pode revisar, comentar, perguntar, aprovar e fazer merge diretamente
+no GitHub.
+
+3.5 O Fred observa e espelha o estado do GitHub.
+
+3.6 O PM e o OpenHands não aprovam nem mergeiam PRs de implementação.
+
+4. PRS E BRANCHES
+
+4.1 Um PR por issue.
+
+4.2 Uma branch por issue.
+
+4.3 Um worktree isolado por issue.
+
+4.4 PRs podem ser criados em paralelo quando não houver dependência.
+
+4.5 O PR fica em draft enquanto testes e build não estiverem verdes.
+
+4.6 O PR contém instruções de teste local.
+
+4.7 A branch e o worktree são removidos automaticamente do ambiente do Fred
+depois do merge. A regra vale para qualquer PR.
+
+5. CONTEÚDO DO PR
+
+5.1 Resumo, issue relacionada, mudanças, instruções de teste local,
+pré-requisitos, comandos, dados, resultado esperado, riscos, flag, migração,
+rollback e evidências.
+
+5.2 Sem instruções de teste local, o PR não está pronto para aprovação.
+
+6. REPOSITÓRIOS
+
+6.1 O plano de arquitetura define os repositórios.
+
+6.2 O Fred pode criar o repositório no GitHub conforme a arquitetura.
+
+6.3 A criação inclui branch protection e workflow inicial.
+
+6.4 O programador documenta o repositório e ajusta GitHub Actions para deploy
+de package ou app.
+
+7. BLOQUEIO
+
+7.1 Falta de decisão gera etiqueta blocked e, quando necessário,
+blocked:decision.
+
+7.2 A pendência aparece para o PO e inicia uma conversa.
+
+7.3 A fase não muda automaticamente; a conversa decide o que fazer.
+
+8. PAPÉIS E SKILLS
+
+8.1 Entram Arquiteto, QA, Backend, Frontend, DBA, DE, SecOps, SRE, UX, UI, PD,
+DS, DA e PM.
+
+8.2 Não existe desenvolvedor genérico.
+
+8.3 O agente é definido por papel mais skills de linguagem, runtime, framework,
+banco, testes, build, deploy, GitHub Actions e observabilidade.
+
+8.4 Se faltar skill, a tarefa bloqueia ou gera uma tarefa de skill.
+
+9. GATE DE SAÍDA
+
+9.1 Todas as issues obrigatórias fechadas.
+
+9.2 Todos os PRs aprovados pelo PO e mergeados.
+
+9.3 Testes, build e typecheck passam.
+
+9.4 Flags implementadas.
+
+9.5 Sem bloqueios.
+
+9.6 A feature está pronta para deploy alfa e homologação.
+
+10. ESTADO ATUAL
+
+10.1 A fase ainda não está implementada no código.
+
+10.2 Este documento é a referência para a implementação.
