@@ -30,8 +30,8 @@ ESTADO DO PASSO ATUAL
 
 O contrato do servico DH foi criado em docs/00-dh-service.md.
 
-Imagem local fred-dh:0.1.0 construida com sucesso; ainda nao importada no
-cluster.
+Imagem fred-dh:0.1.0 construida e importada no cluster. Deployment dh esta
+Running e /health responde 200.
 
 Implementado em dh/:
 

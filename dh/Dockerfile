@@ -5,7 +5,7 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_DEFAULT_TIMEOUT=300 \
     DH_WORKSPACE_ROOT=/srv/fred/data/workspaces \
     DSH_HOME=/srv/fred/dh \
-    DH_PORT=8090
+    DH_LISTEN_PORT=8090
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git ca-certificates \

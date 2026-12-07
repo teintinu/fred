@@ -283,7 +283,7 @@ def main() -> None:
     manager = build_manager()
     DhHandler.manager = manager
     DhHandler.token = token
-    port = int(os.environ.get("DH_PORT", "8090"))
+    port = int(os.environ.get("DH_LISTEN_PORT", "8090"))
     server = ThreadingHTTPServer(("0.0.0.0", port), DhHandler)
     print(f"[dh] escutando em :{port}", flush=True)
     server.serve_forever()

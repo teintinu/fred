@@ -38,6 +38,7 @@ O Deployment usa:
 - hostPath `/srv/fred`;
 - `DH_WORKSPACE_ROOT=/srv/fred/data/workspaces`;
 - `DSH_HOME=/srv/fred/dh`;
+- `DH_LISTEN_PORT=8090`;
 - `DH_MAX_JOBS=2`;
 - Secret `dh-env`, chave `token`;
 - Secret `fred-env`, chave `DEEPSEEK_API_KEY`.
@@ -167,9 +168,10 @@ Implementado:
 - manifesto Kubernetes;
 - script de build.
 
+O Deployment esta aplicado no namespace fred, com uma replica Running e
+/health respondendo 200.
+
 Ainda falta:
 
-- construir e publicar a imagem no cluster;
-- criar o Secret `dh-env`;
-- aplicar o Deployment;
-- ligar o Fred ao serviço.
+- ligar o Fred ao servico;
+- implementar a sessao e a fila de comentarios no Fred.
