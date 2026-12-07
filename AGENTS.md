@@ -28,9 +28,9 @@ fila.
 
 2.6 O primeiro tipo de sessao e brainstorm.
 
-2.7 Brainstorm so altera arquivos em specs/.
+2.7 Brainstorm so altera arquivos em product/.
 
-2.8 Se specs/ estiver vazia, criar PRD.md, SPEC-DOMAIN.md,
+2.8 Se product/ estiver vazia, criar PRD.md, SPEC-DOMAIN.md,
 SPEC-IMPLEMENTATION.md e SPEC-INFRASTRUCTURE.md.
 
 2.9 O PO seleciona trechos de arquivos ou da resposta do DH, cria comentarios e

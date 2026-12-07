@@ -19,8 +19,29 @@ c) mesma chave e modelo DeepSeek do Fred;
 d) Fred e DH com os mesmos workspaces e sessoes;
 e) sessoes com tipo, branch e worktree;
 f) primeiro tipo: brainstorm;
-g) brainstorm edita apenas specs/;
+g) brainstorm edita apenas product/;
 h) comentarios em fila, enviados juntos ao DH;
 i) diff por arquivo e fim de sessao com descarte ou commit/push/PR.
 
 O proximo passo deve ser um unico passo pequeno e verificavel.
+
+
+ESTADO DO PASSO ATUAL
+
+O contrato do servico DH foi criado em docs/00-dh-service.md.
+
+Imagem local fred-dh:0.1.0 construida com sucesso; ainda nao importada no
+cluster.
+
+Implementado em dh/:
+
+a) wrapper HTTP com execucao assincrona;
+b) Dockerfile;
+c) testes unitarios do contrato.
+
+Implementado em deploy/:
+
+a) Deployment e Service do DH.
+
+O Fred ainda nao foi criado. A proxima etapa e construir a imagem, criar o
+Secret dh-env e aplicar o Deployment.

@@ -31,3 +31,8 @@ capturas/
 # Artefatos locais de deploy
 build/
 *.tgz
+
+# Python
+__pycache__/
+*.pyc
+.venv/
