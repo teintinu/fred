@@ -1,0 +1,7 @@
+ARQUIVO INATIVO
+
+Os documentos desta pasta descrevem o Fred anterior.
+
+Eles ficam preservados apenas como referencia e nao sao fonte de verdade do
+novo projeto. O novo projeto comeca sem codigo, sem banco e sem artefatos do
+Fred anterior.

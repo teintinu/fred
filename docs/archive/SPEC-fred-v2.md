@@ -2,9 +2,6 @@
 
 Atualizado em: 2026-12-06
 
-Este documento descreve o Fred que está em execução agora. Ele não registra
-histórico, fases antigas ou funcionalidades desativadas.
-
 ## 1. VISÃO ATUAL
 
 O Fred é uma aplicação web de dono único, centrada em artefatos. O PO trabalha
