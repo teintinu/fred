@@ -66,6 +66,8 @@ function renderHeader() {
   status.textContent = session ? statusLabel(session.status) : "—";
   status.className = `status ${session?.status || ""}`;
   $("#new-type").innerHTML = boot.types.map((type) => `<option value="${type.id}">${escapeHtml(type.title)}</option>`).join("");
+  $("#github-status").textContent = boot.githubConnected ? `GitHub: ${boot.githubLogin || "conectado"}` : "GitHub não conectado";
+  $("#github-connect").classList.toggle("hidden", Boolean(boot.githubConnected));
 }
 
 function renderSessions() {
@@ -326,4 +328,7 @@ $("#discard").addEventListener("click", () => void discardSession());
 $("#finish").addEventListener("click", () => void finishSession());
 $("#logout").addEventListener("click", async () => { await api("/api/logout", { method: "POST" }); location.href = "/login"; });
 
+const githubResult = new URLSearchParams(location.search).get("github");
+if (githubResult === "connected") toast("GitHub conectado. Commit, push e PR habilitados.");
+if (githubResult === "error" || githubResult === "state" || githubResult === "unavailable") toast("Não foi possível conectar o GitHub.");
 void boot().catch((error) => toast(error.message));

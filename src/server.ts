@@ -19,6 +19,7 @@ import {
   validateRepoUrl,
 } from "./git";
 import { renderMarkdown } from "./markdown";
+import { open as openSecret, seal } from "./secrets";
 import { Store, type Session } from "./store";
 
 const config = loadConfig();
@@ -53,6 +54,26 @@ function number(value: unknown): number {
 function skillBrainstorm(): string {
   const file = resolve(process.cwd(), ".agents/skills/brainstorm/SKILL.md");
   return existsSync(file) ? readFileSync(file, "utf8") : "";
+}
+
+function githubToken(): string {
+  if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
+  const connection = store.getConnection("github");
+  if (!connection) return "";
+  try {
+    return openSecret(connection.value, config.sessionSecret);
+  } catch {
+    return "";
+  }
+}
+
+function oauthStateCookie(value: string): string {
+  const secure = config.env === "production" ? "; Secure" : "";
+  return `fred_oauth_state=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`;
+}
+
+function clearOauthStateCookie(): string {
+  return "fred_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
 }
 
 function sessionDto(session: Session) {
@@ -129,6 +150,64 @@ function resumePolls(): void {
   }
 }
 
+async function startGithub(request: Request): Promise<Response> {
+  if (!config.githubClientId || !config.githubClientSecret) {
+    return Response.redirect(new URL("/?github=unavailable", request.url), 302);
+  }
+  const state = randomUUID();
+  const authorize = new URL("https://github.com/login/oauth/authorize");
+  authorize.searchParams.set("client_id", config.githubClientId);
+  authorize.searchParams.set("redirect_uri", config.githubCallbackUrl);
+  authorize.searchParams.set("scope", "repo read:user");
+  authorize.searchParams.set("state", state);
+  return new Response(null, {
+    status: 302,
+    headers: { location: authorize.toString(), "set-cookie": oauthStateCookie(state) },
+  });
+}
+
+async function finishGithub(request: Request, url: URL): Promise<Response> {
+  const cookie = request.headers.get("cookie") ?? "";
+  const stateCookie = cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("fred_oauth_state="))
+    ?.slice("fred_oauth_state=".length);
+  if (!stateCookie || stateCookie !== url.searchParams.get("state")) {
+    return Response.redirect(new URL("/?github=state", request.url), 302);
+  }
+  const code = url.searchParams.get("code");
+  if (!code) return Response.redirect(new URL("/?github=error", request.url), 302);
+  try {
+    const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({
+        client_id: config.githubClientId,
+        client_secret: config.githubClientSecret,
+        code,
+        redirect_uri: config.githubCallbackUrl,
+      }),
+    });
+    const tokenData = (await tokenResponse.json()) as { access_token?: string; error?: string };
+    if (!tokenData.access_token) throw new Error(tokenData.error || "GitHub não devolveu token.");
+    const userResponse = await fetch("https://api.github.com/user", {
+      headers: { authorization: `Bearer ${tokenData.access_token}`, "user-agent": "fred" },
+    });
+    const user = (await userResponse.json()) as { login?: string };
+    store.saveConnection("github", seal(tokenData.access_token, config.sessionSecret), user.login ?? "");
+    return new Response(null, {
+      status: 302,
+      headers: { location: "/?github=connected", "set-cookie": clearOauthStateCookie() },
+    });
+  } catch {
+    return new Response(null, {
+      status: 302,
+      headers: { location: "/?github=error", "set-cookie": clearOauthStateCookie() },
+    });
+  }
+}
+
 async function api(request: Request, url: URL): Promise<Response | null> {
   const path = url.pathname;
   const method = request.method;
@@ -145,11 +224,14 @@ async function api(request: Request, url: URL): Promise<Response | null> {
   if (path === "/api/bootstrap" && method === "GET") {
     const workspaces = store.listWorkspaces();
     const active = store.activeWorkspace();
+    const github = store.getConnection("github");
     return json({
       workspaces,
       activeWorkspace: active,
       sessions: active ? store.listSessions(active.id) : [],
       types: [{ id: "brainstorm", title: "Brainstorm", description: "Editar documentos em product/." }],
+      githubConnected: Boolean(github),
+      githubLogin: github?.login ?? "",
     });
   }
   if (path === "/api/workspaces" && method === "POST") {
@@ -158,7 +240,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     const name = text(data.name, 120) || repoName(repoUrl);
     const target = join(config.dataDir, "workspaces", `${repoName(repoUrl)}-${randomUUID().slice(0, 8)}`);
     try {
-      const cloned = await cloneWorkspace(repoUrl, target);
+      const cloned = await cloneWorkspace(repoUrl, target, githubToken());
       const workspace = store.addWorkspace({ name, url: repoUrl, path: cloned.path, branch: cloned.branch });
       store.setActiveWorkspace(workspace.id);
       return json({ workspace }, 201);
@@ -281,9 +363,10 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     if (!workspace) return json({ code: "NO_WORKSPACE", error: "Workspace não encontrado." }, 409);
     const data = await body(request);
     const message = text(data.message, 500) || `brainstorm: ${session.title}`;
-    if (!process.env.GITHUB_TOKEN) {
+    const token = githubToken();
+    if (!token) {
       return json(
-        { code: "GITHUB_TOKEN_MISSING", error: "Configure GITHUB_TOKEN no Secret fred-env para fazer push e abrir PR." },
+        { code: "GITHUB_TOKEN_MISSING", error: "Conecte o GitHub na interface ou configure GITHUB_TOKEN no Secret fred-env." },
         422,
       );
     }
@@ -293,7 +376,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
         worktree: session.worktreePath,
         branch: session.branch,
         message,
-        token: process.env.GITHUB_TOKEN ?? "",
+        token,
         baseBranch: workspace.branch || "main",
         url: workspace.url,
       });
@@ -353,6 +436,12 @@ const server = Bun.serve({
     }
     if (!authenticated(request, config)) {
       return new Response(null, { status: 302, headers: { location: "/login" } });
+    }
+    if (url.pathname === "/auth/github" && request.method === "GET") {
+      return startGithub(request);
+    }
+    if (url.pathname === "/auth/github/callback" && request.method === "GET") {
+      return finishGithub(request, url);
     }
     if (url.pathname.startsWith("/api/")) {
       const response = await api(request, url);

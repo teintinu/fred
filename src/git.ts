@@ -33,12 +33,13 @@ export function repoName(url: string): string {
   return clean.split(/[/:]/).pop()?.replace(/[^A-Za-z0-9._-]/g, "-") || "workspace";
 }
 
-export async function cloneWorkspace(url: string, target: string): Promise<{ path: string; branch: string }> {
+export async function cloneWorkspace(url: string, target: string, token = ""): Promise<{ path: string; branch: string }> {
   if (existsSync(target) && readdirSync(target).length > 0) throw new Error("Destino do workspace já existe.");
   mkdirSync(resolve(target, ".."), { recursive: true });
-  const clone = await git(resolve(target, ".."), ["clone", "--depth", "1", url, target]);
+  const auth = token ? ["-c", `http.extraheader=Authorization: Bearer ${token}`] : [];
+  const clone = await git(resolve(target, ".."), [...auth, "clone", "--depth", "1", url, target]);
   if (clone.code !== 0) throw new Error(clone.stderr || "Falha no clone.");
-  await git(target, ["submodule", "update", "--init", "--recursive", "--depth", "1"]);
+  await git(target, [...auth, "submodule", "update", "--init", "--recursive", "--depth", "1"]);
   const branch = await git(target, ["rev-parse", "--abbrev-ref", "HEAD"]);
   return { path: target, branch: branch.code === 0 ? branch.stdout : "main" };
 }

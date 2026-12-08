@@ -144,8 +144,9 @@ A sessão não apaga os documentos consolidados.
 
 ## 10. Limitações atuais
 
-- clone de repositório privado sem token;
-- PR depende de `GITHUB_TOKEN` no Secret `fred-env`; sem ele o encerramento retorna erro explícito;
+- clone de repositório privado depende de conectar o GitHub pela interface;
+- PR depende de conectar o GitHub pela interface ou configurar `GITHUB_TOKEN` no Secret `fred-env`;
+- o token OAuth é guardado criptografado no banco local;
 - o editor é somente leitura;
 - o DH pode ser demorado e a sessão expira após 30 minutos de espera;
 - não há histórico visual de versões fora do Git.

@@ -81,6 +81,12 @@ export class Store {
         created_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_comments_session ON comments(session_id);
+      CREATE TABLE IF NOT EXISTS connections (
+        kind TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        login TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
     `);
   }
 
@@ -257,6 +263,20 @@ export class Store {
     const now = new Date().toISOString();
     const statement = this.db.query("UPDATE comments SET sent_at = ? WHERE id = ?");
     for (const id of ids) statement.run(now, id);
+  }
+
+  saveConnection(kind: string, value: string, login = ""): void {
+    this.db
+      .query("INSERT INTO connections (kind, value, login, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(kind) DO UPDATE SET value = excluded.value, login = excluded.login, created_at = excluded.created_at")
+      .run(kind, value, login, new Date().toISOString());
+  }
+
+  getConnection(kind: string): { value: string; login: string } | null {
+    return (
+      this.db
+        .query<{ value: string; login: string }, [string]>("SELECT value, login FROM connections WHERE kind = ?")
+        .get(kind) ?? null
+    );
   }
 
   deleteComment(id: number): void {
