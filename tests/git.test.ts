@@ -10,6 +10,17 @@ afterEach(() => {
 });
 
 describe("worktree de sessão", () => {
+  test("cria worktree em repositório vazio", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "fred-empty-"));
+    dirs.push(dir);
+    await git(dir, ["init", "-b", "main"]);
+    const worktree = join(dir, "wt");
+    await createWorktree(dir, worktree, "fred/empty");
+    ensureProductDocs(worktree);
+    const files = await gitFiles(worktree);
+    expect(files.length).toBe(4);
+  });
+
   test("cria worktree e lista documentos novos em product/", async () => {
     const dir = mkdtempSync(join(tmpdir(), "fred-git-"));
     dirs.push(dir);

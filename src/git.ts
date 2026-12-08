@@ -44,6 +44,10 @@ export async function cloneWorkspace(url: string, target: string): Promise<{ pat
 }
 
 export async function createWorktree(root: string, worktree: string, branch: string): Promise<void> {
+  const hasHead = await git(root, ["rev-parse", "--verify", "HEAD"]);
+  if (hasHead.code !== 0) {
+    await git(root, ["-c", "user.name=Fred", "-c", "user.email=fred@localhost", "commit", "--allow-empty", "-m", "chore: initialize workspace"]);
+  }
   const main = await git(root, ["show-ref", "--verify", "--quiet", "refs/heads/main"]);
   const base = main.code === 0 ? "main" : "HEAD";
   mkdirSync(resolve(worktree, ".."), { recursive: true });

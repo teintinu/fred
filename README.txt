@@ -37,5 +37,14 @@ Variáveis principais:
   DH_TOKEN
   GITHUB_TOKEN (opcional, para PR e repositórios privados)
 
-O banco novo fica em DATA_DIR/fred-coordinator.db. Os worktrees ficam dentro de
+O banco novo fica em DATA_DIR/fred-coordinator.db.
+
+Verificado em produção:
+
+- login por código;
+- clone de repositório público;
+- sessão brainstorm com worktree;
+- fila de comentário;
+- envio ao DH real;
+- resposta e diff em product/PRD.md. Os worktrees ficam dentro de
 DATA_DIR/workspaces/worktrees para o DH aceitar o mesmo caminho.
