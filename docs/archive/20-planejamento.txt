@@ -1,0 +1,126 @@
+1. OBJETIVO
+
+1.1 Transformar a arquitetura aprovada em trabalho executável sem criar
+arquivos de plano no repositório.
+
+1.2 A fonte do planejamento é o GitHub Issues. O Fred mantém uma projeção local
+para o kanban, as pendências e as conversas.
+
+2. ENTRADA
+
+2.1 A feature já teve a consolidação da arquitetura aprovada e mergeada.
+
+2.2 O PM cria a issue de planejamento da feature.
+
+2.3 A issue contém resumo, milestones propostos, tarefas, dependências,
+repositórios, papéis, flags, critérios de aceite, cenários, personas, riscos e
+ordem recomendada.
+
+3. APROVAÇÃO DO PLANO
+
+3.1 A issue de planejamento fica aberta enquanto o PO discute.
+
+3.2 Fechar a issue como concluída aprova o plano e inicia a execução.
+
+3.3 Fechar a issue como não planejada cancela o plano.
+
+3.4 O PO pode aprovar pelo Fred ou diretamente no GitHub. O Fred observa e
+espelha o estado.
+
+4. POLÍTICA DE MERGE
+
+4.1 O plano aprovado autoriza a execução das tarefas.
+
+4.2 A política define quem executa o merge do PR, não quem aprova.
+
+4.3 O padrão global é pm. O workspace pode sobrescrever em .fred/config.yaml,
+lido do branch principal.
+
+4.4 A precedência é checkbox da tarefa, arquivo do workspace, configuração
+global e padrão pm.
+
+4.5 A issue usa checkboxes:
+
+a) [x] permite que o PM execute o merge automaticamente;
+b) [ ] exige que o PO execute o merge manualmente;
+c) ausente usa a configuração efetiva.
+
+4.6 Tarefas de alto risco ficam em seção separada, desmarcadas e com motivo
+obrigatório; sem motivo, o planejamento é recusado. O PO pode marcar antes de
+fechar a issue.
+
+4.7 A política é congelada no fechamento da issue. Edições posteriores são
+ignoradas.
+
+4.8 O PR deve conter instruções de teste local.
+
+5. O QUE É CRIADO DEPOIS DA APROVAÇÃO
+
+5.1 O Fred cria automaticamente:
+
+a) milestone;
+b) issues de implementação;
+c) etiquetas de papel, repositório, flag e dependência;
+d) tarefas no kanban;
+e) conversas de implementação.
+
+5.2 A criação é idempotente: repetir a aprovação não duplica issues ou tarefas.
+
+6. BLOQUEIO E DECISÃO
+
+6.1 O planejamento não decide arquitetura.
+
+6.2 Se faltar uma decisão, a issue ou tarefa recebe a etiqueta blocked.
+
+6.3 A etiqueta blocked:decision indica que a decisão precisa de conversa.
+
+6.4 A issue bloqueada vira pendência para o PO e inicia uma conversa.
+
+6.5 O bloqueio pode ser resolvido apenas removendo a etiqueta, sem criar outra
+issue, quando a decisão for simples.
+
+6.6 Se a decisão for complexa, uma issue de decisão pode ser criada.
+
+6.7 O planejamento pode retornar ao brainstorm, prototipação, solução ou
+infraestrutura.
+
+7. PRIORIDADE
+
+7.1 O PO define a prioridade do portfólio.
+
+7.2 O PM propõe a ordem técnica e explica dependências e riscos.
+
+8. TAREFAS
+
+8.1 Cada tarefa tem issue própria, papel, repositório, critérios de aceite,
+política de merge,
+cenários, personas, dependências, flag e definição de pronto.
+
+8.2 Nenhuma tarefa entra em execução sem critério de aceite.
+
+8.3 Cada tarefa de implementação gera uma conversa no Fred.
+
+9. GITHUB
+
+9.1 A primeira versão usa GitHub Issues e milestones.
+
+9.2 O kanban do Fred é uma projeção das issues.
+
+9.3 GitHub Projects, Linear e Jira ficam para depois, atrás do mesmo port de
+issues.
+
+10. ESTADO ATUAL
+
+10.1 A criação da issue de planejamento e a leitura da aprovação existem.
+
+10.2 O plano guarda tarefas estruturadas no SQLite para materialização.
+
+10.3 A issue fechada como concluída cria o milestone, as issues filhas, as
+tarefas e as conversas, e inicia a implementação.
+
+10.4 O servidor sincroniza planejamentos a cada minuto e na inicialização.
+
+10.5 A edição posterior do corpo da issue não altera as tarefas guardadas.
+
+10.6 Checkboxes, configuração global e arquivo do workspace já são lidos; a
+política é persistida na tarefa e usada pelo merge automático.

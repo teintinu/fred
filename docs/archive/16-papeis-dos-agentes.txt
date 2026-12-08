@@ -1,0 +1,62 @@
+FRED — PAPÉIS DOS AGENTES
+
+1. OBJETIVO
+
+1.1 Cada resposta do agente mostra o papel que está conduzindo a conversa, com
+prefixo, nome, missão e cor próprios.
+
+1.2 O PO continua identificado como PO. O papel antigo FR não é mais exibido.
+
+2. CATÁLOGO
+
+2.1 Papéis disponíveis:
+
+a) PM: gerente de produto, prioridades, escopo e coordenação.
+b) DBA: banco de dados, migrações, schema e desempenho.
+c) UX: jornada, usabilidade e pesquisa.
+d) UI: telas, tipografia e sistema de design.
+e) PD: design de produto, unindo UX e UI.
+f) SecOps: segurança de aplicação.
+g) SRE: disponibilidade, confiabilidade, monitoração e produção.
+h) DE: pipelines e engenharia de dados.
+i) DS: modelos estatísticos e aprendizado de máquina.
+j) DA: métricas, relatórios e análise de dados.
+
+3. SELEÇÃO
+
+3.1 O servidor detecta o papel pelo texto do PO e grava o papel na mensagem e na
+conversa.
+
+3.2 O padrão é PM. Assuntos especializados mudam o papel da conversa:
+
+a) banco, SQL, migração ou schema usam DBA;
+b) jornada ou usabilidade usam UX;
+c) tela, tipografia ou design system usam UI;
+d) segurança ou OWASP usam SecOps;
+e) Kubernetes, disponibilidade ou deploy usam SRE;
+f) pipeline, ETL ou airflow usam DE;
+g) modelo preditivo ou estatística usam DS;
+h) métrica, dashboard ou relatório usam DA.
+
+3.3 Se o texto não indicar outro papel, o papel anterior da conversa é mantido.
+
+4. INTERFACE
+
+4.1 Mensagens do agente ficam à esquerda, com avatar colorido e o prefixo do
+papel.
+
+4.2 Mensagens do PO ficam à direita, com avatar PO e balão em cor de destaque.
+
+4.3 O avatar tem tooltip com prefixo, nome e missão do papel.
+
+4.4 A lista de conversas e o cabeçalho mostram o papel mais recente da conversa.
+
+5. API
+
+5.1 GET /api/roles devolve o catálogo, sem segredo.
+
+5.2 POST /api/conversation aceita agentRole; se ausente, o servidor detecta.
+
+5.3 conversation_messages.agent_role guarda o papel de cada resposta.
+
+5.4 conversations.agent_role guarda o papel mais recente da conversa.

@@ -1,0 +1,136 @@
+1. OBJETIVO
+
+1.1 Levar uma feature implementada para alfa, homologar, promover para beta,
+homologar e promover para produção.
+
+1.2 O deploy promove artefato já testado. Não altera código.
+
+2. ALFA
+
+2.1 O deploy em alfa é automático após o merge na branch de integração.
+
+2.2 A pipeline constrói artefato imutável, roda testes, gera tag alfa, publica,
+faz deploy e executa smoke test.
+
+2.3 O Fred registra versão, features, PRs, commits, flags, migrações, riscos e
+resultado do smoke test.
+
+2.4 A homologação em alfa é manual, com pendência, conversa, checklist e
+evidências.
+
+2.5 Feature reprovada gera bloqueio. A conversa pode fazer a feature voltar para
+qualquer fase.
+
+3. BETA
+
+3.1 Beta é sempre pedido manual do PO.
+
+3.2 O comando "faça deploy para beta" seleciona tudo que está homologado e
+elegível em alfa.
+
+3.3 O comando "faça deploy das features X e Y para beta" seleciona apenas essas
+features.
+
+3.4 O Fred mostra versão de origem, features, dependências, flags, migrações,
+riscos, itens desligados e itens inelegíveis.
+
+3.5 O PO confirma antes do deploy.
+
+3.6 A seleção usa flags, release manifest e dependências. Feature sem flag só
+entra quando escolhida explicitamente.
+
+3.7 A homologação em beta é manual. A combinação exata homologada é a que pode ir
+para produção.
+
+4. PRODUÇÃO
+
+4.1 Produção é sempre manual.
+
+4.2 O PO pede "faça deploy para produção".
+
+4.3 O Fred verifica beta homologado, features aprovadas, flags, migrações,
+release manifest, rollback e janela.
+
+4.4 O PO confirma explicitamente.
+
+4.5 Produção usa o mesmo artefato homologado em beta, sem rebuild.
+
+4.6 Depois do deploy há smoke test, monitoramento, health check e confirmação do
+PO.
+
+5. HOMOLOGACAO
+
+5.1 Homologação é pendência com conversa e checklist.
+
+5.2 Cada homologação registra ambiente, versão, features, cenários, personas,
+evidências, esperado, observado e decisão.
+
+5.3 A conversa permite executar, ver, interagir, pedir mudança, aprovar, reprovar
+e fazer rollback.
+
+5.4 A pendência continua disponível mesmo se a conversa original for apagada.
+
+6. VERSOES
+
+6.1 Alfa usa vX.Y.Z-alpha.N; beta usa vX.Y.Z-beta.N; produção usa vX.Y.Z.
+
+6.2 A tag é a fonte de verdade da versão.
+
+6.3 O artefato é imutável.
+
+6.4 O release manifest registra versão, features, PRs, commits, flags,
+migrações, riscos, homologações e rollback.
+
+7. ROLLBACK
+
+7.1 Rollback automático em falha de smoke test.
+
+7.2 Rollback manual por pedido do PO.
+
+7.3 O PO é avisado em qualquer rollback.
+
+8. COMANDOS
+
+8.1 "faça deploy para beta" e "faça deploy das features X para beta".
+
+8.2 "faça deploy para produção".
+
+8.3 "qual o status do deploy", "o que está em alfa", "o que está em beta",
+"quais features estão em produção".
+
+8.4 "desligue a flag X em beta" e "faça rollback de beta".
+
+9. AGENTES
+
+9.1 SRE lidera deploy, ambientes, pipeline, observabilidade e rollback.
+
+9.2 SecOps cuida de segurança, segredos e permissões.
+
+9.3 QA cuida de checklist e evidências.
+
+9.4 PM coordena, cria pendências e release manifest.
+
+9.5 Arquiteto confirma aderência à arquitetura.
+
+9.6 OpenHands não faz deploy.
+
+10. ESTADO ATUAL
+
+10.1 Releases alfa, beta e produção podem ser registradas com tag, features,
+origem e observação.
+
+10.2 A homologação pode ser aprovada ou rejeitada com nota e data.
+
+10.3 A promoção manual é registrada como aguardando aprovação do PO.
+
+10.4 Nenhuma rota executa rollout; o deploy continua manual.
+
+10.5 Release alfa com a chave da feature move a feature de implementação para
+deploy.
+
+10.6 Homologação aprovada de release de produção move a feature para concluída.
+
+10.7 Release alfa ou beta cria tarefa de homologação pendente; a decisão conclui
+ou bloqueia a tarefa.
+
+10.8 Rollback é registrado com nota e data; a execução continua manual.

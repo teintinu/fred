@@ -1,47 +1,38 @@
-# macOS
-.DS_Store
-
-# Dependências
+# Dependências e build
 node_modules/
-.bun/
-.pnpm-store/
-
-# Build e artefatos
 build/
 dist/
 coverage/
 .turbo/
 .cache/
-.tmp/
-*.tsbuildinfo
 
 # Ambiente e segredos
 .env
 .env.local
 .env.*.local
 !.env.example
-*.pem
-*.key
-*.keystore
-*.jks
+.fred-secrets.env
 
-# Dados de trabalho (SQLite, repos, worktrees, Yjs, logs)
+# Dados de trabalho
 data/
-.fred/
-
-# DSH local (skills/scripts do kit são versionados em .dsh/)
-dsh-home/
-.dsh/local/
-.dsh/cache/
-
-# Testes
-playwright-report/
-test-results/
-blob-report/
-e2e/.auth/
-
-# Logs e temporários
+*.db
+*.db-shm
+*.db-wal
 *.log
-*.pid
-*.seed
+
+# macOS e editores
+.DS_Store
+.vscode/
+.idea/
+
+# Evidências locais de UI
+capturas/
+
+# Artefatos locais de deploy
+build/
 *.tgz
+
+# Python
+__pycache__/
+*.pyc
+.venv/

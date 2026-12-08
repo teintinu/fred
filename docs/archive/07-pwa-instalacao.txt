@@ -1,0 +1,180 @@
+1. OBJETIVO
+
+1.1 Descrever como o Fred se comporta como aplicativo instalável: manifesto,
+service worker, instalação por plataforma, atualização, offline e verificação.
+
+2. REQUISITOS DE PWA
+
+2.1 O shell precisa ser servido por HTTPS.
+
+2.2 O manifesto precisa ter nome, nome curto, ícone de 192, ícone de 512,
+ícone maskable, cor de tema, cor de fundo, modo standalone e escopo na raiz.
+
+2.3 O service worker precisa estar registrado e responder a navegação.
+
+2.4 A instalação precisa estar acessível por botão visível.
+
+3. MANIFESTO
+
+3.1 Arquivo: public/manifest.webmanifest.
+
+3.2 Campos:
+
++---------------------+-----------------------------------------------------+
+| Campo               | Valor                                               |
++---------------------+-----------------------------------------------------+
+| id                  | barra                                               |
+| name                | Fred, copiloto do PO                                |
+| short_name          | Fred                                                |
+| lang                | pt-BR                                               |
+| start_url           | / e origem pwa                                      |
+| scope               | barra                                               |
+| display             | standalone                                          |
+| display_override    | window-controls-overlay, standalone, minimal-ui     |
+| background_color    | 06090c                                              |
+| theme_color         | 06090c                                              |
+| icons               | 192, 512, maskable 512 e SVG                        |
+| shortcuts           | diff, kanban e ajustes                              |
++---------------------+-----------------------------------------------------+
+
+3.3 Atalhos abrem a aplicação já com o painel: / com parâmetro canvas igual a
+diff, kanban ou settings.
+
+4. SERVICE WORKER
+
+4.1 Arquivo: public/sw.js, versão de cache fred-shell-v2.
+
+4.2 Pré-cache: shell, estilos, script, manifesto, offline, ícones e protótipos.
+
+4.3 Estratégias:
+
++-------------------------+-----------------------------------------------+
+| Requisição              | Estratégia                                    |
++-------------------------+-----------------------------------------------+
+| API                     | somente rede; erro 503 em JSON se offline     |
+| Navegação               | rede primeiro; cache e offline como fallback  |
+| HTML, CSS, JS           | rede primeiro; cache como fallback            |
+| Imagens e protótipos    | cache primeiro; rede atualiza em segundo plano|
++-------------------------+-----------------------------------------------+
+
+4.4 O service worker nunca guarda áudio, transcrição ou resposta de API.
+
+4.5 A atualização usa mensagem SKIP_WAITING quando o PO escolhe recarregar.
+
+4.6 O registro usa updateViaCache none para não reter versão antiga do worker.
+
+5. ONDE FICA O BOTÃO DE INSTALAR
+
+5.1 O botão fica apenas no configurador, seção Aplicativo. A barra superior e a
+tela de voz não exibem instalação.
+
+5.2 Não há selo instalável, aviso automático nem botão na barra. O PO encontra
+o caminho no configurador.
+
+5.3 Quando o navegador sinaliza instalação disponível, o botão do configurador
+dispara o instalador.
+
+5.4 Painel de ajustes, seção Aplicativo: botão Instalar aplicativo sempre
+presente.
+
+5.5 Painel de instalação: instruções específicas por plataforma e explicação do
+benefício.
+
+5.6 Atalhos do sistema operacional: diff, kanban e ajustes.
+
+6. INSTALAÇÃO POR PLATAFORMA
+
+6.1 Android com Chrome:
+
+a) abrir fred.teintinu.com;
+b) tocar no menu de três pontos;
+c) escolher Instalar aplicativo ou Adicionar à tela inicial;
+d) confirmar.
+
+6.2 iPhone e iPad com Safari:
+
+a) abrir fred.teintinu.com;
+b) tocar em Compartilhar;
+c) escolher Adicionar à Tela de Início;
+d) confirmar em Adicionar.
+
+6.3 Computador com Chrome ou Edge:
+
+a) abrir fred.teintinu.com;
+b) usar o ícone de instalação na barra de endereço ou o botão do configurador;
+c) confirmar em Instalar.
+
+6.4 O Fred detecta se já está em modo standalone e esconde o botão para não
+duplicar.
+
+7. ATUALIZAÇÃO
+
+7.1 Ao carregar, o navegador verifica /sw.js.
+
+7.2 Se houver versão nova do worker, aparece o aviso Nova versão do Fred pronta,
+com ação Recarregar.
+
+7.3 A ação envia SKIP_WAITING, ativa o worker novo e recarrega.
+
+7.4 Como HTML, CSS e JavaScript usam rede primeiro, o conteúdo atualizado chega
+mesmo antes da troca do worker, quando há rede.
+
+7.5 Em caso de cache teimoso no computador, recarregar com limpeza de cache ou
+desregistrar o service worker nas ferramentas do navegador.
+
+8. OFFLINE
+
+8.1 Sem rede, a navegação usa o shell em cache.
+
+8.2 Se o shell não estiver em cache, abre a página offline.
+
+8.3 Comandos de voz e texto falham com aviso claro.
+
+8.4 O aplicativo instalado continua abrindo; a reconexão restaura os comandos.
+
+8.5 A página offline explica o motivo e oferece tentar novamente.
+
+9. CRITÉRIOS DE VERIFICAÇÃO
+
+9.1 No Chrome, em Application, Manifest: sem erro e com ícones 192 e 512.
+
+9.2 Em Application, Service Workers: status activated e escopo na raiz.
+
+9.3 Em Lighthouse, categoria PWA: instalável, com service worker e offline.
+
+9.4 O botão Instalar aplicativo aparece no configurador antes da instalação.
+
+9.5 Após instalar, o configurador informa que o aplicativo já está instalado.
+
+9.6 Com a rede desligada, recarregar a página mostra o shell ou a página
+offline.
+
+9.7 Publicar uma alteração e recarregar mostra o aviso de nova versão.
+
+10. LIMITAÇÕES
+
+10.1 O Safari no iPhone não expõe instalação programática. As instruções são
+manuais.
+
+10.2 O reconhecimento de voz depende do navegador e da rede. No iOS, a
+experiência pode variar.
+
+10.3 O modo voz não funciona offline.
+
+10.4 A instalação em navegador antigo pode não estar disponível; o painel de
+ajustes continua explicando o caminho manual.
+
+
+10. NOTIFICAÇÕES
+
+10.1 O PWA autoriza notificações pelo configurador, seção Aplicativo.
+
+10.2 Tarefa concluída ou bloqueada gera uma notificação do sistema via service
+worker, com ícone e clique que abre o kanban.
+
+10.3 No Android e no iPhone com PWA instalado, a notificação aparece na central
+do sistema enquanto o Fred estiver em segundo plano.
+
+10.4 Com o Fred totalmente fechado, o SSE não está conectado e a notificação do
+sistema não é emitida. O evento continua no painel de atividade na próxima
+abertura.

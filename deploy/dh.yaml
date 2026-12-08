@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dh
+  namespace: fred
+  labels:
+    app: dh
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dh
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: dh
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: srv1550081.hstgr.cloud
+      containers:
+        - name: dh
+          image: fred-dh:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8090
+          env:
+            - name: DH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: dh-env
+                  key: token
+            - name: DEEPSEEK_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: dh-env
+                  key: DEEPSEEK_API_KEY
+            - name: DH_WORKSPACE_ROOT
+              value: /srv/fred/data/workspaces
+            - name: DSH_HOME
+              value: /srv/fred/dh
+            - name: DH_LISTEN_PORT
+              value: "8090"
+            - name: DH_MAX_JOBS
+              value: "2"
+          volumeMounts:
+            - name: state
+              mountPath: /srv/fred
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+      volumes:
+        - name: state
+          hostPath:
+            path: /srv/fred
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dh
+  namespace: fred
+spec:
+  selector:
+    app: dh
+  ports:
+    - name: http
+      port: 8090
+      targetPort: http

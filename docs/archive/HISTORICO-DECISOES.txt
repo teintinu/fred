@@ -1,0 +1,1461 @@
+1. OBJETIVO
+
+1.1 Registrar, em ordem cronológica, as decisões que mudaram o Fred, com data,
+hora, o que existia antes, o que existe agora e o motivo.
+
+1.2 Este arquivo é o único lugar do projeto onde é permitido comparar versões,
+citar ideias descartadas e narrar mudança.
+
+1.3 Os demais documentos descrevem apenas o estado atual.
+
+2. 2026-12-05 06:55, AMERICA/SAO_PAULO, LEGADO CONGELADO
+
+2.1 Antes: a documentação do produto anterior vivia na raiz e em docs/adr, em
+Markdown, com conceitos de editor vocal, app nativo e Android Auto.
+
+2.2 Agora: todo o legado foi copiado para rascunhos/, com cabeçalho de aviso em
+cada arquivo. Nenhum agente lê essa pasta sem pedido explícito do PO.
+
+2.3 Motivo: evitar que a documentação antiga contaminasse a nova especificação e
+reduzir o contexto lido em cada sessão.
+
+2.4 Proveniência: fred-ws/fred, clone de github.com/teintinu/fred. O repositório
+de origem não foi alterado.
+
+3. 2026-12-05 06:56, ESPECIFICAÇÃO V6.0 ADOTADA
+
+3.1 Antes: descrição de produto fragmentada entre PRD, SPECS e PLAN, com foco em
+sala de controle multi-projeto.
+
+3.2 Agora: documentação consolidada em texto plano, nos níveis A, B e C, mais
+interface, esteira, integrações, PWA e operação.
+
+3.3 Motivo: a especificação V6.0 define voz primeiro, palco visual sob demanda,
+esteira SCRUM com portões e troca de fornecedor por configuração.
+
+3.4 Decisão de formato: proibido Markdown; numeração hierárquica; diagramas em
+ASCII.
+
+4. 2026-12-05 06:58, INTEGRAÇÕES ABSTRATAS
+
+4.1 Antes: referências diretas a fornecedores específicos espalhadas pela
+arquitetura e pela interface.
+
+4.2 Agora: capacidades voice, llm, runtime, scm e issues; cada fornecedor é um
+adapter com descriptor; seleção persistida em settings; fallback declarado.
+
+4.3 Motivo: permitir trocar Gemini por OpenAI, GitHub por GitLab e Linear por
+Jira sem tocar em caso de uso.
+
+4.4 Consequência: o catálogo público devolve apenas metadados e nunca chave.
+
+5. 2026-12-05 07:00, APLICAÇÃO PWA COM INSTALAÇÃO VISÍVEL
+
+5.1 Antes: produto web sem manifesto, sem service worker e sem instalação.
+
+5.2 Agora: PWA com manifesto, ícones 192, 512 e maskable, service worker,
+página offline, atalhos e botão Instalar app na barra superior, no painel de
+ajustes e no aviso inicial.
+
+5.3 Motivo: o PO opera no celular; instalar melhora acesso e reduz fricção.
+
+5.4 Consequência: HTML, CSS e JavaScript usam rede primeiro para não servir
+versão antiga após deploy.
+
+6. 2026-12-05 07:01, OPENHANDS COMO RUNTIME EXTERNO
+
+6.1 Antes: intenção de embutir o OpenHands no mesmo ambiente do Fred.
+
+6.2 Agora: OpenHands é runtime externo, configurado por FRED_OPENHANDS_URL e
+embutido por iframe na aba OpenHands do modo texto. Sem URL, o modo texto nativo
+continua.
+
+6.3 Motivo: o OpenHands precisa de Docker para criar sandboxes; rodar Docker
+dentro do pod exigiria privilégio e complexidade incompatíveis com esta fase.
+
+6.4 Consequência: a interface do Fred é a garantia; o motor pode ser trocado.
+
+7. 2026-12-05 07:02, ACESSO POR CÓDIGO DO DONO
+
+7.1 Antes: previsão de OIDC com Google e lista de e-mails permitidos.
+
+7.2 Agora: código único do dono, cookie assinado por HMAC, throttle de
+tentativas e validade de 30 dias.
+
+7.3 Motivo: remover dependência de cliente OIDC e segredo externo para a
+primeira publicação, mantendo acesso privado.
+
+7.4 Consequência: OIDC fica no backlog como evolução, não como bloqueio.
+
+8. 2026-12-05 07:03, VOZ PADRÃO NO DISPOSITIVO
+
+8.1 Antes: arquitetura previa Gemini Live, OpenAI Realtime e Grok Voice como
+caminho principal.
+
+8.2 Agora: o padrão é reconhecimento e síntese do dispositivo. Os provedores
+realtime têm descriptor, handshake e emissão de token no servidor, mas a
+condução de áudio bidirecional no cliente ainda é incremento pendente.
+
+8.3 Motivo: entregar voz funcional sem chave e sem custo, mantendo a troca de
+fornecedor pronta para quando houver credencial.
+
+8.4 Consequência: a interface declara o estado atual e o backlog registra a
+pendência.
+
+9. 2026-12-05 07:04, PUBLICAÇÃO EM FRED.TEINTINU.COM
+
+9.1 Antes: domínio sem registro DNS e sem carga no cluster.
+
+9.2 Agora: namespace fred no k3s de teintinu-net, Deployment com uma réplica no
+control plane, bundle em /srv/fred, SQLite em /srv/fred/data, Ingress com
+certificado Let's Encrypt e registros A nos dois nameservers.
+
+9.3 Motivo: cumprir o endereço pedido pelo PO e seguir o padrão operacional do
+teintinu-net.
+
+9.4 Consequência: o registro DNS foi inserido manualmente no primário porque o
+gerenciador teintinu-net não tem o Fred no inventário. O risco está documentado.
+
+10. 2026-12-05 07:05, DEPLOY MANUAL VERIFICÁVEL
+
+10.1 Antes: ideia de pipeline automática por merge.
+
+10.2 Agora: script manual que constrói, empacota, envia, aplica, reinicia e
+verifica. O script nunca executa Git.
+
+10.3 Motivo: manter o PO no controle e evitar publicação acidental.
+
+10.4 Consequência: alfa é o próprio domínio nesta fase; beta e produção são
+promoções registradas e manuais.
+
+11. 2026-12-05 07:06, ESTADO DEMONSTRATIVO COM DIFF REAL OPCIONAL
+
+11.1 Antes: documento previa integração completa com GitHub já no MVP.
+
+11.2 Agora: features, tarefas, eventos e métricas nascem de seed demonstrativo.
+O diff usa Git real quando FRED_WORKSPACE_ROOT aponta para repositório. Git e
+issues têm adapters e teste de conexão, mas ainda não alimentam o kanban.
+
+11.3 Motivo: entregar a experiência completa de interface e operação sem
+bloquear na configuração de credencial de terceiros.
+
+11.4 Consequência: a interface declara a origem do dado e o backlog registra a
+ligação real como pendência.
+
+12. 2026-12-05 07:07, PRIMEIRO DEPLOY E VERIFICAÇÃO
+
+12.1 Resultado observado: Pod em execução, Deployment disponível, certificado
+emitido por Let's Encrypt, health e readiness em 200, login em 200 com cookie
+Secure, /api/state sem sessão em 401.
+
+12.2 Versão publicada: v0.4.0-alpha.1.
+
+12.3 Nenhum segredo foi colocado no manifesto, na imagem ou no Git.
+
+
+13. 2026-12-05 07:22, CONFIABILIDADE DO ROLLOUT
+
+13.1 Antes: a primeira verificação de health e readiness depois do rollout podia
+receber um timeout transitório de dez segundos enquanto a conexão antiga era
+drenada.
+
+13.2 Agora: o Pod tem preStop de cinco segundos, terminationGracePeriodSeconds
+de vinte segundos, o servidor fecha o SQLite no SIGTERM, o SQLite usa
+busy_timeout de quatro segundos e o script de deploy tenta readiness por até
+noventa segundos.
+
+13.3 Motivo: manter o serviço disponível durante a troca de Pod e impedir que um
+timeout transitório marque um deploy bom como falho.
+
+13.4 Resultado observado: versão v0.4.0-alpha.4 publicada, health e readiness
+respondendo 200 e estáveis após o rollout.
+
+13.5 O adapter Gemini Live passou a usar o endpoint v1alpha de token efêmero,
+que é o caminho oficial para sessão de voz. Versão publicada: v0.4.0-alpha.5.
+
+
+14. 2026-12-05 07:31, VOZ EM CASCATA COMO PADRÃO
+
+14.1 Antes: o modo voz dependia do reconhecimento do navegador e não tinha um
+botão explícito de interrupção.
+
+14.2 Agora: cascata com STT, LLM e TTS separados; microfone aberto apenas
+enquanto o PO segura o botão; botão Parar interrompe áudio, pedido e gravação.
+
+14.3 Motivo: reduzir custo em sessões longas, evitar reenvio de áudio antigo e
+dar controle imediato ao PO.
+
+14.4 Consequência: o modo live fica experimental e a voz do navegador continua
+como fallback.
+
+15. 2026-12-05 07:31, CONFIGURADOR CIFRADO
+
+15.1 Antes: provedores e modelos vinham só de variáveis de ambiente; trocar
+exigia redeploy.
+
+15.2 Agora: configurador com schema declarativo, chaves cifradas com AES-256-GCM
+no SQLite, aplicação imediata, diagnóstico, teste de integração e prioridade
+DeepSeek.
+
+15.3 Motivo: o PO precisa trocar token e modelo sem depender de operador.
+
+15.4 Consequência: FRED_SECRETS_KEY passa a ser segredo de backup; sem ela, a
+configuração gravada não abre.
+
+16. 2026-12-05 07:31, ANEXOS E PROMPT LONGO
+
+16.1 Antes: comandos aceitavam apenas texto curto, sem arquivo e sem divisão de
+assunto.
+
+16.2 Agora: upload de documentos, imagens e vídeos no brainstorm e na
+prototipação; texto extraído, imagem enviada a modelo com visão; prompt acima de
+aproximadamente 800 caracteres vira plano de tópicos.
+
+16.3 Motivo: o brainstorm do PO chega em blocos longos e com material de apoio.
+Sem divisão e documentação contínua, informação se perde.
+
+16.4 Consequência: cada tópico deve terminar com a documentação consolidada
+atualizada no idioma da conversa.
+
+17. 2026-12-05 07:31, CHECKPOINT A CADA DEZ MINUTOS E PR EM DRAFT
+
+17.1 Antes: o trabalho ficava local e o PR era aberto apenas no fim.
+
+17.2 Agora: a cada aproximadamente dez minutos o agente faz commit, push e
+atualiza um PR em draft. Comentários de review no PR fazem parte da conversa.
+
+17.3 Motivo: manter trabalho revisável, recuperável e alinhado ao PO sem
+acumular mudanças.
+
+17.4 Consequência: o PO é o único que marca o PR como pronto e faz merge. O
+agente nunca aprova o próprio PR.
+
+18. 2026-12-05 07:31, ARQUITETURA DE UX E UI CONSOLIDADA
+
+18.1 Antes: a interface era descrita apenas no documento funcional.
+
+18.2 Agora: docs/10-arquitetura-ux-ui.txt consolida princípios, tokens,
+componentes, fluxos, acessibilidade e governança visual.
+
+18.3 Motivo: a interface é a garantia do produto e não pode depender de
+interpretação de cada agente.
+
+18.4 Consequência: mudança visual relevante exige consulta a esse documento e
+registro no histórico.
+
+
+19. 2026-12-05 07:31, LIMPEZA DE SILÊNCIO ANTES DO STT
+
+19.1 Antes: o áudio gravado ia inteiro para transcrição, com ar e pausas longas.
+
+19.2 Agora: o cliente remove silêncio de borda e encurta pausas internas antes
+de enviar ao STT; o servidor repete a limpeza quando recebe WAV.
+
+19.3 Motivo: reduzir custo, evitar transcrição de ar e entregar ao LLM um texto
+mais limpo.
+
+19.4 Consequência: a limpeza é melhor esforço; se a decodificação falhar, o
+áudio original segue normalmente.
+
+
+20. 2026-12-05 07:34, ALFA 6 COM CASCATA, CONFIGURADOR E ANEXOS
+
+20.1 A versão v0.4.0-alpha.6 foi publicada em fred.teintinu.com.
+
+20.2 O health respondeu 200, o readiness respondeu 200, o login respondeu 200 e
+o estado mostrou voz em cascata com STT e TTS de navegador.
+
+20.3 O Secret fred-env passou a carregar FRED_SECRETS_KEY, para que o
+configurador sobreviva a reinício e permaneça decifrável.
+
+20.4 O configurador mascarou a chave DeepSeek na API e o áudio passou a ser
+limpo de silêncio antes do STT.
+
+
+21. 2026-12-05 07:37, ALFA 7 E AJUSTE DO CONFIGURADOR
+
+21.1 O configurador ganhou ação de salvar no topo e o rodapé deixou de ser
+sticky, para não cobrir campos no meio da leitura.
+
+21.2 O aviso do PWA foi reposicionado para não cobrir o cabeçalho do canvas.
+
+21.3 Versão publicada: v0.4.0-alpha.7. Health e readiness em 200.
+
+
+22. 2026-12-05 07:38, ALFA 8 E QUEBRA DE LINHA NO CONFIGURADOR
+
+22.1 A linha de botões do diagnóstico passou a quebrar, para o botão de salvar
+não encostar na borda do canvas em telas estreitas.
+
+22.2 Versão publicada: v0.4.0-alpha.8. Health e readiness em 200.
+
+
+23. 2026-12-05 07:46, PROTÓTIPO A PARTIR DE ANEXOS
+
+23.1 Antes: a prototipação tinha A, B e C estáticos e anexos apenas como
+contexto de conversa.
+
+23.2 Agora: o canvas gera um protótipo HTML a partir do objetivo e dos anexos,
+com LLM e visão quando disponíveis e fallback local determinístico quando não.
+
+23.3 O HTML gerado é sanitizado e servido em iframe sandbox com CSP restritiva.
+
+23.4 Motivo: fechar o ciclo pedido pelo PO de transformar material de briefing
+em protótipo navegável.
+
+
+24. 2026-12-05 07:41, ALFA 9 COM PROTÓTIPO GERADO
+
+24.1 A versão v0.4.0-alpha.9 foi publicada em fred.teintinu.com.
+
+24.2 A geração de protótipo foi testada em produção: POST criou o protótipo,
+a API marcou source local por falta de chave, o conteúdo foi servido com CSP
+restritiva, o iframe abriu com sandbox e o canvas listou G1 e G2.
+
+24.3 O PO pode gerar, comparar e remover protótipos sem sair do palco visual.
+
+24.4 Health e readiness responderam 200 após o rollout.
+
+25. 2026-12-05 08:06, ZERO DADOS DE EXEMPLO, VOZ LIMPA E WORKSPACES
+
+25.1 O banco deixa de ter seed. Features, tarefas, eventos, versões, métricas,
+diff demonstrativo e protótipos A, B e C foram removidos. Toda tela sem dado
+mostra estado vazio e o próximo passo.
+
+25.2 O modo voz perdeu o botão Digitar, os comandos rápidos, os selos de modo,
+provedor e instalável, o subtítulo da marca e o botão Instalar da barra.
+
+25.3 A instalação do PWA fica apenas no configurador, seção Aplicativo. Não há
+aviso automático nem botão na barra.
+
+25.4 Cada token do configurador tem um botão de ajuda que abre um tooltip com
+dica de escopo e link para a página do provedor.
+
+25.5 Workspaces passam a ser criados pelo link Git do projeto raiz, com clone
+raso, branch opcional e submódulos adicionados dentro do clone. O workspace
+ativo alimenta o diff.
+
+25.6 O Fred é cadastrado como workspace de si mesmo durante o desenvolvimento,
+sem submódulos. O registro é temporário e será removido ao concluir o projeto.
+
+25.7 A imagem de runtime passa a ser fred-runtime:1.3-git, com git instalado,
+porque a imagem Bun pura não traz o binário.
+
+25.8 Motivo: eliminar dados falsos, deixar a tela de voz limpa e permitir que o
+PO conecte o projeto raiz e seus submódulos sem editar arquivo ou reiniciar.
+
+26. 2026-12-05 08:15, ALFA 10 A 13, DEEPSEEK E FRED WORKSPACE
+
+26.1 O banco de produção foi zerado depois de backup. Não há seed, features,
+tarefas, eventos antigos, protótipos de exemplo nem workspaces de teste.
+
+26.2 O DeepSeek foi configurado pelo configurador cifrado e ficou ativo para
+qualquer horário, com uma faixa 00:00 a 23:59. A chave não aparece em docs,
+commit, log ou interface.
+
+26.3 O Fred foi cadastrado como workspace de si mesmo, sem submódulos, com a
+raiz https://github.com/teintinu/fred.git e branch feat/v6-cockpit. É um
+registro temporário; o PO remove ao concluir o projeto.
+
+26.4 A imagem fred-runtime:1.3-git foi construída para linux/amd64 e importada
+no containerd. Sem git, a criação de workspace falharia.
+
+26.5 O assistente de LLMs por horário, o JSON cifrado de provedores e as
+notificações de tarefa foram publicados. O alpha.12 corrigiu as funções de
+notificação; o alpha.13 expõe a seção de LLMs no configurador.
+
+26.6 O deploy alpha.10 falhou por arquitetura arm64 em nó amd64. A correção foi
+reconstruir a imagem para linux/amd64.
+
+27. 2026-12-05 08:35, AUDITORIA DE ESPECIFICAÇÕES E ALFA 14
+
+27.1 O assistente de LLMs passou a pesquisar o catálogo público do OpenRouter
+(https://openrouter.ai/api/v1/models), com timeout de oito segundos, cache de
+cinco minutos e fallback para a tabela local. Os preços do catálogo não incluem
+desconto off-peak; a interface declara a fonte e a hora da consulta.
+
+27.2 O kanban ganhou criação manual de tarefa e remoção, além de Concluir e
+Bloquear. Tarefa manual é dado real do PO, não seed, e pode ser removida.
+
+27.3 Textos residuais de protótipo A, B e C foram removidos da ajuda do roteador
+e do fallback local.
+
+27.4 O script da imagem de runtime foi fixado em linux/amd64, porque os nós são
+amd64 e um build arm64 em máquina Apple falha com exec format error.
+
+27.5 A produção alpha.14 foi verificada com preços ao vivo do OpenRouter, SSE de
+tarefa bloqueada, criação e remoção de tarefa sem resíduo, workspace Fred
+sincronizado e diff Git.
+
+27.6 Permanecem declarados: notificação com o PWA totalmente fechado exige Web
+Push/VAPID; OpenHands é externo; ingestão GitHub e sync teintinu-net continuam
+backlog.
+
+
+28. 2026-12-05 08:55, MODO TEXTO PARA CONFIGURAÇÃO, LAYA E OPENHANDS AUTOMÁTICOS
+
+28.1 O botão de configurações passou a existir apenas no modo texto. O botão de
+alternância de modo ficou só com ícone. Comandos de voz que pedem ajustes,
+workspaces ou assistente de LLMs mudam para o modo texto antes de abrir o canvas.
+
+28.2 O modo voz opera um workspace ativo por vez e ganhou os comandos usar
+workspace nome, alternar workspace e qual workspace está ativo. O workspace
+ativo aparece sob o status.
+
+28.3 Laya foi integrado por HTTP em /v1/systemone como decisor opcional para
+workspace ambíguo e intenção simples. O Fred cai nas regras locais sem URL ou
+sem resposta; nenhum token de LLM é enviado ao Laya.
+
+28.4 O Fred tenta descobrir automaticamente um laya-serve em laya-serve:8000 e
+laya:8000 em produção.
+
+28.5 O OpenHands passa a ser selecionado automaticamente quando
+FRED_OPENHANDS_URL existe. Na inicialização, o Fred sonda openhands:3000,
+openhands-serve:3000 e openhands.teintinu.com; sem serviço, o runtime local
+continua.
+
+28.6 Não havia instância de Laya nem de OpenHands no cluster no momento do
+deploy. As integrações estão prontas para os serviços, mas o fallback local é o
+que responde enquanto eles não existirem.
+
+
+29. 2026-12-05 09:10, LAYA E OPENHANDS NA TEINTINU-NET
+
+29.1 O laya-serve foi publicado no namespace fred, imagem laya-serve:0.5.12,
+checkpoint multilingual, cache em /srv/fred/laya e Service em
+http://laya-serve:8000. O Fred gravou LAYA_URL e passou a usar o classificador;
+o comando de intenção ambígua retornou laya.canvas.diff.
+
+29.2 O OpenHands foi publicado no namespace openhands, imagem
+openhands-canvas:latest, estado em /srv/openhands/state, projetos em
+/srv/openhands/projects, Ingress em https://openhands.teintinu.com/canvas e
+certificado Let's Encrypt.
+
+29.3 A chave de sessão do OpenHands foi gravada no Secret openhands-env e no
+configurador cifrado do Fred. O runtime OpenHands ficou ativo.
+
+29.4 O Fred cria conversas no OpenHands por POST /api/openhands/conversation,
+com workspace /projects, initial_message, X-Session-API-Key e o modelo DeepSeek.
+O comando "mande para o OpenHands: ..." e o formulário da aba usam a rota.
+
+29.5 O iframe do OpenHands pode ficar em branco no onboarding; a barra oferece
+abrir em nova aba e recarregar. A criação de conversa por API não depende do
+iframe.
+
+
+30. 2026-12-05 09:30, CONVERSA PERSISTENTE E ANOTAÇÃO RÁPIDA
+
+30.1 A conversa de voz e texto passou a usar o mesmo histórico no SQLite. A fala
+de voz aparece no modo texto com o rótulo voz, e a sessão continua por texto.
+
+30.2 Correções do tipo "quero isso ou melhor quero aquilo" gravam uma decisão
+consolidada "quero aquilo"; a fala original permanece no histórico.
+
+30.3 Foi criado o modo de anotação rápida por voz. A anotação cria ou continua
+um brainstorm do workspace, com sessão ativa e notas persistidas.
+
+30.4 O canvas Brainstorm lista sessões, notas e ações Novo, Anotar e Concluir.
+
+
+31. 2026-12-05 09:35, LOGIN GITHUB E LLM DO OPENHANDS
+
+31.1 O Fred passou a aceitar login GitHub via OAuth App, com callback próprio e
+escopos read:user, user:email, repo, project e read:org. O token fica cifrado no
+SQLite e habilita commit, push, issues, milestones e projects.
+
+31.2 O código de acesso permanece como fallback; se repo, project ou read:org
+faltarem, o login GitHub é recusado com orientação para autorizar de novo.
+
+31.3 O LLM do OpenHands passou a ser sincronizado com o provedor ativo do Fred
+em vez de fixar DeepSeek. A sincronização ocorre ao salvar configuração, mudar a
+programação horária, iniciar e por POST /api/openhands/configure.
+
+
+32. 2026-12-05 09:42, BRAINSTORM E KANBAN POR WORKSPACE
+
+32.1 As tarefas do kanban passaram a guardar workspace_id e workspace_name. O
+estado, a criação, a mudança de status e a remoção usam o workspace ativo.
+
+32.2 O canvas Kanban exibe o workspace ativo e não mistura tarefas de projetos
+diferentes.
+
+32.3 O canvas Brainstorm e /api/brainstorms filtram as sessões pelo workspace
+ativo. A sessão continua vinculada ao workspace em que foi criada.
+
+
+33. 2026-12-05 09:48, DEFINIÇÃO DE PUBLICAR
+
+33.1 Publicar ou publique passou a significar git add, git commit, git push e
+deploy manual em https://fred.teintinu.com.
+
+33.2 Publicar não inclui merge, marcação do PR como pronto, force push ou
+promoção de beta.
+
+
+34. 2026-12-05 09:55, LOGIN SOMENTE POR GITHUB
+
+34.1 Quando o OAuth App está configurado, o Fred aceita apenas login GitHub. O
+código de acesso fica restrito ao primeiro acesso e à configuração do app.
+
+34.2 O endpoint /api/session recusa código com GITHUB_ONLY nesse estado, e a
+tela de login esconde o formulário de código.
+
+
+35. 2026-12-05 09:55, SINCRONIZAÇÃO EM TEMPO REAL
+
+35.1 O Fred passou a abrir um SSE autenticado em /api/live. Mutações de
+workspace, kanban, brainstorm, configuração e conversa são transmitidas para
+todas as sessões.
+
+35.2 O cliente aplica o evento com debounce, atualiza o sidebar e o canvas
+aberto. Duas sessões ou dispositivos veem a mesma troca de workspace e o mesmo
+quadro, como um documento compartilhado.
+
+35.3 A sincronização é de estado; edição colaborativa caractere a caractere fica
+fora desta versão.
+
+
+36. 2026-12-05 10:10, PENDÊNCIAS, REVIEW E ENTRADA POR WORKSPACE
+
+36.1 O Fred ganhou a fila de pendências por prioridade, com concluir, pular e
+revisar PR.
+
+36.2 O review de PR mostra uma mudança por vez, fala resumo humano sem código e
+permite aprovar, explicar, anotar, perguntar e merge. O merge só é liberado com
+todas as mudanças aprovadas; diff parcial bloqueia.
+
+36.3 A entrada mostra o seletor de workspace quando não há ativo ou quando uma
+sessão nova encontra mais de um. A troca funciona por toque, texto e voz, e o
+Fred mantém um workspace ativo por vez.
+
+
+37. 2026-12-05 10:30, CONFIGURAÇÃO ASSISTIDA
+
+37.1 O configurador deixou de ter uma tela por campo. Passou a ter Assistente,
+JSON dinâmico, Aplicativo e Sessão.
+
+37.2 O assistente usa o LLM ativo para explicar e um interpretador de intenções
+para mudar modo de voz, provedores e modelos. Nunca envia chaves ao LLM e
+orienta a obter a chave quando falta.
+
+37.3 O JSON dinâmico mascara segredos com ***, ignora *** ao salvar e permite
+__clear__.
+
+37.4 A pesquisa de custos por horário foi ligada ao assistente.
+
+37.5 O Laya ficou interno e oculto do JSON. O configurador testa pelo servidor
+do Fred e /api/laya/proxy aceita somente /health e /v1/systemone.
+
+
+38. 2026-12-05 14:20, CONVERSAS POR WORKSPACE
+
+38.1 Cada workspace passou a ter conversas próprias, com conversation_id nas
+mensagens e título automático a partir da primeira fala.
+
+38.2 A barra lateral mostra a lista de conversas do workspace ativo e um ponto
+verde pulsando quando a conversa está working.
+
+38.3 Resolver uma conversa remove suas mensagens automaticamente. Concluir todas
+as pendências e fazer merge de review também resolvem a conversa atual.
+
+38.4 O botão Trocar workspace foi removido da barra lateral. A ativação de cada
+workspace fica na tela Workspaces, com um botão Ativar workspace por cartão.
+
+
+39. 2026-12-05 15:10, PAPÉIS DOS AGENTES
+
+39.1 O avatar FR foi substituído pelo papel que conduz a conversa, começando por
+PM, com DBA, UX, UI, PD, SecOps, SRE, DE, DS e DA.
+
+39.2 Cada papel tem prefixo, nome, missão, cor e tooltip. A mensagem guarda o
+papel em agent_role.
+
+39.3 O papel é detectado pelo texto do PO; sem indicação, a conversa mantém o
+papel anterior. O padrão é PM.
+
+39.4 Mensagens do PO ficam à direita e as do agente à esquerda, com balões
+diferentes.
+
+
+40. 2026-12-05 15:40, CICLO DE VIDA DA CONVERSA
+
+40.1 O botão Resolver foi removido.
+
+40.2 A conversa vira ticket ao criar tarefa com conversationId e vira PR ao
+receber URL de PR ou abrir review.
+
+40.3 A conversa é removida automaticamente quando a tarefa vinculada conclui,
+o PR é mergeado, todas as pendências terminam ou o PO pede para encerrar.
+
+40.4 A lista e o cabeçalho mostram ticket e PR; tasks e review guardam
+conversation_id.
+
+
+41. 2026-12-05 16:10, OPENHANDS AUTENTICADO E COM WORKSPACE
+
+41.1 O Fred registra automaticamente /projects em /api/workspaces do OpenHands,
+para que a UI mostre o workspace e as conversas criadas pelo Fred.
+
+41.2 O Ingress do OpenHands ganhou forwardAuth para /api/auth/verify do Fred.
+O cookie de sessão passou a usar Domain=.teintinu.com em produção e
+/api/auth/refresh replica o cookie para o subdomínio.
+
+41.3 O static server injeta a chave de sessão no HTML apenas em requisição
+autenticada; sem cookie, o OpenHands responde 401.
+
+
+42. 2026-12-05 17:05, BRAINSTORM É A CONVERSA
+
+42.1 O botão Brainstorm foi removido.
+
+42.2 Toda conversa nova começa como brainstorm. A primeira mensagem só vira
+trabalho se começar com um comando operacional.
+
+42.3 A aba Conversa ganhou um ícone de estado e um popover com andamento,
+tipo, papel, GitHub, OpenHands, ticket e PR. Brainstorm ocioso aparece como
+aguardando a resposta do PO.
+
+42.4 O OpenHands passou a registrar /projects automaticamente, usar forwardAuth
+do Fred e injetar a chave só em requisição autenticada. A chave de sessão foi
+rotacionada.
+
+
+43. 2026-12-05 18:05, ANIMAÇÃO DE TRABALHO
+
+43.1 O modo texto passou a exibir um balão Pensando com pontos animados, linhas
+de andamento aparecendo em sequência e cursor.
+
+43.2 O balão fica visível por pelo menos 1,15 s, é substituído pela resposta
+final e não é persistido no histórico.
+
+43.3 O ícone da aba Conversa pulsa enquanto a conversa está working.
+
+
+44. 2026-12-05 18:25, COLAR ARQUIVOS NA CONVERSA
+
+44.1 O campo da conversa passou a aceitar paste de arquivos.
+
+44.2 O arquivo é enviado ao servidor, vira chip e entra na próxima mensagem como
+attachmentId. Texto colado continua texto normal.
+
+44.3 Uma mensagem só com arquivo usa o pedido padrão de análise do anexo.
+
+
+45. 2026-12-05 18:40, ESTADO VAZIO DE FEATURES
+
+45.1 A barra lateral e o Kanban passaram a distinguir workspace ausente de
+workspace ativo sem features.
+
+45.2 Com workspace ativo, a mensagem fala em criar ou importar features e não
+manda conectar um workspace que já está conectado.
+
+
+46. 2026-12-05 18:55, RASCUNHO DA CONVERSA
+
+46.1 O texto digitado e os anexos selecionados no campo da conversa são salvos
+em localStorage por workspace e conversa.
+
+46.2 Refresh, troca de conversa e troca de workspace restauram o rascunho. O
+envio remove o rascunho.
+
+46.3 O rascunho nunca sai do navegador antes do envio.
+
+
+47. 2026-12-05 19:10, LAYA NÃO ABRE CANVAS POR FRASE
+
+47.1 Uma conversa de teste apareceu no histórico de produção; o texto era de um
+teste automatizado de animação, não do PO. A conversa foi removida.
+
+47.2 A frase "quero conversar sobre o onboarding do produto" foi classificada
+pelo Laya como protótipo, abrindo o canvas errado.
+
+47.3 O Laya só pode escolher uma ação quando a mensagem começa com comando
+explícito. Frases conversacionais seguem para o chat normal.
+
+
+48. 2026-12-05 19:35, PM LÊ O WORKSPACE ANTES DE PERGUNTAR
+
+48.1 O comando de conversa passou a carregar workspace, docs, skills, estrutura
+do código e histórico recente no contexto do LLM.
+
+48.2 O prompt do PM proíbe pedir checkout, anexos, arquivos ou documentos que já
+estejam no contexto; pede áreas nomeadas, decisões e no máximo uma pergunta de
+alto valor.
+
+48.3 Foram criadas skills locais em .agents/skills para descoberta de produto,
+refatoração, arquitetura limpa, código limpo e revisão.
+
+
+49. 2026-12-05 20:05, CONVERSA DO FRED VINCULADA AO OPENHANDS
+
+49.1 Cada conversa pode guardar openhands_conversation_id, openhands_url e a
+última atualização.
+
+49.2 A aba OpenHands cria ou reutiliza o vínculo da conversa com o histórico e o
+workspace ativo; o iframe abre a conversa vinculada, não a home.
+
+49.3 Pedidos acionáveis decididos pelo PM são repassados ao OpenHands; um bridge
+faz polling do resultado e grava a resposta final na conversa do Fred.
+
+49.4 O workspace ativo é montado no OpenHands no mesmo caminho do host; o
+trabalho ocorre no clone real do Fred, não em /projects.
+
+49.5 O OpenHands recebe o grupo do workspace e o diretório fica gravável pelo
+grupo.
+
+
+50. 2026-12-05 20:40, FRED COORDENADOR E OPENHANDS INTERNO
+
+50.1 O Fred é assistente pessoal de dono único. Toda a operação acontece pela
+conversa do Fred; a interface do OpenHands deixa de ser uma aba do produto.
+
+50.2 Cada conversa é vinculada automaticamente a uma conversa interna do
+OpenHands. O histórico de projeto é espelhado, exceto assuntos internos do Fred,
+como escolher workspace, ver pendências, kanban, configurações e instalação.
+
+50.3 Cada conversa faz uma coisa. O PM pode criar tarefas delegadas sem conversa
+com o PO para rodarem em paralelo; a conversa principal acompanha o resultado.
+
+50.4 O OpenHands pode criar branch, commit e PR, mas nunca aprovar, fazer merge,
+criar tag ou fazer deploy. A aprovação é do Fred ou do PO no GitHub.
+
+50.5 PR não é só código: pode entregar especificação de brainstorm, documento de
+arquitetura ou protótipo descartável.
+
+50.6 O DeepSeek Harness é avaliado como cérebro/planejador alternativo atrás da
+porta de execução. O OpenHands continua como executor nesta fase.
+
+50.7 Qualidade do agente vem antes de custo.
+
+
+51. 2026-12-05 21:20, TAREFAS DELEGADAS EM PARALELO
+
+51.1 O PM pode decompor um pedido em até quatro tarefas independentes e
+executá-las sem conversa individual com o PO.
+
+51.2 Cada tarefa tem registro em agent_jobs, worktree em
+DATA_DIR/workspaces/<workspace>/worktrees/job-<id>, branch
+agent/job-<id>-<titulo> e conversa interna do OpenHands.
+
+51.3 O resultado de cada tarefa retorna como mensagem na conversa principal; ao
+final, o Fred resume e volta ao estado ocioso.
+
+51.4 O popover mostra o total de execuções e quantas estão em andamento.
+
+
+52. 2026-12-05 22:05, PR DE ARTEFATOS
+
+52.1 Ao concluir um job com mudanças, o Fred commita o worktree, empurra a branch
+e abre um PR no GitHub com o token do PO.
+
+52.2 O corpo do PR registra a tarefa, o papel do agente, o tipo de entregável e
+que o agente não aprovou nem mergeou.
+
+52.3 Sem mudanças não há PR. Sem token ou com push recusado, o worktree é
+preservado e o motivo volta para a conversa.
+
+52.4 O PR pode ser de código, especificação, arquitetura ou protótipo. A conversa
+recebe a URL e oferece revisão no Fred, arquivo por arquivo.
+
+
+53. 2026-12-05 22:35, REVIEW POR TIPO DE ARTEFATO
+
+53.1 O review identifica o PR como código, especificação, arquitetura ou
+protótipo.
+
+53.2 Cada tipo tem critérios próprios, exibidos antes do diff e usados na
+explicação e na pergunta ao modelo.
+
+53.3 A aprovação e o merge continuam exclusivos do PO ou do fluxo do Fred; o
+agente que produziu o artefato não aprova.
+
+
+54. 2026-12-05 23:10, PRS VISÍVEIS E BRANCH DE EXECUÇÃO
+
+54.1 O painel de pendências passou a listar PRs abertos, com draft, base, head e
+dependência.
+
+54.2 Brainstorm não abre branch; a branch de execução só nasce quando o PO manda
+executar.
+
+54.3 Se a branch ativa for head de um PR aberto, a execução dependente é
+bloqueada com explicação.
+
+54.4 A branch do workspace é configuração; o domínio de leitura deve ser main.
+
+
+55. 2026-12-05 23:45, BRAINSTORM EDITA ESPECIFICACAO
+
+55.1 O brainstorm mantém um rascunho de especificação atualizado a cada
+mensagem, sem criar branch.
+
+55.2 Ao concluir, o Fred consolida a especificação, cria uma branch a partir de
+main, grava docs/brainstorm e abre PR em draft.
+
+55.3 O PR de brainstorm é um artefato de especificação e não é aprovado nem
+mergeado pelo agente.
+
+55.4 A tradução ocorre no commit, apenas nas linhas alteradas, quando houver
+segundo idioma.
+
+
+56. 2026-12-06 00:05, REVISAO DA FASE DE BRAINSTORM
+
+56.1 O brainstorm nao cria feature no inicio. A feature nasce durante a conversa
+e pode ser alterada, dividida ou removida.
+
+56.2 Uma conversa pode terminar sem feature, com uma ou com varias.
+
+56.3 A documentacao passa a ser por feature, com especificacao consolidada e
+historico separado, e indice em docs/features/INDEX.txt.
+
+56.4 A feature fica draft ate o merge do PR do brainstorm.
+
+56.5 O Nivel A e o glossario sao mantidos no mesmo PR da especificacao.
+
+56.6 O mapa de repositorios e leve no brainstorm; o grafo detalhado fica para a
+arquitetura.
+
+56.7 O merge do brainstorm libera a prototipacao automaticamente por feature; o
+PM cria tarefas, delega e avisa o PO quando o PR de prototipos estiver pronto.
+
+56.8 Brainstorm sem feature nao gera documento em docs e pode ser excluido.
+
+
+57. 2026-12-06 00:35, REVISAO DA PROTOTIPACAO
+
+57.1 A prototipacao comeca automaticamente por feature depois do merge do
+brainstorm.
+
+57.2 O padrao e tres alternativas A, B e C; features simples podem ter duas.
+
+57.3 As alternativas aparecem como abas no palco visual, com selecao de cenarios
+e personas.
+
+57.4 O QA pode propor cenarios e personas antes e durante mudancas de prototipo.
+
+57.5 Ha um PR por feature. A escolha do PO fica nas pendencias e, se a conversa
+existir, tambem na conversa.
+
+57.6 O merge mantem a alternativa escolhida em prototype/aprovado e remove as
+rejeitadas da versao consolidada.
+
+57.7 Cada feature tem pasta propria com especificacao, historico, assets,
+traducoes e prototipo aprovado.
+
+57.8 Feature sem interface tem prototipo de teste de CLI, API ou relatorio, com
+comandos e payloads.
+
+
+58. 2026-12-06 01:05, FECHAMENTO DA PROTOTIPACAO
+
+58.1 Cada feature usa docs/features, com protótipo aprovado e documentação.
+
+58.2 O protótipo é um único index.html com abas A, B e C e seletores de cenário
+e persona.
+
+58.3 O PR por feature fica em draft até o PO escolher. Depois da escolha, o PR
+deixa de ser draft e só a alternativa escolhida recebe mudanças até a aprovação.
+
+58.4 A validação do protótipo cria pendência e conversa própria, com ações de
+executar, ver, interagir e pedir mudanças.
+
+58.5 O merge remove as alternativas rejeitadas do index.html e mantém apenas a
+aprovada.
+
+58.6 O projeto Fred usa pt-BR.
+
+58.7 O papel QA entra no catálogo e atua antes e durante mudanças de protótipo.
+
+58.8 O merge do PR de protótipo libera a arquitetura automaticamente; cada parte
+da arquitetura terá PR e pendência próprios.
+
+
+59. 2026-12-06 01:40, REVISAO DA ARQUITETURA
+
+59.1 A arquitetura e sequencial: problema, solucao, infraestrutura e
+consolidacao da feature.
+
+59.2 A solucao inclui dominio TypeScript, testes Bun, repositorios e
+workspace-deps.yaml.
+
+59.3 A consolidacao da feature gera index.html, dependencies.svg e
+architecture.yaml.
+
+59.4 A consolidacao do workspace gera workspace-deps.yaml, dependencies.svg e
+docs/architecture/index.html a partir dos fragmentos e nao bloqueia o
+planejamento individual.
+
+59.5 Os arquivos gerados nunca sao editados a mao; conflito e resolvido rodando o
+consolidador.
+
+59.6 PRs de arquitetura nao precisam de draft; o merge ocorre depois da aprovacao
+na conversa.
+
+
+60. 2026-12-06 02:10, REVISAO DO PLANEJAMENTO
+
+60.1 O planejamento vive no GitHub Issues, sem arquivos locais de plano e sem PR
+de planejamento.
+
+60.2 A issue de planejamento fechada como concluida aprova e inicia a execucao;
+fechada como nao planejada cancela.
+
+60.3 O PM aprova as tarefas por padrao; tarefas marcadas com approval:po esperam
+o PO.
+
+60.4 A aprovacao cria milestone, issues, tarefas, conversas e pendencias.
+
+60.5 Falta de decisao usa blocked/blocked:decision; pode voltar a qualquer fase,
+inclusive brainstorm.
+
+60.6 GitHub Issues e milestones agora; Projects, Linear e Jira depois.
+
+
+61. 2026-12-06 02:45, AJUSTE DA IMPLEMENTACAO
+
+61.1 Nao existe aprovacao individual de tarefa nesta versao. O plano aprovado
+autoriza a execucao.
+
+61.2 Todo PR de implementacao exige aprovacao do PO antes do merge.
+
+61.3 O PR deve conter instrucoes de teste local.
+
+61.4 O PO pode aprovar diretamente no GitHub; o Fred espelha o estado.
+
+61.5 O bloqueio de decisao apenas bloqueia a tarefa e gera pendencia; nao muda a
+fase automaticamente.
+
+61.6 O Fred pode criar repositorio no GitHub conforme a arquitetura; o
+programador documenta e ajusta GitHub Actions para package ou app.
+
+61.7 Arquiteto, QA, Backend e Frontend entram como papeis. O desenvolvedor
+generico nao entra; entram skills de linguagem, banco, framework e deploy.
+
+
+62. 2026-12-06 03:05, REVISAO DA IMPLEMENTACAO
+
+62.1 Todo PR de implementacao precisa de aprovacao do PO; o PO pode revisar,
+comentar, perguntar, aprovar e mergear no GitHub.
+
+62.2 Um PR por issue, uma branch por issue e um worktree isolado. PRs
+independentes podem rodar em paralelo.
+
+62.3 Branch e worktree sao removidos automaticamente apos o merge de qualquer
+PR.
+
+62.4 O PR contem instrucoes de teste local e sai do draft com testes e build
+verdes.
+
+62.5 O Fred pode criar repositorio no GitHub com branch protection e workflow
+inicial; o programador documenta e ajusta GitHub Actions.
+
+62.6 Falta de decisao apenas bloqueia e gera pendencia; nao muda a fase
+automaticamente.
+
+62.7 Arquiteto, QA, Backend e Frontend entram como papeis; o desenvolvimento vem
+por skills.
+
+
+63. 2026-12-06 03:35, REVISAO DO DEPLOY
+
+63.1 Alfa e automatico apos merge; beta e producao sao pedidos manuais.
+
+63.2 Beta recebe tudo homologado e elegivel em alfa ou apenas features
+escolhidas.
+
+63.3 Producao usa o mesmo artefato homologado em beta, sem rebuild.
+
+63.4 Homologacao e manual, com pendencia, conversa, checklist e evidencias.
+
+63.5 Feature reprovada gera bloqueio; a conversa pode faze-la voltar a qualquer
+fase.
+
+63.6 Rollback automatico em falha de smoke test e manual por pedido do PO.
+
+63.7 O PO sempre ve o plano e confirma antes de beta e producao.
+
+
+64. 2026-12-06 04:05, FUNDACAO DO CICLO DE VIDA
+
+64.1 A tabela features passa a guardar feature_key, phase, status e created_at.
+
+64.2 A feature nasce draft, sem identificacao. A aprovacao atribui F-NNN e
+inicia a prototipacao.
+
+64.3 A conversa guarda feature_id para vincular a feature em descoberta.
+
+64.4 Entram as rotas de criacao, aprovacao, mudanca de fase e listagem de
+features.
+
+64.5 O kanban mostra identificacao, fase e status draft.
+
+
+65. 2026-12-06 04:35, ISSUES DE PLANEJAMENTO
+
+65.1 A feature guarda numero e URL da issue de planejamento e o milestone.
+
+65.2 A issue de planejamento e criada sem milestone.
+
+65.3 Ao fechar a issue como concluida, o Fred cria o milestone e muda a feature
+para implementacao.
+
+65.4 O fechamento como nao planejada nao inicia a execucao.
+
+
+66. 2026-12-06 05:10, MATERIALIZACAO DO PLANEJAMENTO
+
+66.1 A issue de planejamento recebe tarefas estruturadas, guardadas em
+feature_plan_tasks.
+
+66.2 A aprovacao cria milestone, issues filhas, tarefas locais e conversas.
+
+66.3 A aprovacao e idempotente: tarefa com issue criada nao duplica.
+
+66.4 O servidor sincroniza planejamentos na inicializacao e a cada minuto.
+
+66.5 A edicao posterior do corpo da issue nao altera as tarefas guardadas.
+
+
+67. 2026-12-06 05:35, PORTÕES DE FASE
+
+67.1 A fase avança uma etapa por vez.
+
+67.2 Retornar a qualquer fase anterior e permitido.
+
+67.3 Pular etapas para frente e recusado com INVALID_TRANSITION.
+
+67.4 Feature draft nao muda de fase.
+
+
+68. 2026-12-06 06:00, FEATURES POR CONVERSA
+
+68.1 Uma conversa pode originar varias features draft.
+
+68.2 O vinculo fica em conversation_features.
+
+68.3 A primeira feature tambem preenche feature_id da conversa.
+
+68.4 A conversa oferece a criacao de feature draft pelo popover.
+
+
+69. 2026-12-06 06:30, ESPECIFICACOES EM DOCS/FEATURES
+
+69.1 O PR do brainstorm grava uma especificacao por feature vinculada.
+
+69.2 Feature ainda draft usa docs/features/draft-<id>-<slug>/spec.pt-BR.txt.
+
+69.3 Sem feature vinculada, o comportamento antigo de docs/brainstorm e mantido.
+
+69.4 A identificacao F-NNN e o indice ficam para a ativacao.
+
+
+70. 2026-12-06 07:00, ATIVACAO APOS MERGE DA ESPECIFICACAO
+
+70.1 Cada feature vinculada guarda a URL do PR da especificacao.
+
+70.2 A ativacao le o PR, exige merge e atribui F-NNN.
+
+70.3 A feature ativa inicia a prototipacao.
+
+70.4 O servidor sincroniza PRs de especificacao na inicializacao e a cada
+minuto.
+
+
+71. 2026-12-06 07:35, INDICE DE FEATURES NO BRAINSTORM
+
+71.1 O PR do brainstorm grava e atualiza docs/features/INDEX.txt.
+
+71.2 O indice preserva linhas existentes e evita duplicar a mesma feature.
+
+71.3 O indice usa ID, chave ou draft, titulo, fase, status e caminho.
+
+
+72. 2026-12-06 08:00, PROTOTIPO DA FEATURE
+
+72.1 A fundacao gera um unico HTML com abas A, B e C.
+
+72.2 O HTML tem seletores de cenario e persona.
+
+72.3 A escolha da alternativa fica registrada e avanca a feature para
+arquitetura.
+
+72.4 O HTML e servido em sandbox, sem recursos externos.
+
+
+73. 2026-12-06 08:40, PR DO PROTOTIPO
+
+73.1 O HTML do prototipo e publicado em docs/features/F-NNN/prototype/index.html.
+
+73.2 O PR nasce draft e reutiliza a branch em nova publicacao.
+
+73.3 Depois da escolha, o HTML aprovado remove as alternativas rejeitadas.
+
+73.4 O arquivo do PR e atualizado e o PR e marcado como pronto.
+
+
+74. 2026-12-06 09:05, MERGE DO PROTOTIPO LIBERA ARQUITETURA
+
+74.1 A escolha da alternativa nao muda mais a fase diretamente.
+
+74.2 A feature guarda a URL do PR do prototipo.
+
+74.3 O servidor sincroniza o PR; somente o merge, com alternativa escolhida,
+muda a fase para arquitetura.
+
+74.4 O endpoint de sincronizacao manual exige escolha e merge.
+
+
+75. 2026-12-06 09:40, PARTES DA ARQUITETURA
+
+75.1 Problema, solucao e infraestrutura sao documentos separados em PR.
+
+75.2 A ordem e obrigatoria: problema, depois solucao, depois infraestrutura.
+
+75.3 Cada parte tem PR e status; o merge aprova a parte.
+
+75.4 O planejamento exige as tres partes aprovadas.
+
+75.5 A consolidacao da feature e do workspace ainda sera implementada.
+
+
+76. 2026-12-06 10:20, CONSOLIDACAO DA FEATURE
+
+76.1 A consolidacao gera index.html, architecture.yaml e dependencies.svg.
+
+76.2 A publicacao usa PR proprio, sem draft.
+
+76.3 A aprovacao da consolidacao exige merge e fica registrada na feature.
+
+76.4 O planejamento exige as tres partes e a consolidacao aprovadas.
+
+76.5 A consolidacao do workspace ainda sera implementada.
+
+
+77. 2026-12-06 11:00, CONSOLIDACAO DO WORKSPACE
+
+77.1 A consolidacao global gera workspace-deps.yaml, dependencies.svg,
+consolidation.lock.yaml e docs/architecture/index.html.
+
+77.2 O PR e proprio e sem draft.
+
+77.3 O merge e sincronizado e o status fica guardado por workspace.
+
+77.4 A consolidacao global nao bloqueia o planejamento individual.
+
+
+78. 2026-12-06 11:40, TESTE LOCAL E LIMPEZA DE PR
+
+78.1 O template do PR de implementacao inclui Como testar localmente.
+
+78.2 O resultado do agente e incluido no PR para orientar o teste local.
+
+78.3 O Fred sincroniza PRs mergeados e remove branch/worktree do job.
+
+78.4 A aprovacao de PR continua sendo do PO no GitHub ou no review do Fred.
+
+
+79. 2026-12-06 12:20, RELEASES E HOMOLOGACAO
+
+79.1 Versions guardam features, tag de origem, homologacao, nota e updated_at.
+
+79.2 Releases alfa, beta e producao sao registradas com tag semantica.
+
+79.3 A homologacao pode ser aprovada ou rejeitada com nota.
+
+79.4 A promocao manual preserva features e origem, sem rollout automatico.
+
+
+80. 2026-12-06 12:50, FEATURE NO DEPLOY
+
+80.1 Release alfa com a chave da feature move a fase para deploy.
+
+80.2 Homologacao aprovada de producao move a feature para concluida.
+
+80.3 A release guarda as chaves das features e a origem.
+
+80.4 O rollout continua manual e fora das rotas.
+
+
+81. 2026-12-06 13:20, HOMOLOGACAO E ROLLBACK
+
+81.1 Release alfa ou beta cria tarefa de homologacao por feature.
+
+81.2 Homologacao aprovada conclui a tarefa; rejeitada bloqueia.
+
+81.3 Rollback grava data, nota e status rollback.
+
+81.4 O rollout continua manual.
+
+
+82. 2026-12-06 13:50, PROTECAO DE BRANCH
+
+82.1 A protecao exige uma aprovacao e checks verdes.
+
+82.2 Force push e delecao ficam bloqueados.
+
+82.3 A regra vale tambem para administradores.
+
+82.4 A rota usa o token GitHub do PO e o workspace ativo.
+
+
+83. 2026-12-06 14:20, TAREFA PARA JOB
+
+83.1 O job guarda task_id.
+
+83.2 A rota de implementar tarefa inicia um job quando OpenHands esta configurado.
+
+83.3 O merge conclui a tarefa vinculada.
+
+83.4 Quando todas as tarefas terminam, a feature vai para deploy.
+
+
+84. 2026-12-06 14:50, JOBS AUTOMATICOS DO PLANEJAMENTO
+
+84.1 A aprovacao do planejamento inicia jobs das tarefas sem dependencia.
+
+84.2 O limite inicial e quatro jobs paralelos.
+
+84.3 Sem OpenHands, as tarefas ficam aguardando inicio manual.
+
+84.4 O job guarda a tarefa para concluir no merge.
+
+
+85. 2026-12-06 15:20, VISAO DO CICLO
+
+85.1 A rota de ciclo agrega os artefatos e portoes da feature.
+
+85.2 A visao inclui tarefas, releases e estados de aprovacao.
+
+86. 2026-12-06 15:50, MERGE PELO PM OU PELO PO
+
+86.1 A decisao deixa de ser approve e passa a ser execucao do merge.
+
+86.2 Checkbox marcado permite merge automatico pelo PM; desmarcado exige merge
+do PO.
+
+86.3 O padrao global e pm; .fred/config.yaml do branch principal sobrescreve.
+
+86.4 A precedencia e checkbox, workspace, global, pm.
+
+86.5 Tarefas de alto risco ficam em secao separada com motivo obrigatorio.
+
+86.6 O PM espera checks, atualiza branch atrasada, executa squash e registra o
+agente; conflito ou falha gera pendencia.
+
+86.7 A protecao de branch nao exige mais aprovacao; exige checks e conversas
+resolvidas.
+
+
+87. 2026-12-06 16:20, ALTO RISCO E POLITICA NO PR
+
+87.1 Tarefa de merge manual sem motivo de alto risco recusa o planejamento.
+
+87.2 O PR mostra o executor e a origem da politica de merge.
+
+87.3 O PM so executa merge com checks verdes; falha ou conflito gera pendencia.
+
+
+88. 2026-12-06 16:50, ASSUNTO TRAVADO NO BRAINSTORM
+
+88.1 A conversa de brainstorm nao reinterpreta mensagens como comandos.
+
+88.2 Depois da primeira mensagem, o PM responde com o historico e sem acoes.
+
+88.3 Canvas, kanban, diff e configurador exigem outra conversa.
+
+
+89. 2026-12-06 17:20, COMENTARIOS DE TRECHO
+
+89.1 Trechos de mensagens podem receber comentario.
+
+89.2 O trecho fica destacado e o comentario abre em popover.
+
+89.3 Textarea vazio remove; texto preenchido salva automaticamente.
+
+89.4 Os comentarios ficam no localStorage por conversa.
+
+89.5 Comentarios pendentes seguem na proxima mensagem com o contexto da conversa.
+
+
+90. 2026-12-06 18:00, FEATURES AUTOMATICAS E CONVERSA POR FEATURE
+
+90.1 O PM extrai features claras automaticamente no brainstorm.
+
+90.2 A conversa mostra uma arvore de features a esquerda.
+
+90.3 Cada feature abre uma conversa propria com entendimento completo.
+
+90.4 A conversa da feature continua o brainstorm com ideias, criticas,
+recomendacoes e sugestoes.
+
+90.5 Novas features nao sao separadas dentro da conversa de uma feature.
+
+
+91. 2026-12-06 18:40, ACOES DA ARVORE
+
+91.1 Cada feature da arvore tem menu de acoes.
+
+91.2 Fechar, deixar para depois e reabrir mudam o estado da feature.
+
+91.3 Excluir so vale para draft sem PR e sem planejamento.
+
+91.4 Fechar ou adiar nao encerra a conversa do brainstorm.
+
+
+92. 2026-12-06 19:20, DIFF E EXCLUSAO DE CONVERSA
+
+92.1 O popover da conversa tem acoes de diff e exclusao.
+
+92.2 O diff mostra worktrees, features e tarefas da conversa.
+
+92.3 Excluir remove mensagens, jobs, worktrees, branches, tarefas e features
+draft; features ativas permanecem.
+
+92.4 PRs abertos nao sao fechados e geram aviso.
+
+
+93. 2026-12-06 20:00, POPOVER DE CONVERSA ENXUTO
+
+93.1 O popover deixa de repetir workspace, GitHub, OpenHands e execucao.
+
+93.2 Ficam tipo, titulo, estado, papel, ticket, PR e acoes.
+
+93.3 O titulo e limpo de Markdown e cabecalhos antes de aparecer.
+
+
+94. 2026-12-06 20:40, FEATURE COM PR PROPRIO
+
+94.1 A criacao manual de feature no popover foi removida; a extracao e
+automatica.
+
+94.2 Cada feature pode ser confirmada e abrir seu proprio PR de especificacao.
+
+94.3 O PR da feature pode ser revisado e segue para prototipacao depois do merge.
+
+94.4 Concluir brainstorm abre especificacao em PR e nao exclui a conversa;
+excluir descarta as alteracoes.
+
+
+95. 2026-12-06 21:00, CONCLUIR VERSUS EXCLUIR
+
+95.1 Concluir brainstorm cria PR apenas das features que ainda nao tem PR
+individual.
+
+95.2 Se todas ja tem PR, a conversa apenas informa; nao cria PR duplicado.
+
+95.3 Excluir a conversa descarta alteracoes e nao e a mesma acao de concluir.
+
+
+96. 2026-12-06 21:30, BRAINSTORM EXPLORATORIO
+
+96.1 O brainstorm e exploratorio e investigativo; nao declara features
+consolidadas.
+
+96.2 O PM aprofunda entendimento, alternativas, riscos, pesquisas e sugestoes,
+com no maximo uma pergunta de alto valor.
+
+96.3 Toda feature percebida aparece na arvore, sem limite artificial de tres.
+
+96.4 A consolidacao so acontece quando o PO confirma uma feature ou pede para
+concluir.
+
+
+97. 2026-12-06 22:10, EXPLORACAO SEM LIMITE
+
+97.1 O brainstorm nao pede priorizacao, corte ou adiamento de escopo.
+
+97.2 Toda hipotese ou capacidade percebida entra na arvore, mesmo vaga.
+
+97.3 O brainstorm usa PM; mencao a seguranca ou infraestrutura nao troca o papel.
+
+97.4 A extracao tem fallback estrutural por titulos e listas da especificacao.
+
+
+98. 2026-12-06 23:10, DOCUMENTO DE PRODUTO
+
+98.1 Todo brainstorm passa a manter um documento estruturado de produto, alem
+das features.
+
+98.2 O documento e atualizado automaticamente e pode ser editado no canvas.
+
+98.3 A edicao manual prevalece; atualizar do brainstorm regenera apenas a parte
+automatica.
+
+98.4 Concluir brainstorm e abrir PR de feature usam o documento como base do
+SPEC/PRD.
+
+
+99. 2026-12-06 12:00, FRED V2
+
+99.1 O Fred passa a ser centrado em artefatos, com header, conteudo e sidebar.
+
+99.2 Documento Markdown somente leitura, revisao por threads efemeras.
+
+99.3 Work item unico com assigned po/pm substitui pendencias e jobs separados.
+
+99.4 Renderizadores proprios de Markdown, Mermaid e Pug, sem bibliotecas.
+
+99.5 Banco v2 vazio e fases antigas ocultas.
+
+99.6 A raiz passa a entregar o v2; o shell antigo fica em /legacy.
+
+
+100. 2026-12-06 13:10, PROPOSTAS DE EDICAO
+
+100.1 O PM pode responder com uma proposta before/after.
+
+100.2 O PO aprova ou rejeita no documento; aprovar aplica a alteracao.
+
+100.3 Rejeitar exclui a thread e as tarefas locais.
+
+
+101. 2026-12-06 14:00, ANEXOS E PROPOSTAS V2
+
+101.1 Anexos entram na thread e sao extraidos para contexto; nao entram no
+documento.
+
+101.2 Video exige LLM multimodal e falha explicitamente sem ela.
+
+101.3 Propostas before/after sao aprovadas ou rejeitadas pelo PO.
+
+101.4 Aprovacao altera o documento; rejeicao exclui a thread.
+
+
+102. 2026-12-06 15:00, VISAO E DESCOBERTA INICIAL
+
+102.1 Imagens sao enviadas ao LLM como visao; video exige multimodal.
+
+102.2 Falha multimodal volta como pendencia explicada ao PO.
+
+102.3 Repositorio sem PRD recebe uma thread de descoberta inicial no PRD.
+
+
+103. 2026-12-06 16:00, MENSAGENS LONGAS E SPEC COMPLETA
+
+103.1 Mensagens longas mostram seis linhas e popover de quase tela no hover.
+
+103.2 Comentarios aceitam ate 80 mil caracteres.
+
+103.3 O PM deve ler especificacoes completas e propor preenchimento, sem pedir
+repeticao do conteudo.
+
+
+104. 2026-12-06 20:00, HEADER E DESIGN SYSTEM CSS
+
+104.1 O header tem seletor de workspace, adicionar workspace e seletor de
+contexto.
+
+104.2 O titulo e o caminho do artefato aparecem apenas no header.
+
+104.3 O design system passa a ser product/design-system.css, com variaveis CSS
+em :root. Nao existe design-system.json.
+
+
+105. 2026-12-06 21:00, POPOVER ESTAVEL E RESPOSTA DO PM
+
+105.1 O popover de mensagem fica parado e aceita scroll e selecao.
+
+105.2 Selecao dentro do popover cria resposta ancorada na mesma thread.
+
+105.3 Respostas JSON do PM sao parseadas com recuperacao de JSON malformado.

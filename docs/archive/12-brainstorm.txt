@@ -1,0 +1,313 @@
+FRED — ANOTAÇÃO RÁPIDA E BRAINSTORM
+
+1. OBJETIVO
+
+1.1 Toda conversa nova nasce como brainstorm. O PO fala ou escreve livremente e
+a conversa vira o registro da ideação.
+
+1.2 A conversa pertence a um workspace. Sem workspace explícito, usa o ativo.
+
+1.3 A primeira mensagem define o tipo: brainstorm ou trabalho. Se ela começar
+com um comando operacional, como mostrar o diff, abrir o kanban, revisar um PR ou
+enviar ao OpenHands, a conversa vira trabalho; caso contrário, continua
+brainstorm.
+
+2. COMANDOS DE VOZ
+
+2.1 Com workspace explícito:
+
+a) "anotar no workspace Fred: comprar café";
+b) "anotar rapidamente no workspace Fred: revisar a tela de aprovação";
+c) "anotar revisar a tela de aprovação no workspace Fred".
+
+2.2 Sem workspace explícito, usa o workspace ativo:
+
+"anotar que a tela de aprovação precisa de um estado vazio".
+
+2.3 Iniciar uma sessão nova:
+
+"iniciar brainstorm no workspace Fred: ideias para o onboarding".
+
+2.4 O botão Brainstorm foi removido da barra lateral. A conversa atual já é o
+brainstorm.
+
+2.5 Colar arquivos no campo da conversa envia o arquivo para o servidor,
+mostra um chip e o inclui na próxima mensagem enviada ao LLM. Colar apenas texto
+continua sendo texto normal.
+
+3. PERSISTÊNCIA
+
+3.1 A primeira anotação cria uma sessão ativa no SQLite. As seguintes entram na
+mesma sessão ativa do workspace.
+
+3.2 A sessão guarda título, workspace, status, criação e atualização. As notas
+guardam conteúdo e horário.
+
+3.3 A sessão permanece ativa até o PO tocar em Concluir no canvas.
+
+3.4 Depois de concluída, uma nova anotação cria outra sessão.
+
+4. STATUS DA CONVERSA
+
+4.1 O ícone ao lado da aba Conversa mostra o estado atual.
+
+4.2 No brainstorm ocioso, o ícone fica amarelo com interrogação e o tooltip diz
+que a conversa está aguardando a resposta do PO.
+
+4.3 O popover da conversa mostra tipo, papel, workspace, GitHub, OpenHands,
+ticket e PR.
+
+4.4 Enquanto o Fred trabalha, o ícone fica verde e pulsando.
+
+5. CONTINUIDADE ENTRE MODOS
+
+5.1 A conversa de voz e a de texto usam o mesmo histórico persistido no
+servidor.
+
+5.2 Ao alternar para o modo texto, as falas de voz aparecem com o rótulo "voz".
+
+5.3 A anotação de brainstorm aparece no canvas e a resposta do Fred no
+histórico, permitindo continuar a discussão por texto.
+
+6. CONSOLIDAÇÃO DE CORREÇÃO
+
+6.1 Quando o PO se corrige, o Fred guarda a decisão final como uma mensagem
+consolidada.
+
+6.2 Exemplo: "quero isso ou melhor quero aquilo" resulta em
+"Decisão consolidada: quero aquilo".
+
+6.3 Marcadores reconhecidos: ou melhor, melhor ainda, na verdade, corrigindo,
+em vez disso, quero dizer, não quero.
+
+6.4 A fala original continua no histórico; a decisão consolidada é uma linha
+separada, com o rótulo consolidado.
+
+7. DESCOBERTA DE FEATURES
+
+7.1 O brainstorm não cria feature no início. Primeiro ele conversa e entende o
+problema.
+
+7.2 Quando o valor de negócio fica claro, o PM propõe criar uma feature. A
+feature pode ser criada, alterada, dividida em duas ou removida durante a
+conversa.
+
+7.3 Uma conversa pode terminar com nenhuma, uma ou várias features.
+
+7.4 A feature criada durante o brainstorm fica em estado draft. Ela só ganha
+identificação oficial depois do merge do PR do brainstorm.
+
+7.5 Uma feature pode gerar uma conversa própria de brainstorm. A conversa
+principal continua sendo o guarda-chuva; a conversa da feature aprofunda só
+aquela feature.
+
+7.6 Uma tarefa de continuação pode ser criada para investigar um assunto ou uma
+feature deduzida. Cada tarefa gera uma conversa vinculada.
+
+8. DOCUMENTOS DA FEATURE
+
+8.1 A pasta de documentação é de features, não de brainstorm.
+
+8.2 Antes do merge, os arquivos ficam em uma pasta draft da feature. Depois do
+merge, o índice registra a identificação oficial e a fase.
+
+8.3 Cada feature tem dois documentos:
+
+a) especificação consolidada, que descreve o estado atual;
+b) histórico, append-only, com data, hora, antes, depois e motivo.
+
+8.4 O brainstorm sem feature não cria documento em docs/. A conversa fica aberta
+e pode ser excluída.
+
+8.5 O índice de features fica em docs/features/INDEX.txt e mostra identificação,
+título, estado, fase, repositórios impactados, flag e caminho da especificação.
+
+8.6 Imagens, rascunhos visuais de telas e relatórios produzidos no brainstorm
+ficam nos assets da feature e alimentam a prototipação.
+
+9. NÍVEL A E GLOSSÁRIO
+
+9.1 O PM lê docs/01-arquitetura-solucao.txt e docs/glossario-negocio.txt.
+
+9.2 Quando a conversa mudar um termo ou uma regra de negócio, o PM propõe a
+atualização do Nível A ou do glossário.
+
+9.3 A atualização entra no mesmo PR da especificação da feature.
+
+9.4 O documento consolidado reflete o estado atual; o histórico registra a
+mudança.
+
+10. MAPA DE REPOSITÓRIOS
+
+10.1 O brainstorm mantém um mapa leve: repositórios existentes, repositórios
+impactados e se o submódulo já existe.
+
+10.2 O grafo detalhado de submódulos, dependências, banco e contratos pertence à
+arquitetura.
+
+11. CONCLUSÃO E MERGE
+
+11.1 Quando o PO conclui, o PM consolida as especificações, atualiza o índice,
+o Nível A e o glossário quando necessário.
+
+11.2 O Fred cria uma branch a partir de main, grava as especificações e o
+histórico, traduz as linhas alteradas quando houver segundo idioma e abre um PR
+draft.
+
+11.3 Há um PR por brainstorm, com um arquivo por feature afetada.
+
+11.4 O merge do PR é o portão de saída do brainstorm.
+
+11.5 Depois do merge, cada feature avança para prototipação. O PM cria as
+tarefas de prototipação, delega aos agentes e avisa o PO quando o PR de
+protótipos estiver pronto para validação.
+
+11.6 O aviso ao PO acontece com a conversa ainda ativa. Se a conversa for
+cancelada, o PO recebe apenas a notificação de que o PR de protótipos foi
+criado.
+
+12. AÇÕES CONHECIDAS
+
+12.1 Conversa nova nasce como brainstorm, exceto quando a mensagem for uma ação
+conhecida que o Fred já sabe executar.
+
+12.2 Ações conhecidas incluem mostrar diff, abrir kanban, revisar PR, resolver
+pendências, promover versão, trocar workspace, configurar, instalar e parar.
+
+12.3 Se a mensagem for ambígua, o Fred trata como brainstorm e não inventa uma
+ação.
+
+13. EXCLUSÃO DA CONVERSA
+
+13.1 O PO pode excluir uma conversa.
+
+13.2 Se ainda não houver commit ou push de feature, o Fred avisa que a exclusão
+pode perder features e pede confirmação.
+
+13.3 Se a conversa não tiver feature, a exclusão descarta o brainstorm sem
+arquivo em docs/.
+
+
+10.8 A conversa pode originar várias features draft. Cada vínculo fica em
+conversation_features; a primeira também preenche feature_id da conversa. A
+feature continua draft até o merge da especificação.
+
+10.9 Ao concluir, o PR grava uma especificação por feature vinculada em
+docs/features/draft-<id>-<slug>/spec.pt-BR.txt. Sem feature vinculada, mantém
+docs/brainstorm/<slug>.txt.
+
+10.10 A identificação F-NNN e o índice entram na ativação posterior; o caminho
+draft é preservado até essa etapa.
+
+10.11 O PR da especificação é associado a cada feature vinculada. Quando o merge
+é detectado, a feature recebe F-NNN, fica ativa e inicia a prototipação.
+
+10.12 O PR do brainstorm também atualiza docs/features/INDEX.txt, preservando as
+linhas existentes e atualizando a linha da feature.
+
+
+10.13 Uma conversa de brainstorm continua no assunto dela. Depois da primeira
+mensagem, o Fred não interpreta a fala como comando de canvas, kanban, diff ou
+configurador. A resposta vem do PM com o histórico da conversa e sem ações.
+
+
+10.14 Depois de cada resposta de brainstorm, o PM mapeia features, capacidades e
+hipóteses automaticamente. A extração usa o histórico, a mensagem atual, a
+resposta e títulos/listas da especificação, sem exigir valor de negócio fechado.
+
+10.15 As features identificadas aparecem em uma árvore à esquerda da conversa.
+A árvore mostra título, identificação e fase.
+
+10.16 Clicar em uma feature abre uma conversa própria da feature. Essa conversa
+recebe o entendimento completo (problema, usuários, fluxo, regras, riscos,
+dúvidas) e continua como brainstorm para ideias, críticas, recomendações e
+sugestões.
+
+10.17 A conversa da feature herda as features irmãs na árvore, mas o PM mantém o
+foco na feature aberta e não separa novas features dentro dela.
+
+
+10.18 Cada feature da árvore tem menu de ações:
+
+a) conversar sobre a feature;
+b) fechar a feature;
+c) deixar para depois;
+d) reabrir;
+e) excluir, apenas enquanto draft e sem PR ou planejamento.
+
+10.19 Fechar ou deixar para depois não fecha a conversa do brainstorm. A conversa
+continua disponível; a feature apenas muda de grupo na árvore.
+
+
+10.20 A criação de feature é automática. Não existe ação manual para criar
+feature draft no popover da conversa.
+
+10.21 Cada feature da árvore pode ser confirmada individualmente:
+
+a) confirmar e abrir o PR de especificação;
+b) revisar o PR da feature;
+c) continuar o brainstorm para as outras features;
+d) fechar, adiar, reabrir ou excluir a feature.
+
+10.22 O brainstorm pode gerar nenhuma, uma ou várias features. Cada PR de
+feature segue para prototipação depois do merge da especificação, sem encerrar
+o brainstorm das demais.
+
+10.23 Concluir o brainstorm cria a especificação e o PR apenas para as features
+que ainda não têm PR individual; não exclui a conversa. Se todas já têm PR, a
+conclusão apenas informa isso. Excluir a conversa descarta mensagens, tarefas,
+worktrees e features draft.
+
+
+11. MODO EXPLORATORIO
+
+11.1 O brainstorm e exploratorio e investigativo. O PM ajuda o PO a entender,
+expandir, criticar, comparar alternativas e pesquisar o assunto.
+
+11.2 O PM nao consolida, nao aprova e nao declara feature consolidada durante o
+brainstorm. A consolidacao e uma acao posterior e explicita do PO.
+
+11.3 Toda feature, capacidade ou hipotese percebida na conversa aparece na
+arvore, mesmo que ainda esteja vaga ou nao tenha sido confirmada. Feature
+percebida nao e feature aprovada.
+
+11.4 A extracao cobre a conversa inteira, nao tem limite artificial de tres e
+inclui hipoteses e possibilidades. Ela nao exige valor de negocio fechado nem
+prioridade definida.
+
+11.5 O PM nao pede para cortar, abandonar ou adiar escopo. Quando o PO diz que
+quer tudo, o escopo completo e valido; o PM organiza dependencias, riscos e
+sequencia sem descartar possibilidades.
+
+11.6 O brainstorm usa o papel PM mesmo quando o texto menciona seguranca,
+infraestrutura, banco ou interface. Papeis especialistas entram no trabalho
+quando o PO pedir.
+
+11.5 A conversa da feature continua exploratoria: entendimento, alternativas,
+ideias, criticas, riscos, recomendacoes e sugestoes.
+
+
+15. DOCUMENTO DE PRODUTO
+
+15.1 Todo brainstorm mantém um documento de produto vivo, separado das
+features. O documento reúne nome do produto, resumo, visão, objetivos, perfis e
+papéis, problemas, soluções possíveis, regras, leitura técnica, restrições,
+métricas, riscos, pesquisas, pontos em aberto, decisões, glossário e próximos
+passos.
+
+15.2 O documento é atualizado automaticamente ao fim de cada resposta do
+brainstorm, a partir da conversa e das features mapeadas.
+
+15.3 O PO pode abrir Documento no popover da conversa, editar cada seção, salvar
+e copiar o texto. A edição manual prevalece sobre a atualização automática.
+
+15.4 Atualizar do brainstorm regenera a parte automática sem apagar a edição
+manual.
+
+15.5 O documento é a base do SPEC/PRD usado em prototipação, arquitetura,
+planejamento e implementação. Concluir um brainstorm usa esse documento para
+gerar a especificação do PR; cada PR de feature usa o documento e os detalhes
+da feature.
+
+15.6 O documento não substitui o histórico da conversa nem as features: ele é o
+artefato consolidável para as próximas fases.

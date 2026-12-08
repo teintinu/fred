@@ -1,0 +1,63 @@
+FRED — PENDÊNCIAS E REVIEW DE PR
+
+1. OBJETIVO
+
+1.1 O PO resolve tarefas abertas em ordem de prioridade e revisa PRs sem sair do
+Fred.
+
+1.2 A voz fala apenas o essencial: prioridade, tarefa, mudança atual e a próxima
+ação. Não lê números de tarefa, caminhos longos nem trechos de código.
+
+2. PENDÊNCIAS
+
+2.1 O comando "resolver pendências" abre a fila do workspace ativo.
+
+2.2 A fila contém tarefas não concluídas, ordenadas pela posição da feature e
+depois pelo status.
+
+2.3 Cada item fala a prioridade da feature, o título da tarefa e o status.
+
+2.4 Ações: concluir, pular e revisar PR.
+
+2.5 O workspace ativo é único; a fila e o review usam somente ele.
+
+3. REVIEW DE PR
+
+3.1 Uma tarefa pode guardar a URL do PR. No kanban, o campo URL do PR é
+opcional.
+
+3.2 "Revisar PR" busca o PR e os arquivos alterados pela API do GitHub.
+
+3.3 O Fred apresenta uma mudança por vez. A tela mostra apenas o diff atual.
+
+3.4 O resumo falado é humano e não inclui código literal nem número de linha.
+
+3.5 Ações de voz e tela:
+
+a) aprovar: marca a mudança atual como aprovada e avança;
+b) explicar no código: o modelo explica a mudança atual e a tela continua
+   mostrando apenas esse diff;
+c) anotar: grava uma anotação de revisão;
+d) perguntar ou conversar: responde sobre a mudança atual;
+e) merge: liberado somente quando todas as mudanças carregadas estão aprovadas.
+
+3.6 Se o GitHub informar mais mudanças do que as carregadas, o merge fica
+bloqueado para não aprovar um diff parcial.
+
+3.7 O merge é executado pela API do GitHub. PR draft ou com conflito pode ser
+recusado pelo GitHub.
+
+4. CONTINUIDADE
+
+4.1 A revisão fica persistida no SQLite. É possível retomar a tarefa e continuar
+de onde parou.
+
+4.2 Aprovações e anotações são por sessão de review.
+
+4.3 O SSE /api/live propaga a revisão e a fila para outras sessões.
+
+5. SEGURANÇA
+
+5.1 O token do GitHub fica no servidor. O navegador não recebe token.
+
+5.2 O merge só é chamado depois da checagem local de todas as aprovações.

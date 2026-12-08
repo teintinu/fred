@@ -1,0 +1,141 @@
+FRED — CONVERSAS POR WORKSPACE
+
+1. OBJETIVO
+
+1.1 Cada workspace tem suas próprias conversas, sem misturar histórico entre
+projetos.
+
+1.2 O Fred mantém uma conversa atual por sessão e permite abrir, criar e
+resolver conversas.
+
+2. LISTA
+
+2.1 A barra lateral mostra a seção Conversas do workspace ativo. Toda conversa
+nova nasce como brainstorm; a primeira mensagem operacional muda o tipo para
+trabalho.
+
+2.2 Cada item mostra o título e um ponto de status. A aba Conversa tem um ícone
+com popover de tipo, andamento, GitHub, OpenHands, ticket e PR:
+
+a) cinza: ociosa;
+b) verde pulsando: trabalhando;
+c) brainstorm ocioso: interrogação amarela, aguardando a resposta do PO;
+d) ticket: a conversa virou tarefa no kanban;
+e) PR: a conversa virou pull request.
+
+2.3 O título é criado automaticamente a partir da primeira mensagem do PO.
+
+2.4 O botão + nova cria uma conversa vazia e a seleciona.
+
+3. TRABALHO
+
+3.1 Ao enviar um comando, a conversa atual entra em working. Outras sessões
+recebem o status pelo SSE e mostram o ponto verde.
+
+3.2 Ao terminar, a conversa volta para idle.
+
+3.3 O histórico de voz e texto continua no mesmo conversation_id.
+
+4. RESOLUÇÃO AUTOMÁTICA
+
+4.1 Não existe botão Resolver. O Fred resolve a conversa por evento.
+
+4.2 A conversa vira ticket quando uma tarefa nasce dela e vira PR quando a
+tarefa ou o review recebem uma URL de pull request.
+
+4.3 A conversa é removida automaticamente, com suas mensagens, quando:
+
+a) a tarefa vinculada é concluída;
+b) o PR vinculado é mergeado;
+c) todas as pendências são concluídas;
+d) o PO diz que a conversa está resolvida ou pede para encerrar.
+
+4.4 Tarefa e review guardam conversation_id; o vínculo permite que o Fred saiba
+quando a conversa chegou a ticket, PR e conclusão.
+
+5. RASCUNHO LOCAL
+
+5.1 O texto digitado no campo da conversa é salvo em localStorage por workspace e
+por conversa.
+
+5.2 Ao recarregar a página, trocar de conversa ou de workspace, o rascunho é
+restaurado no mesmo lugar.
+
+5.3 Os anexos selecionados também entram no rascunho; ao restaurar, apenas IDs
+que ainda existem são recuperados.
+
+5.4 Ao enviar a mensagem, o rascunho é removido. O conteúdo não é enviado ao
+servidor até o envio.
+
+6. DADOS
+
+6.1 conversations guarda workspace, título, status, tipo, papel, ticket_id,
+ticket_title, pr_url e datas.
+
+6.2 conversation_messages guarda conversation_id, papel, agent_role, conteúdo,
+modo e intenção.
+
+6.3 tasks guarda conversation_id para ligar a tarefa à conversa de origem.
+
+5.3 O estado expõe conversations do workspace ativo; as mensagens são carregadas
+por conversa em GET /api/conversations/:id.
+
+
+12. COMENTÁRIOS DE TRECHO
+
+12.1 O PO pode selecionar um trecho de qualquer mensagem da conversa, inclusive
+mensagens próprias e antigas.
+
+12.2 Ao selecionar, aparece a ação Comentar trecho. O comentário fica em um
+popover com textarea de altura dinâmica.
+
+12.3 O trecho comentado recebe destaque. Passar o mouse mostra o comentário;
+clicar abre a edição.
+
+12.4 Textarea vazio remove o comentário. Texto preenchido é salvo
+automaticamente.
+
+12.5 Os comentários ficam no localStorage por conversa e não são perdidos ao
+recarregar.
+
+12.6 Comentários pendentes são enviados com a próxima mensagem da conversa.
+
+12.7 O servidor inclui o trecho, o comentário e a mensagem original no contexto
+do LLM, para interpretar o comentário dentro da conversa onde ele foi feito.
+
+
+13. DIFF E EXCLUSÃO DA CONVERSA
+
+13.1 O popover da conversa tem ações para ver as alterações e excluir a conversa.
+
+13.2 O diff da conversa mostra os worktrees dos jobs, as features vinculadas e
+as tarefas criadas por ela.
+
+13.3 Excluir a conversa:
+
+a) remove mensagens, jobs e vínculos;
+b) remove worktrees e branches locais;
+c) remove tarefas criadas pela conversa;
+d) remove features draft originadas ou vinculadas;
+e) mantém features já ativas;
+f) não fecha PRs já abertos, e avisa sobre eles.
+
+13.4 Depois de excluída, a conversa não altera mais nada. As alterações locais
+são descartadas.
+
+
+14. POPOVER ENXUTO
+
+14.1 O popover da conversa mostra apenas:
+
+a) tipo e título limpo da conversa;
+b) estado;
+c) papel do agente;
+d) ticket e PR quando existirem;
+e) ações de diff, excluir, revisar, criar feature e concluir brainstorm.
+
+14.2 Workspace, GitHub, OpenHands e execução ficam no painel do workspace, não
+em cada conversa.
+
+14.3 O título é limpo de Markdown, cabeçalhos e quebras de linha antes de
+aparecer na lista, no cabeçalho e no popover.
