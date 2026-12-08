@@ -281,6 +281,12 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     if (!workspace) return json({ code: "NO_WORKSPACE", error: "Workspace não encontrado." }, 409);
     const data = await body(request);
     const message = text(data.message, 500) || `brainstorm: ${session.title}`;
+    if (!process.env.GITHUB_TOKEN) {
+      return json(
+        { code: "GITHUB_TOKEN_MISSING", error: "Configure GITHUB_TOKEN no Secret fred-env para fazer push e abrir PR." },
+        422,
+      );
+    }
     try {
       const result = await finishSession({
         root: workspace.path,

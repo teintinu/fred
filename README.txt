@@ -35,7 +35,7 @@ Variáveis principais:
   FRED_SESSION_SECRET
   DH_URL
   DH_TOKEN
-  GITHUB_TOKEN (opcional, para PR e repositórios privados)
+  GITHUB_TOKEN (necessário para push/PR e repositórios privados)
 
 O banco novo fica em DATA_DIR/fred-coordinator.db.
 
