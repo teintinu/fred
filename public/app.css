@@ -32,6 +32,7 @@ select:focus, input:focus, textarea:focus { border-color: #345267; }
 .status { padding: 5px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 .status.working { color: var(--accent); border-color: #1f5a3c; }
 .status.error { color: var(--danger); border-color: #5a2626; }
+button:disabled { opacity: .35; cursor: not-allowed; }
 .primary, .danger, .ghost { border: 1px solid #24513a; background: #10271c; color: #bfffd7; border-radius: 6px; padding: 7px 10px; }
 .danger { border-color: #512424; background: #271010; color: #ffbaba; }
 .ghost { border-color: var(--line); background: transparent; color: var(--muted); }

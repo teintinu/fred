@@ -65,6 +65,8 @@ function renderHeader() {
   const status = $("#status");
   status.textContent = session ? statusLabel(session.status) : "—";
   status.className = `status ${session?.status || ""}`;
+  $("#discard").disabled = !session;
+  $("#finish").disabled = !session;
   $("#new-type").innerHTML = boot.types.map((type) => `<option value="${type.id}">${escapeHtml(type.title)}</option>`).join("");
   $("#github-status").textContent = boot.githubConnected ? `GitHub: ${boot.githubLogin || "conectado"}` : "GitHub não conectado";
   $("#github-connect").classList.toggle("hidden", Boolean(boot.githubConnected));
@@ -118,10 +120,12 @@ function renderTabs() {
 function renderContent() {
   renderTabs();
   if (!state.session || !state.detail) {
+    $("#doc").className = "doc empty";
     $("#doc").innerHTML = `<div class="empty">Selecione ou crie uma sessão.</div>`;
     return;
   }
   if (state.tab === "doc") {
+    $("#doc").className = state.file?.html ? "doc" : "doc empty";
     $("#doc").innerHTML = state.file?.html || `<div class="empty">Selecione um arquivo em product/.</div>`;
   }
   if (state.tab === "diff") {
