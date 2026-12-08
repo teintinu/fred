@@ -133,6 +133,9 @@ Finalizar:
 
 A sessão não apaga os documentos consolidados.
 
+O fluxo completo foi validado com um repositório privado descartável: clone,
+sessão, comentário, edição pelo DH, commit, push e PR.
+
 ## 9. Segurança
 
 - login por código de acesso;
@@ -144,7 +147,7 @@ A sessão não apaga os documentos consolidados.
 
 ## 10. Limitações atuais
 
-- clone de repositório privado depende de conectar o GitHub pela interface;
+- clone de repositório privado usa o token do GitHub conectado ou o GITHUB_TOKEN;
 - PR depende de conectar o GitHub pela interface ou configurar `GITHUB_TOKEN` no Secret `fred-env`;
 - o token OAuth é guardado criptografado no banco local;
 - o editor é somente leitura;

@@ -230,8 +230,8 @@ async function api(request: Request, url: URL): Promise<Response | null> {
       activeWorkspace: active,
       sessions: active ? store.listSessions(active.id) : [],
       types: [{ id: "brainstorm", title: "Brainstorm", description: "Editar documentos em product/." }],
-      githubConnected: Boolean(github),
-      githubLogin: github?.login ?? "",
+      githubConnected: Boolean(github || process.env.GITHUB_TOKEN),
+      githubLogin: github?.login ?? (process.env.GITHUB_TOKEN ? "token configurado" : ""),
     });
   }
   if (path === "/api/workspaces" && method === "POST") {

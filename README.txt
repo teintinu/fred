@@ -40,7 +40,7 @@ Variáveis principais:
 
 O banco novo fica em DATA_DIR/fred-coordinator.db.
 
-Verificado em produção:
+Verificado em produção, incluindo repositório privado e PR:
 
 - login por código;
 - clone de repositório público;

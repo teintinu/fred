@@ -22,6 +22,12 @@ export async function git(cwd: string, args: string[], env: Record<string, strin
   return { code, stdout: stdout.trimEnd(), stderr: stderr.trimEnd() };
 }
 
+function authArgs(token: string): string[] {
+  if (!token) return [];
+  const basic = Buffer.from(`x-access-token:${token}`, "utf8").toString("base64");
+  return ["-c", `http.extraheader=Authorization: Basic ${basic}`];
+}
+
 export function validateRepoUrl(url: string): string {
   const value = url.trim();
   if (!/^(https:\/\/|git@)[^\s]+$/.test(value)) throw new Error("URL deve ser HTTPS ou SSH.");
@@ -36,7 +42,7 @@ export function repoName(url: string): string {
 export async function cloneWorkspace(url: string, target: string, token = ""): Promise<{ path: string; branch: string }> {
   if (existsSync(target) && readdirSync(target).length > 0) throw new Error("Destino do workspace já existe.");
   mkdirSync(resolve(target, ".."), { recursive: true });
-  const auth = token ? ["-c", `http.extraheader=Authorization: Bearer ${token}`] : [];
+  const auth = authArgs(token);
   const clone = await git(resolve(target, ".."), [...auth, "clone", "--depth", "1", url, target]);
   if (clone.code !== 0) throw new Error(clone.stderr || "Falha no clone.");
   await git(target, [...auth, "submodule", "update", "--init", "--recursive", "--depth", "1"]);
@@ -152,7 +158,7 @@ export async function finishSession(input: {
   }
   const commit = (await git(input.worktree, ["rev-parse", "HEAD"])).stdout;
   if (input.token) {
-    await git(input.worktree, ["-c", `http.extraheader=Authorization: Bearer ${input.token}`, "push", "-u", "origin", input.branch]);
+    await git(input.worktree, [...authArgs(input.token), "push", "-u", "origin", input.branch]);
   } else {
     await git(input.worktree, ["push", "-u", "origin", input.branch]);
   }
