@@ -1,47 +1,41 @@
-FRED — RECOMECO
+FRED
 
-O Fred anterior foi descartado.
+Fred é o coordenador de sessões do DeepSeek Harness.
 
 Estado atual:
 
-a) o repositorio nao tem codigo de aplicacao;
-b) nao existe banco novo;
-c) docs/archive/ preserva o material antigo apenas como referencia inativa;
-d) os skills locais continuam em .agents/skills/;
-e) o proximo passo e desenhar e implementar o Fred coordenador do DeepSeek
-   Harness no Kubernetes.
+a) shell web com header, conteúdo e sidebar;
+b) workspaces com clone e submodules;
+c) sessões brainstorm com branch e worktree;
+d) documentos product/*;
+e) fila de comentários;
+f) envio ao DH;
+g) resposta e diff;
+h) descarte ou commit/push/PR.
 
-Direcao confirmada:
+Serviços no k8s:
 
-a) DH em Deployment proprio no mesmo cluster;
-b) imagem Python com o SDK do DH e wrapper HTTP;
-c) mesma chave e modelo DeepSeek do Fred;
-d) Fred e DH com os mesmos workspaces e sessoes;
-e) sessoes com tipo, branch e worktree;
-f) primeiro tipo: brainstorm;
-g) brainstorm edita apenas product/;
-h) comentarios em fila, enviados juntos ao DH;
-i) diff por arquivo e fim de sessao com descarte ou commit/push/PR.
+- fred-coordinator: interface e API;
+- dh: DeepSeek Harness.
 
-O proximo passo deve ser um unico passo pequeno e verificavel.
+URL:
 
+https://fred.teintinu.com
 
-ESTADO DO PASSO ATUAL
+Desenvolvimento:
 
-O contrato do servico DH foi criado em docs/00-dh-service.md.
+  bun test
+  bun run build
+  bun src/server.ts
 
-Imagem fred-dh:0.1.0 construida e importada no cluster. Deployment dh esta
-Running e /health responde 200.
+Variáveis principais:
 
-Implementado em dh/:
+  DATA_DIR
+  FRED_ACCESS_CODE
+  FRED_SESSION_SECRET
+  DH_URL
+  DH_TOKEN
+  GITHUB_TOKEN (opcional, para PR e repositórios privados)
 
-a) wrapper HTTP com execucao assincrona;
-b) Dockerfile;
-c) testes unitarios do contrato.
-
-Implementado em deploy/:
-
-a) Deployment e Service do DH.
-
-O Fred ainda nao foi criado. A proxima etapa e construir a imagem, criar o
-Secret dh-env e aplicar o Deployment.
+O banco novo fica em DATA_DIR/fred-coordinator.db. Os worktrees ficam dentro de
+DATA_DIR/workspaces/worktrees para o DH aceitar o mesmo caminho.

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fred</title>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">FRED<span>·</span><small>coordinator</small></div>
+      <div class="workspace-box">
+        <label for="workspace-select">WORKSPACE</label>
+        <div class="row">
+          <select id="workspace-select" aria-label="Workspace"></select>
+          <button id="add-workspace" class="icon" title="Adicionar workspace">+</button>
+        </div>
+        <small id="workspace-meta">carregando…</small>
+      </div>
+      <div class="session-head">
+        <span class="kicker">SESSÃO ATUAL</span>
+        <strong id="session-title">Nenhuma sessão</strong>
+        <small id="session-meta"></small>
+      </div>
+      <div class="status" id="status">—</div>
+      <button id="logout" class="ghost">Sair</button>
+    </header>
+
+    <div id="workspace-form" class="panel hidden">
+      <strong>Adicionar workspace</strong>
+      <input id="workspace-url" placeholder="https://github.com/org/repo.git" autocomplete="off" />
+      <input id="workspace-name" placeholder="Nome (opcional)" autocomplete="off" />
+      <div class="row">
+        <button id="workspace-create" class="primary">Clonar</button>
+        <button id="workspace-cancel" class="ghost">Cancelar</button>
+      </div>
+      <small id="workspace-error"></small>
+    </div>
+
+    <main class="layout">
+      <section class="content">
+        <div class="toolbar">
+          <div class="tabs">
+            <button class="tab active" data-tab="doc">Documento</button>
+            <button class="tab" data-tab="diff">Diff</button>
+            <button class="tab" data-tab="response">Resposta do DH</button>
+          </div>
+          <select id="file-select" aria-label="Documento"></select>
+          <span id="file-status" class="badge"></span>
+        </div>
+        <div id="doc" class="doc empty">Selecione uma sessão.</div>
+        <pre id="diff" class="diff hidden"></pre>
+        <div id="response" class="doc hidden"></div>
+      </section>
+
+      <aside class="sidebar">
+        <section class="side-block">
+          <div class="side-title"><span>SESSÕES</span><small id="session-count"></small></div>
+          <div id="sessions" class="sessions"></div>
+          <div class="row new-session">
+            <select id="new-type" aria-label="Tipo de sessão"></select>
+            <button id="new-session" class="primary">Nova</button>
+          </div>
+        </section>
+
+        <section class="side-block queue-block">
+          <div class="side-title"><span>FILA DO DH</span><small id="queue-count"></small></div>
+          <div id="comments" class="comments"></div>
+          <button id="send" class="primary send" disabled>Enviar ao DH</button>
+        </section>
+
+        <section id="composer" class="composer hidden">
+          <div class="side-title"><span>NOVO COMENTÁRIO</span><button id="composer-close" class="ghost mini">×</button></div>
+          <blockquote id="composer-quote"></blockquote>
+          <input id="comment-summary" placeholder="Resumo" autocomplete="off" />
+          <textarea id="comment-body" rows="5" placeholder="O que deve mudar neste trecho?"></textarea>
+          <button id="comment-add" class="primary">Adicionar à fila</button>
+        </section>
+
+        <section class="side-block actions">
+          <button id="discard" class="danger">Descartar sessão</button>
+          <div class="row">
+            <input id="finish-message" placeholder="Mensagem do commit" />
+            <button id="finish" class="primary">Commit + push + PR</button>
+          </div>
+          <small id="action-result"></small>
+        </section>
+      </aside>
+    </main>
+
+    <div id="toast" class="toast hidden"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

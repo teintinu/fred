@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fred-coordinator
+  namespace: fred
+  labels:
+    app: fred-coordinator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fred-coordinator
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: fred-coordinator
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: srv1550081.hstgr.cloud
+      containers:
+        - name: fred
+          image: fred-coordinator:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 17010
+          env:
+            - name: DATA_DIR
+              value: /srv/fred/data
+            - name: DH_URL
+              value: http://dh:8090
+            - name: DH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: dh-env
+                  key: token
+            - name: FRED_ACCESS_CODE
+              valueFrom:
+                secretKeyRef:
+                  name: fred-env
+                  key: FRED_ACCESS_CODE
+            - name: FRED_SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: fred-env
+                  key: FRED_SESSION_SECRET
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: fred-env
+                  key: GITHUB_TOKEN
+                  optional: true
+          volumeMounts:
+            - name: state
+              mountPath: /srv/fred
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+      volumes:
+        - name: state
+          hostPath:
+            path: /srv/fred
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fred-coordinator
+  namespace: fred
+spec:
+  selector:
+    app: fred-coordinator
+  ports:
+    - name: http
+      port: 17010
+      targetPort: http

@@ -171,7 +171,6 @@ Implementado:
 O Deployment esta aplicado no namespace fred, com uma replica Running e
 /health respondendo 200.
 
-Ainda falta:
+O Fred coordena o servico por `DH_URL` e `DH_TOKEN`.
 
-- ligar o Fred ao servico;
-- implementar a sessao e a fila de comentarios no Fred.
+O Fred atual ja cria sessoes, envia a fila e consulta a resposta.
